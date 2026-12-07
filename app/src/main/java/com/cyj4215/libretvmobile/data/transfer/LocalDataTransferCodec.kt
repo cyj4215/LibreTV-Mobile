@@ -22,16 +22,28 @@ object LocalDataTransferCodec {
             val root = JSONObject(raw)
             val version = root.optInt("version", -1)
             require(version == CURRENT_VERSION) { "不支持的导入数据版本：$version" }
+            require(
+                root.has("sources") &&
+                    root.has("liveSources") &&
+                    root.has("history") &&
+                    root.has("watchlist") &&
+                    root.has("settings") &&
+                    root.has("themeMode"),
+            ) { "导入数据缺少必要字段" }
             LocalDataSnapshot(
                 version = CURRENT_VERSION,
-                sources = SourceCodec.decode(arrayText(root, "sources")),
-                liveSources = LiveSourceCodec.decodeSources(arrayText(root, "liveSources")),
-                history = HistoryCodec.decode(arrayText(root, "history")),
-                watchlist = WatchlistCodec.decode(arrayText(root, "watchlist")),
+                sources = SourceCodec.decode(arrayText(root, "sources")).distinctBy { it.id },
+                liveSources = LiveSourceCodec.decodeSources(arrayText(root, "liveSources"))
+                    .distinctBy { it.id },
+                history = HistoryCodec.decode(arrayText(root, "history"))
+                    .distinctBy { "${it.source.id}|${it.vodId}" },
+                watchlist = WatchlistCodec.decode(arrayText(root, "watchlist"))
+                    .distinctBy { it.id },
                 settings = decodeSettings(root.optJSONObject("settings")),
                 themeMode = runCatching {
                     ThemeMode.valueOf(root.optString("themeMode"))
                 }.getOrDefault(ThemeMode.PAPER),
+                progress = decodeProgress(root.optJSONObject("progress")),
             )
         }
     }
@@ -55,6 +67,12 @@ object LocalDataTransferCodec {
             },
         )
         put("themeMode", snapshot.themeMode.name)
+        put(
+            "progress",
+            JSONObject().apply {
+                snapshot.progress.forEach { (key, value) -> put(key, value) }
+            },
+        )
     }.toString()
 
     private fun decodeSettings(raw: JSONObject?): PlaybackSettings {
@@ -68,4 +86,16 @@ object LocalDataTransferCodec {
 
     private fun arrayText(root: JSONObject, name: String): String =
         root.optJSONArray(name)?.toString().orEmpty()
+
+    private fun decodeProgress(raw: JSONObject?): Map<String, Long> {
+        if (raw == null) return emptyMap()
+        return buildMap {
+            raw.keys().forEach { key ->
+                if (key.startsWith("progress:")) {
+                    val value = raw.optLong(key, 0)
+                    if (value > 0) put(key, value)
+                }
+            }
+        }
+    }
 }

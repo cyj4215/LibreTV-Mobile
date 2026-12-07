@@ -36,6 +36,8 @@ interface HistoryActions {
     suspend fun clearHistory()
     suspend fun remove(entry: HistoryEntry)
     suspend fun replace(entries: List<HistoryEntry>)
+    suspend fun progress(): Map<String, Long>
+    suspend fun replaceProgress(values: Map<String, Long>)
 }
 
 private val Context.historyDataStore by preferencesDataStore(name = "history")
@@ -75,6 +77,30 @@ class HistoryStore internal constructor(
 
     suspend fun clearProgress(playUrl: String) {
         dataStore.edit { it.remove(progressKey(playUrl)) }
+    }
+
+    override suspend fun progress(): Map<String, Long> {
+        val preferences = dataStore.safeData().first()
+        return preferences.asMap().entries.mapNotNull { (key, value) ->
+            if (key.name.startsWith(PROGRESS_PREFIX) && value is Long) {
+                key.name to value
+            } else {
+                null
+            }
+        }.toMap()
+    }
+
+    override suspend fun replaceProgress(values: Map<String, Long>) {
+        dataStore.edit { preferences ->
+            preferences.asMap().keys
+                .filter { it.name.startsWith(PROGRESS_PREFIX) }
+                .forEach { key -> preferences.remove(key) }
+            values.forEach { (key, value) ->
+                if (key.startsWith(PROGRESS_PREFIX) && value > 0) {
+                    preferences[longPreferencesKey(key)] = value
+                }
+            }
+        }
     }
 
     override suspend fun clearHistory() {

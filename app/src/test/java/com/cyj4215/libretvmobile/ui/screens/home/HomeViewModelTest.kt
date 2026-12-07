@@ -485,6 +485,10 @@ class HomeViewModelTest {
         override suspend fun replace(entries: List<HistoryEntry>) {
             state.value = entries
         }
+
+        override suspend fun progress(): Map<String, Long> = emptyMap()
+
+        override suspend fun replaceProgress(values: Map<String, Long>) = Unit
     }
 
     private class FakeWatchlistActions(

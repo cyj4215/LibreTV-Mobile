@@ -59,6 +59,7 @@ fun LiveRoute(
         onQueryChanged = viewModel::setQuery,
         onFavorite = viewModel::toggleFavorite,
         onLoadEpg = viewModel::loadEpg,
+        onRetryEpg = viewModel::retryEpg,
         onOpenChannel = { channel ->
             viewModel.rememberChannel(channel)
             onOpenChannel(viewModel.buildPlaybackRequest(channel))
@@ -75,6 +76,7 @@ fun LiveScreen(
     onQueryChanged: (String) -> Unit = {},
     onFavorite: (LiveChannel) -> Unit = {},
     onLoadEpg: (LiveChannel) -> Unit = {},
+    onRetryEpg: (LiveChannel) -> Unit = {},
     onOpenChannel: (LiveChannel) -> Unit = {},
 ) {
     PaperScaffold(
@@ -130,6 +132,7 @@ fun LiveScreen(
                                 favorite = channel.url in state.favorites,
                                 onVisible = { onLoadEpg(channel) },
                                 onFavorite = { onFavorite(channel) },
+                                onRetryEpg = { onRetryEpg(channel) },
                                 onClick = { onOpenChannel(channel) },
                             )
                         }
@@ -146,6 +149,7 @@ fun LiveScreen(
                                 favorite = true,
                                 onVisible = { onLoadEpg(channel) },
                                 onFavorite = { onFavorite(channel) },
+                                onRetryEpg = { onRetryEpg(channel) },
                                 onClick = { onOpenChannel(channel) },
                             )
                         }
@@ -178,6 +182,7 @@ fun LiveScreen(
                                 epgError = channel.url in state.epgErrors,
                                 onVisible = { onLoadEpg(channel) },
                                 onFavorite = { onFavorite(channel) },
+                                onRetryEpg = { onRetryEpg(channel) },
                                 onClick = { onOpenChannel(channel) },
                             )
                         }
@@ -196,6 +201,7 @@ private fun LiveChannelRow(
     onClick: () -> Unit,
     onFavorite: () -> Unit,
     onVisible: () -> Unit,
+    onRetryEpg: () -> Unit,
     epgError: Boolean = false,
 ) {
     LaunchedEffect(channel.url) { onVisible() }
@@ -235,6 +241,9 @@ private fun LiveChannelRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
+            }
+            if (epgError) {
+                TextButton(onClick = onRetryEpg) { Text("重试节目单") }
             }
         }
         IconButton(onClick = onFavorite) {

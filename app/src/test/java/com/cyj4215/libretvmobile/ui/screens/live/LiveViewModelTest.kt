@@ -9,6 +9,7 @@ import com.cyj4215.libretvmobile.data.repository.LiveCatalog
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.player.PlaybackRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -136,6 +138,66 @@ class LiveViewModelTest {
         }
     }
 
+    @Test
+    fun loadEpg_whileInFlight_doesNotDuplicate() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = repository()
+            repo.epgGate = CompletableDeferred()
+            val viewModel = LiveViewModel(repo)
+            advanceUntilIdle()
+            val channel = viewModel.state.value.channel("cctv1")
+
+            viewModel.loadEpg(channel)
+            viewModel.loadEpg(channel)
+            advanceUntilIdle()
+
+            assertEquals(1, repo.epgCalls)
+            repo.epgGate?.complete(Unit)
+            advanceUntilIdle()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun retryEpg_afterFailure_clearsErrorAndRequestsAgain() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = repository(epgResult = ApiResult.NetworkFailure("epg down"))
+            val viewModel = LiveViewModel(repo)
+            advanceUntilIdle()
+            val channel = viewModel.state.value.channel("cctv1")
+            viewModel.loadEpg(channel)
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value.channel("cctv1").url in epgErrors(viewModel))
+
+            repo.epgResult = ApiResult.Success(
+                LiveEpg(
+                    channelId = channel.id,
+                    current = EpgProgram(
+                        channelId = channel.id,
+                        startMs = 1,
+                        stopMs = 2,
+                        title = "新闻联播",
+                    ),
+                ),
+            )
+            viewModel.retryEpg(channel)
+            advanceUntilIdle()
+
+            assertEquals(2, repo.epgCalls)
+            assertFalse(channel.url in epgErrors(viewModel))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun epgErrors(viewModel: LiveViewModel): Set<String> =
+        (viewModel.state.value as LiveUiState.Content).epgErrors
+
     private fun repository(
         epgResult: ApiResult<LiveEpg> = ApiResult.Success(
             LiveEpg(
@@ -180,6 +242,8 @@ class LiveViewModelTest {
         var lastChannel: LiveChannel?,
         var epgResult: ApiResult<LiveEpg>,
     ) : LiveRepository {
+        var epgCalls = 0
+        var epgGate: CompletableDeferred<Unit>? = null
         private var favoriteValues = emptySet<String>()
 
         override suspend fun currentSources(): List<LiveSourceConfig> = emptyList()
@@ -194,8 +258,11 @@ class LiveViewModelTest {
         override suspend fun loadCatalog(force: Boolean): ApiResult<LiveCatalog> =
             ApiResult.Success(catalog)
 
-        override suspend fun loadEpg(source: LiveSourceConfig, channel: LiveChannel): ApiResult<LiveEpg> =
-            epgResult
+        override suspend fun loadEpg(source: LiveSourceConfig, channel: LiveChannel): ApiResult<LiveEpg> {
+            epgCalls++
+            epgGate?.await()
+            return epgResult
+        }
 
         override suspend fun favorites(): Set<String> = favoriteValues
 

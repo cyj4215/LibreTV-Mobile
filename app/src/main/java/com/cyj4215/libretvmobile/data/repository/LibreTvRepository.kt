@@ -7,6 +7,7 @@ import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
+import com.cyj4215.libretvmobile.data.api.SearchFailure
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SearchResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
@@ -364,8 +365,17 @@ class LibreTvRepository(
         val source = cachedSources.firstOrNull { it.id == id }
             ?: return ApiResult.ParseFailure("片源不存在，请刷新后重试")
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
-        return when (val result = api.search(SOURCE_TEST_KEYWORD, listOf(source))) {
-            is ApiResult.Success -> ApiResult.Success(markSourceHealthy(id))
+        val probe = source.copy(enabled = true)
+        return when (val result = api.search(SOURCE_TEST_KEYWORD, listOf(probe))) {
+            is ApiResult.Success -> {
+                val failure = result.value.failures.firstOrNull { it.matchesSource(source) }
+                if (failure != null) {
+                    recordSourceFailure(id, "source_failure")
+                    ApiResult.ParseFailure(failure.message.ifBlank { "片源返回失败" })
+                } else {
+                    ApiResult.Success(markSourceHealthy(id))
+                }
+            }
             is ApiResult.HttpFailure -> {
                 recordSourceFailure(id, "http_${result.code}")
                 result
@@ -401,6 +411,7 @@ class LibreTvRepository(
             cachedSources.map {
                 if (it.id == id) {
                     it.copy(
+                        id = UrlNormalizer.sourceId(canonical),
                         name = name.trim().ifBlank { it.name },
                         url = trimmedUrl,
                         detail = detail.trim(),
@@ -444,6 +455,10 @@ class LibreTvRepository(
     private suspend fun recordSourceFailure(sourceId: String, kind: String) {
         sourceHealthStore?.recordFailure(sourceId, kind)
     }
+
+    private fun SearchFailure.matchesSource(source: SourceConfig): Boolean =
+        (sourceKey.isNotBlank() && sourceKey == source.key) ||
+            (sourceName.isNotBlank() && sourceName == source.name)
 
     private suspend fun persistConnected(
         baseUrl: String,

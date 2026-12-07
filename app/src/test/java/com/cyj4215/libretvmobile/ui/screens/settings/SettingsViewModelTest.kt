@@ -163,7 +163,7 @@ class SettingsViewModelTest {
             assertFalse(text!!.contains("pass@"))
             assertFalse(text.contains("token=secret"))
             assertTrue(text.contains("2.25.0"))
-            assertTrue(text.contains("3"))
+            assertTrue(text.contains("点播源数量：3"))
         } finally {
             Dispatchers.resetMain()
         }
@@ -308,6 +308,29 @@ class SettingsViewModelTest {
         }
     }
 
+    @Test
+    fun checkForUpdate_throwingChecker_setsErrorState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val viewModel = SettingsViewModel(
+                FakeSettingsRepository(serverUrl = "https://tv.example.com"),
+                FakeHistoryActions(emptyList()),
+                ThrowingUpdateChecker(),
+                FakeLocalDataTransfer(),
+            )
+            advanceUntilIdle()
+
+            viewModel.checkForUpdate()
+            advanceUntilIdle()
+
+            val success = viewModel.state.value as SettingsUiState.Success
+            assertTrue(success.updateState is UpdateCheckState.Error)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun source(): SourceConfig = SourceConfig(
         id = "source",
         name = "测试源",
@@ -387,6 +410,11 @@ class SettingsViewModelTest {
         }
     }
 
+    private class ThrowingUpdateChecker : UpdateChecker {
+        override suspend fun latest(): ApiResult<UpdateInfo> =
+            throw java.io.IOException("disconnected")
+    }
+
     private class FakeUpdateChecker(
         private val result: ApiResult<UpdateInfo>,
     ) : UpdateChecker {
@@ -410,5 +438,9 @@ class SettingsViewModelTest {
         override suspend fun replace(entries: List<HistoryEntry>) {
             state.value = entries
         }
+
+        override suspend fun progress(): Map<String, Long> = emptyMap()
+
+        override suspend fun replaceProgress(values: Map<String, Long>) = Unit
     }
 }

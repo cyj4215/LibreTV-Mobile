@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,12 +89,24 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun latestRelease_disconnect_returnsNetworkFailure() = runTest {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+
+        val result = checker().latest()
+
+        assertTrue(result is ApiResult.NetworkFailure)
+    }
+
+    @Test
     fun versionComparator_handlesVPrefixAndNumericSegments() {
         assertTrue(VersionComparator.isNewer("v3.1.0", "3.0C"))
         assertTrue(VersionComparator.isNewer("3.10.0", "3.9.9"))
         assertTrue(VersionComparator.isNewer("v3.0.1", "3.0"))
+        assertTrue(VersionComparator.isNewer("v3.0D", "3.0C"))
+        assertTrue(VersionComparator.isNewer("v3.0", "2.9Z"))
         assertFalse(VersionComparator.isNewer("3.0", "3.0C"))
         assertFalse(VersionComparator.isNewer("v3.0.0", "3.0C"))
+        assertFalse(VersionComparator.isNewer("v3.0B", "3.0C"))
         assertFalse(VersionComparator.isNewer("3.1.0-beta", "3.0C"))
         assertFalse(VersionComparator.isNewer("garbage", "3.0"))
     }

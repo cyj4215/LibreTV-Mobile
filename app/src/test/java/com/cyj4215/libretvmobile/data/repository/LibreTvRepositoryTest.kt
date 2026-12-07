@@ -12,6 +12,7 @@ import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
+import com.cyj4215.libretvmobile.data.api.SearchFailure
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SearchResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
@@ -453,9 +454,10 @@ class LibreTvRepositoryTest {
 
         val sources = support.preferences.sources.first()
         assertEquals(2, sources.size)
-        val updated = sources.first { it.id == manual.id }
+        val updated = sources.first { it.name == "新名字" }
         assertEquals("新名字", updated.name)
         assertEquals(newUrl, updated.url)
+        assertEquals(UrlNormalizer.sourceId(newUrl), updated.id)
         assertEquals("https://new.example.com", updated.detail)
         assertEquals(setOf(SourceOrigin.MANUAL), updated.origins)
         assertTrue(!updated.enabled)
@@ -551,6 +553,101 @@ class LibreTvRepositoryTest {
         val profile = support.preferences.serverProfile.first()
         assertEquals("2.26.0", profile?.version)
         assertTrue(profile?.lastCheckedAt != null)
+    }
+
+    @Test
+    fun testSource_disabledSourceIsStillProbed() = runTest {
+        val support = createSupport()
+        val source = source("停用源", "https://a.example.com/api.php/provide/vod")
+            .copy(enabled = false)
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setSources(listOf(source))
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.Success(SearchResult(emptyList(), 0))
+        val health = FakeSourceHealthActions()
+        val repository = LibreTvRepository(
+            apiFactory = { _, _, _ -> api },
+            preferences = support.preferences,
+            sessionStore = support.sessionStore,
+            sourceHealthStore = health,
+        )
+
+        val result = repository.testSource(source.id)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(listOf(true), api.lastSearchSources?.map { it.enabled })
+    }
+
+    @Test
+    fun testSource_successWithSourceFailureRecordsHealth() = runTest {
+        val support = createSupport()
+        val source = source("待测源", "https://a.example.com/api.php/provide/vod")
+            .copy(key = "custom_a")
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setSources(listOf(source))
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.Success(
+            SearchResult(
+                items = emptyList(),
+                failedSources = 1,
+                failures = listOf(SearchFailure("custom_a", "待测源", "源返回错误")),
+            ),
+        )
+        val health = FakeSourceHealthActions()
+        val repository = LibreTvRepository(
+            apiFactory = { _, _, _ -> api },
+            preferences = support.preferences,
+            sessionStore = support.sessionStore,
+            sourceHealthStore = health,
+        )
+
+        val result = repository.testSource(source.id)
+
+        assertTrue(result is ApiResult.ParseFailure)
+        val stored = health.state.value.getValue(source.id)
+        assertEquals("source_failure", stored.lastFailureKind)
+        assertEquals(1, stored.consecutiveFailures)
+        assertNull(stored.lastSuccessAt)
+    }
+
+    @Test
+    fun updateManualSource_recomputesIdWhenUrlChanges() = runTest {
+        val support = createSupport()
+        val manual = source(
+            "手动源",
+            "https://manual.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.MANUAL),
+        )
+        support.preferences.setSources(listOf(manual))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+        val newUrl = "https://renamed.example.com/api.php/provide/vod"
+
+        repository.updateManualSource(manual.id, "手动源", newUrl, "")
+
+        val updated = support.preferences.sources.first().single()
+        assertEquals(UrlNormalizer.sourceId(newUrl), updated.id)
+    }
+
+    @Test
+    fun updateManualSource_reAddingOldUrl_doesNotDuplicateIds() = runTest {
+        val support = createSupport()
+        val oldUrl = "https://manual.example.com/api.php/provide/vod"
+        val manual = source("手动源", oldUrl, setOf(SourceOrigin.MANUAL))
+        support.preferences.setSources(listOf(manual))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+        repository.updateManualSource(
+            manual.id,
+            "手动源",
+            "https://renamed.example.com/api.php/provide/vod",
+            "",
+        )
+
+        repository.addManualSource("旧地址", oldUrl, "")
+
+        val sources = support.preferences.sources.first()
+        assertEquals(sources.size, sources.map { it.id }.distinct().size)
     }
 
     private fun TestScope.createSupport(): Support {

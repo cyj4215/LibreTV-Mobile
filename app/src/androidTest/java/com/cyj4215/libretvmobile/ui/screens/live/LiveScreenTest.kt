@@ -116,6 +116,31 @@ class LiveScreenTest {
         assertEquals(channel, opened)
     }
 
+    @Test
+    fun epgFailure_showsRetryAction() {
+        val channel = channel("CCTV-1")
+        var retried: LiveChannel? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveScreen(
+                    state = LiveUiState.Content(
+                        channels = listOf(channel),
+                        groups = emptyList(),
+                        sources = emptyList(),
+                        failedSources = 0,
+                        epgErrors = setOf(channel.url),
+                    ),
+                    visibleChannels = listOf(channel),
+                    onRetryEpg = { retried = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("重试节目单").performClick()
+
+        assertEquals(channel, retried)
+    }
+
     private fun channel(name: String): LiveChannel = LiveChannel(
         id = name,
         name = name,

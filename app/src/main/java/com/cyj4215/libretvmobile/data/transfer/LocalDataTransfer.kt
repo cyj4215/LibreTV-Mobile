@@ -24,12 +24,14 @@ class DefaultLocalDataTransfer(
         watchlist = watchlist.entries.first(),
         settings = preferences.settings.first(),
         themeMode = preferences.themeMode.first(),
+        progress = history.progress(),
     )
 
     override suspend fun import(snapshot: LocalDataSnapshot) {
         preferences.setSources(snapshot.sources)
         preferences.setLiveSources(snapshot.liveSources)
         history.replace(snapshot.history)
+        history.replaceProgress(snapshot.progress)
         watchlist.replace(snapshot.watchlist)
         preferences.updateSettings(
             snapshot.settings.copy(

@@ -71,6 +71,17 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun settings_showCapabilities() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SettingsScreen(state = successState())
+            }
+        }
+
+        composeRule.onNodeWithText("API 能力", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun settings_showCheckUpdateButton() {
         composeRule.setContent {
             LibreTvMobileTheme {

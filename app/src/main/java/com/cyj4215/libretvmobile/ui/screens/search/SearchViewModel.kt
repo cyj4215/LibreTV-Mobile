@@ -110,7 +110,7 @@ class SearchViewModel(
                 is ApiResult.Success -> {
                     if (requestGeneration != generation) return@launch
                     val mergedItems = (current.groups.flatMap { it.sources } + result.value.items)
-                        .distinctBy { "${it.sourceKey}|${it.vodId}" }
+                        .distinctBy { it.mergeKey() }
                     val remainingFailures = (
                         current.failures.filterNot { failure ->
                             targets.any { source -> failure.matches(source) }
@@ -148,6 +148,9 @@ class SearchViewModel(
     private fun SearchFailure.matches(source: SourceConfig): Boolean =
         (sourceKey.isNotBlank() && sourceKey == source.key) ||
             (sourceName.isNotBlank() && sourceName == source.name)
+
+    private fun SearchItem.mergeKey(): String =
+        "${sourceKey.ifBlank { sourceName }}|$vodId"
 
     private fun ApiResult<*>.message(): String = when (this) {
         is ApiResult.HttpFailure -> message

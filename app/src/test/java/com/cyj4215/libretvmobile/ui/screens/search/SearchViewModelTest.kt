@@ -270,6 +270,41 @@ class SearchViewModelTest {
         }
     }
 
+    @Test
+    fun retryFailedSources_dedupesBySourceNameWhenKeyBlank() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val sourceA = source("源 A", key = "").copy(id = "source-a")
+            val sourceB = source("源 B", key = "").copy(id = "source-b")
+            val repository = FakeSearchRepository(sources = listOf(sourceA, sourceB))
+            repository.results += ApiResult.Success(
+                SearchResult(
+                    items = listOf(item("影片", "源 A", "", "1")),
+                    failedSources = 1,
+                    failures = listOf(SearchFailure("", "源 B", "timeout")),
+                ),
+            )
+            repository.results += ApiResult.Success(
+                SearchResult(
+                    items = listOf(item("影片", "源 B", "", "1")),
+                    failedSources = 0,
+                ),
+            )
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
+            viewModel.search("影片")
+            advanceUntilIdle()
+
+            viewModel.retryFailedSources()
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SearchUiState.Success
+            assertEquals(2, state.groups.single().sources.size)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun source(name: String, key: String): SourceConfig = SourceConfig(
         id = "source-$key",
         key = key,

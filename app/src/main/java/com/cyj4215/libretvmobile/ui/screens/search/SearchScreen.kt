@@ -76,7 +76,10 @@ fun SearchRoute(
         onSearch = { viewModel.search(query) },
         onRetry = viewModel::retry,
         onRetryFailed = viewModel::retryFailedSources,
-        onRecentQuery = { viewModel.search(it) },
+        onRecentQuery = { recent ->
+            query = recent
+            viewModel.search(recent)
+        },
         onRemoveRecent = viewModel::removeRecentQuery,
         onClearRecent = viewModel::clearRecentQueries,
         onBack = onBack,

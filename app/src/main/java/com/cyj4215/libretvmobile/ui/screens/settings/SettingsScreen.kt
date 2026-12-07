@@ -37,6 +37,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -73,8 +74,8 @@ fun SettingsRoute(
     var logoutRequested by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingExport by remember { mutableStateOf<String?>(null) }
-    var pendingImport by remember { mutableStateOf<String?>(null) }
+    var pendingExport by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingImport by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmExport by remember { mutableStateOf(false) }
     var confirmImport by remember { mutableStateOf(false) }
 
@@ -87,7 +88,7 @@ fun SettingsRoute(
             scope.launch {
                 runCatching {
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                        context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
                             output.write(text.toByteArray(Charsets.UTF_8))
                         } ?: error("无法写入文件")
                     }
@@ -166,7 +167,7 @@ fun SettingsRoute(
     if (confirmExport) {
         ConfirmDialog(
             title = "导出本地数据",
-            message = "将导出片源、直播源、历史、片单和播放设置，不包含密码和会话 Cookie。片源地址的查询参数可能包含第三方 token，请妥善保管导出文件。",
+            message = "将导出片源、直播源、历史（含播放地址）、片单和播放设置，不包含密码和会话 Cookie。片源地址可能包含第三方 token，请妥善保管导出文件。",
             confirmLabel = "选择保存位置",
             onConfirm = {
                 confirmExport = false
@@ -278,6 +279,13 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = "LibreTV ${state.serverProfile?.version ?: "尚未获取"} · App ${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "API 能力：发现默认 ${capabilityLabel(state.serverProfile?.capabilities?.hasDiscoveryDefaults)} · " +
+                                    "直播源 ${capabilityLabel(state.serverProfile?.capabilities?.hasLiveSources)} · " +
+                                    "订阅 ${capabilityLabel(state.serverProfile?.capabilities?.hasSubscriptions)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -484,3 +492,5 @@ private fun SettingSwitchRow(
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
+
+private fun capabilityLabel(value: Boolean?): String = if (value == true) "可用" else "未配置"

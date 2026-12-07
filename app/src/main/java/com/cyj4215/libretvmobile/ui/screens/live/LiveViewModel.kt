@@ -37,6 +37,7 @@ class LiveViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow<LiveUiState>(LiveUiState.Loading)
     val state: StateFlow<LiveUiState> = _state.asStateFlow()
+    private val epgInFlight = mutableSetOf<String>()
 
     init {
         refresh()
@@ -91,25 +92,41 @@ class LiveViewModel(
 
     fun loadEpg(channel: LiveChannel) {
         val content = _state.value as? LiveUiState.Content ?: return
-        if (channel.url in content.epgByChannel || channel.url in content.epgErrors) return
+        val channelUrl = channel.url
+        if (
+            channelUrl in content.epgByChannel ||
+            channelUrl in content.epgErrors ||
+            !epgInFlight.add(channelUrl)
+        ) {
+            return
+        }
         viewModelScope.launch {
-            val source = content.sources.firstOrNull {
-                it.url == channel.sourceUrl || channel.sourceUrl.isBlank()
-            } ?: LiveSourceConfig(
-                id = channel.id,
-                name = channel.name,
-                url = channel.sourceUrl.ifBlank { channel.url },
-                epg = channel.epg,
-            )
-            when (val result = repository.loadEpg(source, channel)) {
-                is ApiResult.Success -> _state.updateContent {
-                    it.copy(epgByChannel = it.epgByChannel + (channel.url to result.value))
+            try {
+                val source = content.sources.firstOrNull {
+                    it.url == channel.sourceUrl || channel.sourceUrl.isBlank()
+                } ?: LiveSourceConfig(
+                    id = channel.id,
+                    name = channel.name,
+                    url = channel.sourceUrl.ifBlank { channel.url },
+                    epg = channel.epg,
+                )
+                when (val result = repository.loadEpg(source, channel)) {
+                    is ApiResult.Success -> _state.updateContent {
+                        it.copy(epgByChannel = it.epgByChannel + (channelUrl to result.value))
+                    }
+                    is ApiResult.HttpFailure -> markEpgError(channel)
+                    is ApiResult.NetworkFailure -> markEpgError(channel)
+                    is ApiResult.ParseFailure -> markEpgError(channel)
                 }
-                is ApiResult.HttpFailure -> markEpgError(channel)
-                is ApiResult.NetworkFailure -> markEpgError(channel)
-                is ApiResult.ParseFailure -> markEpgError(channel)
+            } finally {
+                epgInFlight.remove(channelUrl)
             }
         }
+    }
+
+    fun retryEpg(channel: LiveChannel) {
+        _state.updateContent { it.copy(epgErrors = it.epgErrors - channel.url) }
+        loadEpg(channel)
     }
 
     fun buildPlaybackRequest(channel: LiveChannel): PlaybackRequest.Live {

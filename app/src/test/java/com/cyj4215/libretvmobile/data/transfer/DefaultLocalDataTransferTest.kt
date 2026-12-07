@@ -31,7 +31,9 @@ class DefaultLocalDataTransferTest {
         preferences.setThemeMode(ThemeMode.INK)
         val transfer = DefaultLocalDataTransfer(
             preferences = preferences,
-            history = MemoryHistory(listOf(historyEntry())),
+            history = MemoryHistory(listOf(historyEntry())).apply {
+                progressState.value = mapOf("progress:abc" to 30_000L)
+            },
             watchlist = MemoryWatchlist(listOf(watchlistEntry())),
         )
 
@@ -43,6 +45,7 @@ class DefaultLocalDataTransferTest {
         assertEquals(1, snapshot.watchlist.size)
         assertEquals(false, snapshot.settings.autoplayNext)
         assertEquals(ThemeMode.INK, snapshot.themeMode)
+        assertEquals(mapOf("progress:abc" to 30_000L), snapshot.progress)
     }
 
     @Test
@@ -58,6 +61,7 @@ class DefaultLocalDataTransferTest {
             watchlist = listOf(watchlistEntry()),
             settings = PlaybackSettings(autoplayNext = false, resumeThresholdMs = 9_000),
             themeMode = ThemeMode.INK,
+            progress = mapOf("progress:abc" to 30_000L),
         )
 
         transfer.import(snapshot)
@@ -68,6 +72,7 @@ class DefaultLocalDataTransferTest {
         assertEquals(1, watchlist.state.value.size)
         assertEquals(9_000, preferences.settings.first().resumeThresholdMs)
         assertEquals(ThemeMode.INK, preferences.themeMode.first())
+        assertEquals(mapOf("progress:abc" to 30_000L), history.progressState.value)
     }
 
     private fun TestScope.preferences(): AppPreferences {
@@ -117,6 +122,7 @@ class DefaultLocalDataTransferTest {
 
     private class MemoryHistory(initial: List<HistoryEntry>) : HistoryActions {
         val state = MutableStateFlow(initial)
+        val progressState = MutableStateFlow<Map<String, Long>>(emptyMap())
         override val history: Flow<List<HistoryEntry>> = state
 
         override suspend fun clearHistory() {
@@ -129,6 +135,12 @@ class DefaultLocalDataTransferTest {
 
         override suspend fun replace(entries: List<HistoryEntry>) {
             state.value = entries
+        }
+
+        override suspend fun progress(): Map<String, Long> = progressState.value
+
+        override suspend fun replaceProgress(values: Map<String, Long>) {
+            progressState.value = values
         }
     }
 

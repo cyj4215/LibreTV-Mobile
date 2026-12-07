@@ -93,7 +93,12 @@ class SettingsViewModel(
         if (current.updateState is UpdateCheckState.Checking) return
         _state.value = current.copy(updateState = UpdateCheckState.Checking)
         viewModelScope.launch {
-            val state = when (val result = updateChecker.latest()) {
+            val result = runCatching { updateChecker.latest() }.getOrElse { error ->
+                com.cyj4215.libretvmobile.data.api.ApiResult.NetworkFailure(
+                    error.message ?: "检查更新失败",
+                )
+            }
+            val state = when (result) {
                 is com.cyj4215.libretvmobile.data.api.ApiResult.Success -> {
                     val info = result.value
                     if (VersionComparator.isNewer(info.latestVersion, BuildConfig.VERSION_NAME)) {

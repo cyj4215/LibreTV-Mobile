@@ -25,6 +25,34 @@ class LocalDataTransferCodecTest {
     }
 
     @Test
+    fun encodeDecode_roundTripsEpisodeProgress() {
+        val snapshot = snapshot().copy(
+            progress = mapOf("progress:abc" to 42_000L, "progress:def" to 7_000L),
+        )
+
+        val decoded = LocalDataTransferCodec.decode(LocalDataTransferCodec.encode(snapshot))
+
+        assertEquals(snapshot.progress, decoded.getOrThrow().progress)
+    }
+
+    @Test
+    fun decode_rejectsMissingSections() {
+        assertTrue(LocalDataTransferCodec.decode("{\"version\":1}").isFailure)
+    }
+
+    @Test
+    fun decode_deduplicatesEntryIds() {
+        val duplicateSources = snapshot().copy(
+            sources = listOf(sourceConfig(), sourceConfig(url = "https://second.example.com/api.php/provide/vod").copy(name = "重复来源")),
+        )
+
+        val decoded = LocalDataTransferCodec.decode(LocalDataTransferCodec.encode(duplicateSources))
+
+        assertTrue(decoded.isSuccess)
+        assertEquals(1, decoded.getOrThrow().sources.size)
+    }
+
+    @Test
     fun decode_rejectsBlankInput() {
         assertTrue(LocalDataTransferCodec.decode("   ").isFailure)
     }
