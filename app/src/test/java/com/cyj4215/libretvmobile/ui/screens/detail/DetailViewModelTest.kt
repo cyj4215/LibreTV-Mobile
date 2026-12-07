@@ -1,0 +1,166 @@
+package com.cyj4215.libretvmobile.ui.screens.detail
+
+import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.data.api.SearchResult
+import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.api.UrlNormalizer
+import com.cyj4215.libretvmobile.data.api.VideoDetail
+import com.cyj4215.libretvmobile.data.api.VideoInfo
+import com.cyj4215.libretvmobile.data.repository.DetailRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DetailViewModelTest {
+    @Test
+    fun initialItem_loadsDetailAndExposesSourceAlternatives() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val alternative = item("源 B", "b", "2")
+            val repository = FakeDetailRepository().apply {
+                searchResult = ApiResult.Success(SearchResult(listOf(initial, alternative), 0))
+                detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
+                detailResults["b|2"] = ApiResult.Success(detail("剧集 2"))
+            }
+            val viewModel = DetailViewModel(initial, repository)
+
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as DetailUiState.Success
+            assertEquals(initial, state.currentItem)
+            assertEquals(listOf(alternative), state.alternatives)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun switchSource_reloadsDetailAndReplacesCurrentItem() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val alternative = item("源 B", "b", "2")
+            val repository = FakeDetailRepository().apply {
+                searchResult = ApiResult.Success(SearchResult(listOf(initial, alternative), 0))
+                detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
+                detailResults["b|2"] = ApiResult.Success(detail("剧集 2"))
+            }
+            val viewModel = DetailViewModel(initial, repository)
+            advanceUntilIdle()
+
+            viewModel.switchSource(alternative)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as DetailUiState.Success
+            assertEquals(alternative, state.currentItem)
+            assertEquals("b|2", repository.lastDetailKey)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun detailEpisodes_empty_showsNoPlayableEpisodesError() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val repository = FakeDetailRepository().apply {
+                searchResult = ApiResult.Success(SearchResult(listOf(initial), 0))
+                detailResults["a|1"] = ApiResult.Success(detail())
+            }
+            val viewModel = DetailViewModel(initial, repository)
+
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value is DetailUiState.Error)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun buildPlaybackRequest_keepsSelectedEpisodeIndex() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val repository = FakeDetailRepository().apply {
+                searchResult = ApiResult.Success(SearchResult(listOf(initial), 0))
+                detailResults["a|1"] = ApiResult.Success(detail("剧集 1", "剧集 2"))
+            }
+            val viewModel = DetailViewModel(initial, repository)
+            advanceUntilIdle()
+
+            val request = viewModel.buildPlaybackRequest(1)
+
+            assertEquals(1, request.initialIndex)
+            assertEquals(listOf("https://cdn.example.com/1.m3u8", "https://cdn.example.com/2.m3u8"), request.episodes)
+            assertEquals(initial.name, request.title)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun item(sourceName: String, sourceKey: String, vodId: String): SearchItem = SearchItem(
+        sourceKey = sourceKey,
+        sourceName = sourceName,
+        sourceUrl = "https://$sourceKey.example.com/api.php/provide/vod",
+        vodId = vodId,
+        name = "测试剧集",
+        pic = "https://img.example.com/post.jpg",
+        typeName = "剧情",
+        year = "2026",
+        area = "中国大陆",
+        remarks = "更新中",
+    )
+
+    private fun detail(vararg titles: String): VideoDetail = VideoDetail(
+        episodes = titles.mapIndexed { index, _ ->
+            "https://cdn.example.com/${index + 1}.m3u8"
+        },
+        info = VideoInfo(
+            title = "测试剧集",
+            cover = "https://img.example.com/post.jpg",
+            description = "简介",
+            remarks = "更新中",
+            year = "2026",
+            area = "中国大陆",
+            actor = "演员",
+        ),
+    )
+
+    private class FakeDetailRepository : DetailRepository {
+        val detailResults = mutableMapOf<String, ApiResult<VideoDetail>>()
+        var searchResult: ApiResult<SearchResult> = ApiResult.Success(SearchResult(emptyList(), 0))
+        var lastDetailKey: String? = null
+
+        override suspend fun detail(item: SearchItem): ApiResult<VideoDetail> {
+            lastDetailKey = "${item.sourceKey}|${item.vodId}"
+            return detailResults[lastDetailKey] ?: ApiResult.NetworkFailure("missing fixture")
+        }
+
+        override suspend fun search(keyword: String): ApiResult<SearchResult> = searchResult
+
+        override fun resolveSource(item: SearchItem): SourceConfig = SourceConfig(
+            id = UrlNormalizer.sourceId(item.sourceUrl),
+            key = item.sourceKey,
+            name = item.sourceName,
+            url = item.sourceUrl,
+            origins = setOf(SourceOrigin.SERVER_DEFAULT),
+        )
+    }
+}

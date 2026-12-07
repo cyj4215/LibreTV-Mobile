@@ -34,6 +34,11 @@ interface SearchRepository {
     suspend fun search(keyword: String): ApiResult<SearchResult>
 }
 
+interface DetailRepository : SearchRepository {
+    suspend fun detail(item: SearchItem): ApiResult<VideoDetail>
+    fun resolveSource(item: SearchItem): SourceConfig?
+}
+
 typealias ApiFactory = (
     baseUrl: String,
     cookieProvider: () -> String?,
@@ -44,7 +49,7 @@ class LibreTvRepository(
     private val apiFactory: ApiFactory,
     private val preferences: AppPreferences,
     private val sessionStore: SecureSessionStore,
-) : ConnectionRepository, SearchRepository {
+) : ConnectionRepository, DetailRepository {
     @Volatile
     private var cachedSources: List<SourceConfig> = emptyList()
 
@@ -130,7 +135,7 @@ class LibreTvRepository(
         return api.search(keyword, sources)
     }
 
-    suspend fun detail(item: SearchItem): ApiResult<VideoDetail> {
+    override suspend fun detail(item: SearchItem): ApiResult<VideoDetail> {
         ensureSourcesCache()
         val source = resolveSource(item)
             ?: return ApiResult.ParseFailure("未找到对应片源，请刷新片源列表后重试")
@@ -138,7 +143,7 @@ class LibreTvRepository(
         return api.detail(item.vodId, source)
     }
 
-    fun resolveSource(item: SearchItem): SourceConfig? {
+    override fun resolveSource(item: SearchItem): SourceConfig? {
         if (item.sourceUrl.isNotBlank()) {
             val canonical = UrlNormalizer.canonicalSourceUrl(item.sourceUrl).getOrNull()
             cachedSources.firstOrNull {

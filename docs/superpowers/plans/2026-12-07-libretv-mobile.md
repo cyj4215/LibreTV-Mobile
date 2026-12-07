@@ -796,6 +796,7 @@ data class PlaybackRequest(
 
 object PlaybackContract {
     fun encode(request: PlaybackRequest): Map<String, String>
+    internal fun decodeFields(fields: Map<String, String>): PlaybackRequest
     fun decode(extras: Bundle): PlaybackRequest
     fun toIntent(context: Context, request: PlaybackRequest): Intent
 }
@@ -810,9 +811,14 @@ sealed interface DetailUiState {
     data class Error(val message: String) : DetailUiState
 }
 
+interface DetailRepository : SearchRepository {
+    suspend fun detail(item: SearchItem): ApiResult<VideoDetail>
+    fun resolveSource(item: SearchItem): SourceConfig?
+}
+
 class DetailViewModel(
     initialItem: SearchItem,
-    repository: LibreTvRepository,
+    repository: DetailRepository,
 ) : ViewModel() {
     val state: StateFlow<DetailUiState>
     fun switchSource(item: SearchItem)

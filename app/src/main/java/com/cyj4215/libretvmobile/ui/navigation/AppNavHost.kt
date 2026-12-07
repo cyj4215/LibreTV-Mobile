@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -20,6 +21,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.di.AppContainer
+import com.cyj4215.libretvmobile.player.PlaybackContract
+import com.cyj4215.libretvmobile.ui.screens.detail.DetailRoute
 import com.cyj4215.libretvmobile.ui.screens.home.HomeRoute
 import com.cyj4215.libretvmobile.ui.screens.search.SearchRoute
 import com.cyj4215.libretvmobile.ui.screens.setup.SetupRoute
@@ -97,11 +100,23 @@ fun AppNavHost(container: AppContainer) {
         ) { entry ->
             val encoded = entry.arguments?.getString("item").orEmpty()
             val item = SearchItemRouteCodec.decode(encoded)
-            PlaceholderPage(
-                title = item?.name ?: "资源详情",
-                message = item?.sourceName ?: "详情页将在下一阶段接入",
-                onBack = navController::popBackStack,
-            )
+            if (item == null) {
+                PlaceholderPage(
+                    title = "资源详情",
+                    message = "无法读取影片信息，请返回重新搜索",
+                    onBack = navController::popBackStack,
+                )
+            } else {
+                val context = LocalContext.current
+                DetailRoute(
+                    initialItem = item,
+                    repository = container.repository,
+                    onBack = navController::popBackStack,
+                    onPlay = { request ->
+                        context.startActivity(PlaybackContract.toIntent(context, request))
+                    },
+                )
+            }
         }
 
         composable(Routes.SOURCES) {
