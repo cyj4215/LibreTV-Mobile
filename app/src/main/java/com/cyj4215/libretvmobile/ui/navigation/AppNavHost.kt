@@ -70,6 +70,7 @@ internal fun AppNavHost(
     container: AppContainer,
     setupRepository: ConnectionRepository,
     launchPlayback: (PlaybackRequest) -> Unit,
+    discoverContent: (@Composable () -> Unit)? = null,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -118,28 +119,32 @@ internal fun AppNavHost(
         }
 
         composable(Routes.DISCOVER) {
-            val context = LocalContext.current
-            HomeRoute(
-                discoverRepository = container.discoverRepository,
-                historyStore = container.historyStore,
-                preferences = container.preferences,
-                onSearch = { query -> navController.navigate(Routes.search(query)) },
-                onOpenHistory = { entry ->
-                    if (entry.episodes.isNotEmpty()) {
-                        val request = PlaybackRequest.Vod(
-                            title = entry.title,
-                            cover = entry.cover,
-                            source = entry.source,
-                            vodId = entry.vodId,
-                            episodes = entry.episodes,
-                            initialIndex = entry.episodeIndex.coerceIn(0, entry.episodes.lastIndex),
-                        )
-                        context.startActivity(PlaybackContract.toIntent(context, request))
-                    }
-                },
-                onSources = { navController.navigate(Routes.SOURCES) },
-                onSettings = { navController.navigate(Routes.SETTINGS) },
-            )
+            if (discoverContent != null) {
+                discoverContent()
+            } else {
+                val context = LocalContext.current
+                HomeRoute(
+                    discoverRepository = container.discoverRepository,
+                    historyStore = container.historyStore,
+                    preferences = container.preferences,
+                    onSearch = { query -> navController.navigate(Routes.search(query)) },
+                    onOpenHistory = { entry ->
+                        if (entry.episodes.isNotEmpty()) {
+                            val request = PlaybackRequest.Vod(
+                                title = entry.title,
+                                cover = entry.cover,
+                                source = entry.source,
+                                vodId = entry.vodId,
+                                episodes = entry.episodes,
+                                initialIndex = entry.episodeIndex.coerceIn(0, entry.episodes.lastIndex),
+                            )
+                            context.startActivity(PlaybackContract.toIntent(context, request))
+                        }
+                    },
+                    onSources = { navController.navigate(Routes.SOURCES) },
+                    onSettings = { navController.navigate(Routes.SETTINGS) },
+                )
+            }
         }
 
         composable(

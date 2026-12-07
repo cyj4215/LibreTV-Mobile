@@ -29,4 +29,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onDestroy() {
+        val container = (application as LibreTvApplication).container
+        container.playbackRecoveryStore.clearOnActivityDestroy(isFinishing)
+        super.onDestroy()
+    }
 }

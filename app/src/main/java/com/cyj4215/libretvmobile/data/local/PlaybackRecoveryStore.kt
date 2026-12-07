@@ -15,4 +15,8 @@ class PlaybackRecoveryStore {
     fun clear() {
         pending.set(null)
     }
+
+    fun clearOnActivityDestroy(isFinishing: Boolean) {
+        if (isFinishing) clear()
+    }
 }

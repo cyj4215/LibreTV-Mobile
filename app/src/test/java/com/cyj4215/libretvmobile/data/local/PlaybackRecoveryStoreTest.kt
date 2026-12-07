@@ -36,6 +36,20 @@ class PlaybackRecoveryStoreTest {
         assertNull(store.consume())
     }
 
+    @Test
+    fun activityDestroy_clearsPendingOnlyWhenFinishing() {
+        val store = PlaybackRecoveryStore()
+        val request = playbackRequest()
+
+        store.set(request)
+        store.clearOnActivityDestroy(isFinishing = false)
+        assertEquals(request, store.consume())
+
+        store.set(request)
+        store.clearOnActivityDestroy(isFinishing = true)
+        assertNull(store.consume())
+    }
+
     private fun playbackRequest(): PlaybackRequest.Vod = PlaybackRequest.Vod(
         title = "测试影片",
         cover = "https://img.example.com/cover.jpg",

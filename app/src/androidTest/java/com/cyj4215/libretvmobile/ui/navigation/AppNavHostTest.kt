@@ -1,7 +1,10 @@
 package com.cyj4215.libretvmobile.ui.navigation
 
+import androidx.compose.material3.Text
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import com.cyj4215.libretvmobile.LibreTvApplication
 import com.cyj4215.libretvmobile.data.api.AppStatus
 import com.cyj4215.libretvmobile.data.api.SourceConfig
@@ -34,20 +37,27 @@ class AppNavHostTest {
         val request = playbackRequest()
         container.playbackRecoveryStore.set(request)
         var launched: PlaybackRequest? = null
+        var launchCount = 0
 
         composeRule.setContent {
             LibreTvMobileTheme {
                 AppNavHost(
                     container = container,
                     setupRepository = ConnectedRepository,
-                    launchPlayback = { launched = it },
+                    launchPlayback = {
+                        launched = it
+                        launchCount++
+                    },
+                    discoverContent = { Text("Discover stub") },
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { launched != null }
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchCount == 1 }
 
         assertEquals(request, launched)
+        assertEquals(1, launchCount)
         assertNull(container.playbackRecoveryStore.consume())
+        composeRule.onNodeWithText("Discover stub").assertIsDisplayed()
     }
 
     private fun playbackRequest(): PlaybackRequest.Vod = PlaybackRequest.Vod(
