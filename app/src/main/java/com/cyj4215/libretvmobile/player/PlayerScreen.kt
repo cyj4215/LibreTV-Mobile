@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +48,15 @@ fun PlayerScreen(
     onWebFallback: () -> Unit,
 ) {
     val state by session.state.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    val systemBars = WindowInsets.systemBars
+    val gestureInsets = with(density) {
+        PlayerGestureInsets(
+            topPx = maxOf(systemBars.getTop(this), 24.dp.roundToPx()).toFloat() + 8.dp.toPx(),
+            bottomPx = maxOf(systemBars.getBottom(this), 16.dp.roundToPx()).toFloat(),
+            sidePx = 16.dp.toPx(),
+        )
+    }
     var episodeSheetVisible by remember { mutableStateOf(false) }
     var channelSheetVisible by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
@@ -106,10 +118,13 @@ fun PlayerScreen(
 
         PlayerGestureOverlay(
             state = state,
+            isLive = session.isLive,
+            insets = gestureInsets,
             canSeek = session.canSeek,
             canChangeSpeed = session.canChangeSpeed,
             onTap = session::toggleControls,
             onSeek = session::seekTo,
+            onPlayPause = session::togglePlayPause,
             onVerticalChange = { target, delta ->
                 when (target) {
                     VerticalGestureTarget.BRIGHTNESS -> onBrightnessDelta(delta)

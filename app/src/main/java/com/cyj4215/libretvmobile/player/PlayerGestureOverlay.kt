@@ -1,7 +1,7 @@
 package com.cyj4215.libretvmobile.player
 
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,16 +12,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -30,17 +31,18 @@ import kotlin.math.roundToInt
 @Composable
 fun PlayerGestureOverlay(
     state: PlayerUiState,
-    canSeek: Boolean = true,
-    canChangeSpeed: Boolean = true,
+    isLive: Boolean,
+    insets: PlayerGestureInsets,
     onTap: () -> Unit,
     onSeek: (Long) -> Unit,
+    onPlayPause: () -> Unit,
     onVerticalChange: (VerticalGestureTarget, Float) -> Unit,
     onLongPressStart: () -> Unit,
     onLongPressEnd: () -> Unit,
+    canSeek: Boolean = true,
+    canChangeSpeed: Boolean = true,
 ) {
-    var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var hint by remember { mutableStateOf<String?>(null) }
-    var longPressActive by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val latestState = rememberUpdatedState(state)
     val resolver = remember { GestureSeekResolver { latestState.value } }
@@ -56,91 +58,212 @@ fun PlayerGestureOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onSizeChanged { boxSize = it }
-            .pointerInput(canSeek, canChangeSpeed) {
-                detectTapGestures(
-                    onTap = { onTap() },
-                    onDoubleTap = { offset ->
-                        if (canSeek) {
-                            val forward = offset.x >= boxSize.width / 2f
-                            onSeek(resolver.doubleTap(forward))
-                            showTransientHint(if (forward) "快进 10 秒" else "快退 10 秒")
-                        }
-                    },
-                    onLongPress = {
-                        if (canChangeSpeed) {
-                            longPressActive = true
-                            onLongPressStart()
-                            hint = "2x 倍速"
-                        }
-                    },
-                    onPress = {
-                        tryAwaitRelease()
-                        if (longPressActive) {
-                            longPressActive = false
-                            onLongPressEnd()
-                            hint = null
-                        }
-                    },
-                )
-            }
-            .pointerInput(canSeek) {
-                var totalDrag = Offset.Zero
-                var startPositionMs = 0L
-                var horizontal: Boolean? = null
-                var previewPositionMs: Long? = null
+            .pointerInput(canSeek, canChangeSpeed, isLive, insets) {
+                coroutineScope {
+                    var pendingTap: PendingTap? = null
+                    var pendingTapJob: Job? = null
 
-                detectDragGestures(
-                    onDragStart = {
-                        totalDrag = Offset.Zero
-                        startPositionMs = resolver.currentPosition()
-                        horizontal = null
-                        previewPositionMs = null
-                    },
-                    onDrag = { change, dragAmount ->
-                        totalDrag += dragAmount
-                        if (horizontal == null && abs(totalDrag.x) + abs(totalDrag.y) > 8f) {
-                            horizontal = abs(totalDrag.x) > abs(totalDrag.y)
-                        }
-                        if (horizontal == true) {
-                            if (canSeek) {
-                                val width = boxSize.width.coerceAtLeast(1).toFloat()
-                                val result = resolver.dragSeek(
-                                    startMs = startPositionMs,
-                                    dragFraction = totalDrag.x / width,
-                                )
-                                previewPositionMs = result.finalPositionMs
-                                hint = "跳转 ${formatClock(result.finalPositionMs)}"
+                    fun clearPendingTap() {
+                        pendingTapJob?.cancel()
+                        pendingTapJob = null
+                        pendingTap = null
+                    }
+
+                    fun flushPendingTap() {
+                        if (pendingTap == null) return
+                        clearPendingTap()
+                        onTap()
+                    }
+
+                    fun dispatchDoubleTap(zone: GestureZone) {
+                        when (PlayerGesturePolicy.doubleTapAction(zone, canSeek, isLive)) {
+                            DoubleTapAction.SEEK_BACK -> {
+                                onSeek(resolver.doubleTap(forward = false))
+                                showTransientHint("快退 10 秒")
                             }
-                        } else if (horizontal == false) {
-                            val target = verticalGestureTarget(
-                                x = change.position.x,
-                                width = boxSize.width.coerceAtLeast(1).toFloat(),
+
+                            DoubleTapAction.SEEK_FORWARD -> {
+                                onSeek(resolver.doubleTap(forward = true))
+                                showTransientHint("快进 10 秒")
+                            }
+
+                            DoubleTapAction.TOGGLE_PLAY_PAUSE -> onPlayPause()
+                            DoubleTapAction.NONE -> Unit
+                        }
+                    }
+
+                    try {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            if (currentEvent.changes.size > 1) return@awaitEachGesture
+
+                            val width = size.width.toFloat().coerceAtLeast(1f)
+                            val height = size.height.toFloat().coerceAtLeast(1f)
+                            val zone = PlayerGesturePolicy.zoneFor(
+                                x = down.position.x,
+                                y = down.position.y,
+                                width = width,
+                                height = height,
+                                insets = insets,
                             )
-                            val height = boxSize.height.coerceAtLeast(1).toFloat()
-                            val deltaFraction = -dragAmount.y / height
-                            if (abs(deltaFraction) > 0.0001f) {
-                                onVerticalChange(target, deltaFraction)
-                                val direction = if (deltaFraction > 0) "+" else ""
-                                hint = if (target == VerticalGestureTarget.BRIGHTNESS) {
-                                    "亮度 ${direction}${(deltaFraction * 100).roundToInt()}%"
-                                } else {
-                                    "音量 ${direction}${(deltaFraction * 100).roundToInt()}%"
+                            if (zone == GestureZone.SYSTEM_GUARD) return@awaitEachGesture
+
+                            val pending = pendingTap
+                            val isSecondTap = pending != null &&
+                                pending.zone == zone &&
+                                down.uptimeMillis - pending.upTimeMillis in
+                                0..viewConfiguration.doubleTapTimeoutMillis
+                            if (isSecondTap) {
+                                clearPendingTap()
+                            } else if (pendingTap != null) {
+                                flushPendingTap()
+                            }
+
+                            var totalDrag = Offset.Zero
+                            var axis = DragAxis.NONE
+                            var moved = false
+                            var startPositionMs = 0L
+                            var previewPositionMs: Long? = null
+                            var longPressActive = false
+                            var gestureActive = true
+                            val verticalTarget = PlayerGesturePolicy.verticalTarget(zone)
+                            var longPressJob: Job? = null
+
+                            if (zone == GestureZone.CENTER && canChangeSpeed) {
+                                longPressJob = launch {
+                                    delay(viewConfiguration.longPressTimeoutMillis)
+                                    if (gestureActive && !moved && axis == DragAxis.NONE) {
+                                        longPressActive = true
+                                        onLongPressStart()
+                                        hint = "2x 倍速"
+                                    }
+                                }
+                            }
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.size > 1) return@awaitEachGesture
+
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: continue
+                                    if (change.changedToUpIgnoreConsumed()) {
+                                        gestureActive = false
+                                        longPressJob?.cancel()
+                                        when {
+                                            longPressActive -> change.consume()
+
+                                            axis == DragAxis.HORIZONTAL -> {
+                                                previewPositionMs?.let(onSeek)
+                                                hint = null
+                                                change.consume()
+                                            }
+
+                                            axis == DragAxis.VERTICAL -> {
+                                                hint = null
+                                                change.consume()
+                                            }
+
+                                            !moved -> {
+                                                change.consume()
+                                                if (isSecondTap) {
+                                                    dispatchDoubleTap(zone)
+                                                } else {
+                                                    val record = PendingTap(zone, change.uptimeMillis)
+                                                    pendingTap = record
+                                                    pendingTapJob = launch {
+                                                        delay(viewConfiguration.doubleTapTimeoutMillis)
+                                                        if (pendingTap == record) {
+                                                            pendingTap = null
+                                                            pendingTapJob = null
+                                                            onTap()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        return@awaitEachGesture
+                                    }
+
+                                    if (change.isConsumed) return@awaitEachGesture
+
+                                    val dragAmount = change.position - change.previousPosition
+                                    totalDrag += dragAmount
+
+                                    if (longPressActive) {
+                                        change.consume()
+                                        continue
+                                    }
+
+                                    if (axis == DragAxis.NONE) {
+                                        when (
+                                            PlayerGesturePolicy.dragAxis(
+                                                deltaX = totalDrag.x,
+                                                deltaY = totalDrag.y,
+                                                thresholdPx = viewConfiguration.touchSlop,
+                                            )
+                                        ) {
+                                            DragAxis.HORIZONTAL -> {
+                                                moved = true
+                                                longPressJob?.cancel()
+                                                if (canSeek) {
+                                                    axis = DragAxis.HORIZONTAL
+                                                    startPositionMs = resolver.currentPosition()
+                                                }
+                                            }
+
+                                            DragAxis.VERTICAL -> {
+                                                moved = true
+                                                longPressJob?.cancel()
+                                                if (verticalTarget != null) axis = DragAxis.VERTICAL
+                                            }
+
+                                            DragAxis.NONE -> Unit
+                                        }
+                                    }
+
+                                    when (axis) {
+                                        DragAxis.HORIZONTAL -> {
+                                            val result = resolver.dragSeek(
+                                                startMs = startPositionMs,
+                                                dragFraction = totalDrag.x / width,
+                                            )
+                                            previewPositionMs = result.finalPositionMs
+                                            hint = "跳转 ${formatClock(result.finalPositionMs)}"
+                                            change.consume()
+                                        }
+
+                                        DragAxis.VERTICAL -> {
+                                            val target = verticalTarget ?: continue
+                                            val deltaFraction = -dragAmount.y / height
+                                            if (abs(deltaFraction) > 0.0001f) {
+                                                onVerticalChange(target, deltaFraction)
+                                                val direction = if (deltaFraction > 0) "+" else ""
+                                                hint = if (target == VerticalGestureTarget.BRIGHTNESS) {
+                                                    "亮度 ${direction}${(deltaFraction * 100).roundToInt()}%"
+                                                } else {
+                                                    "音量 ${direction}${(deltaFraction * 100).roundToInt()}%"
+                                                }
+                                            }
+                                            change.consume()
+                                        }
+
+                                        DragAxis.NONE -> Unit
+                                    }
+                                }
+                            } finally {
+                                gestureActive = false
+                                longPressJob?.cancel()
+                                if (longPressActive) {
+                                    longPressActive = false
+                                    onLongPressEnd()
+                                    hint = null
                                 }
                             }
                         }
-                        change.consume()
-                    },
-                    onDragEnd = {
-                        previewPositionMs?.let(onSeek)
-                        previewPositionMs = null
-                        hint = null
-                    },
-                    onDragCancel = {
-                        previewPositionMs = null
-                        hint = null
-                    },
-                )
+                    } finally {
+                        pendingTapJob?.cancel()
+                    }
+                }
             },
     ) {
         hint?.let {
@@ -158,3 +281,8 @@ fun PlayerGestureOverlay(
         }
     }
 }
+
+private data class PendingTap(
+    val zone: GestureZone,
+    val upTimeMillis: Long,
+)
