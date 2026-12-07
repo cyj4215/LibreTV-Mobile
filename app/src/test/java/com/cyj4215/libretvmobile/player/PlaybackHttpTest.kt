@@ -88,5 +88,23 @@ class PlaybackHttpTest {
         assertFalse(client.followSslRedirects)
     }
 
+    @Test
+    fun liveClient_hasNoCallTimeoutAndLongReadTimeout() {
+        val client = PlaybackHttp.createLiveClient("https://tv.example.com") { "ltv_session=abc" }
+
+        assertEquals(0, client.callTimeoutMillis)
+        assertTrue(client.readTimeoutMillis >= 60_000)
+    }
+
+    @Test
+    fun liveProxyUrl_usesLiveStreamEndpoint() {
+        val url = PlaybackHttp.liveProxyUrl(
+            "https://tv.example.com/base",
+            "https://cdn.example.com/live.m3u8?token=a",
+        )
+
+        assertTrue(url.startsWith("https://tv.example.com/base/api/live/stream?url="))
+    }
+
     private fun serverBase(): String = UrlNormalizer.normalizeBaseUrl(server.url("/").toString()).getOrThrow()
 }
