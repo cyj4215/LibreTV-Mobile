@@ -31,6 +31,10 @@ data class PlayerUiState(
     val errorMessage: String?,
     val errorKind: PlaybackErrorKind? = null,
     val message: String? = null,
+    val webFallbackAvailable: Boolean = false,
+    val qualityLabel: String? = null,
+    val currentProgram: String? = null,
+    val nextProgram: String? = null,
 ) {
     val progressFraction: Float
         get() {

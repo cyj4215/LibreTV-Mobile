@@ -2,18 +2,16 @@ package com.cyj4215.libretvmobile.player
 
 import android.content.Context
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.cyj4215.libretvmobile.data.repository.PlaybackRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -25,29 +23,25 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @UnstableApi
-class PlayerController(
+class VodPlayerController(
     context: Context,
-    private val request: PlaybackRequest,
+    private val request: PlaybackRequest.Vod,
     private val playbackRepository: PlaybackRepository,
     dataSourceFactory: DataSource.Factory,
     private val proxyUrlBuilder: (String) -> String,
-) {
+    private val mediaProbe: HttpMediaProbe? = null,
+) : PlaybackSession {
+    override val mode: PlaybackMode = PlaybackMode.VOD
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val appContext = context.applicationContext
-    private val vodRequest = request as? PlaybackRequest.Vod
-    private val requestEpisodes = when (request) {
-        is PlaybackRequest.Vod -> request.episodes
-        is PlaybackRequest.Live -> request.channels.map { it.url }
-    }
     private val sequence = PlaybackSequence(
-        episodeCount = requestEpisodes.size,
+        episodeCount = request.episodes.size,
         currentIndex = request.initialIndex,
     )
     private val _state = MutableStateFlow(
         PlayerUiState(
             title = request.title,
             episodeIndex = request.initialIndex,
-            episodeCount = requestEpisodes.size,
+            episodeCount = request.episodes.size,
             isPlaying = false,
             isBuffering = true,
             positionMs = 0,
@@ -59,17 +53,16 @@ class PlayerController(
             errorMessage = null,
         ),
     )
-    val state: StateFlow<PlayerUiState> = _state.asStateFlow()
-
-    var currentUrl: String = requestEpisodes[request.initialIndex]
+    override val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+    override var currentUrl: String = request.episodes[request.initialIndex]
         private set
+    override val episodes: List<String> get() = request.episodes
 
-    val episodes: List<String> get() = requestEpisodes
-
-    val player: ExoPlayer = ExoPlayer.Builder(appContext)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
-        .setLoadControl(DefaultLoadControl())
-        .build()
+    override val player: ExoPlayer = createPlayer(
+        context = context,
+        dataSourceFactory = dataSourceFactory,
+        loadControl = DefaultLoadControl(),
+    )
 
     private var released = false
     private var selectedSpeed = 1f
@@ -79,8 +72,13 @@ class PlayerController(
     private var pendingResumeMs: Long? = null
     private var endedHandled = false
     private var lastSaveAt = 0L
+    private var prepareJob: Job? = null
+    private var currentRoute: MediaRoute? = null
+    private var currentRouteWasUnknown = false
+    private var progressiveFallbackTried = false
 
     init {
+        PlaybackSessionContract.requirePlayable(request)
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.update { it.copy(isPlaying = isPlaying) }
@@ -106,7 +104,7 @@ class PlayerController(
         })
         player.setHandleAudioBecomingNoisy(true)
         scope.launch {
-            vodRequest?.let { playbackRepository.ensureHistoryEntry(it) }
+            playbackRepository.ensureHistoryEntry(request)
             while (isActive) {
                 updateProgress()
                 val now = System.currentTimeMillis()
@@ -117,10 +115,10 @@ class PlayerController(
                 delay(500)
             }
         }
-        loadIndex(request.initialIndex)
+        prepareUrl(currentUrl)
     }
 
-    fun togglePlayPause() {
+    override fun togglePlayPause() {
         if (player.playbackState == Player.STATE_ENDED) {
             player.seekToDefaultPosition()
             player.play()
@@ -134,26 +132,26 @@ class PlayerController(
         }
     }
 
-    fun pause() {
+    override fun pause() {
         player.pause()
         _state.update { it.copy(controlsVisible = true) }
     }
 
-    fun resume() {
+    override fun resume() {
         player.play()
     }
 
-    fun seekTo(positionMs: Long) {
-        val duration = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+    override fun seekTo(positionMs: Long) {
+        val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: Long.MAX_VALUE
         player.seekTo(positionMs.coerceIn(0, duration))
         updateProgress()
     }
 
-    fun seekBy(deltaMs: Long) {
+    override fun seekBy(deltaMs: Long) {
         seekTo((player.currentPosition + deltaMs).coerceAtLeast(0))
     }
 
-    fun setSpeed(speed: Float) {
+    override fun setSpeed(speed: Float) {
         selectedSpeed = speed.coerceIn(0.5f, 2f)
         if (!temporarySpeed) {
             player.setPlaybackSpeed(selectedSpeed)
@@ -161,48 +159,74 @@ class PlayerController(
         }
     }
 
-    fun beginTemporarySpeed() {
+    override fun beginTemporarySpeed() {
         if (temporarySpeed) return
         temporarySpeed = true
         player.setPlaybackSpeed(2f)
         _state.update { it.copy(speed = 2f) }
     }
 
-    fun endTemporarySpeed() {
+    override fun endTemporarySpeed() {
         if (!temporarySpeed) return
         temporarySpeed = false
         player.setPlaybackSpeed(selectedSpeed)
         _state.update { it.copy(speed = selectedSpeed) }
     }
 
-    fun setAspectMode(mode: AspectMode) {
+    override fun setAspectMode(mode: AspectMode) {
         _state.update { it.copy(aspectMode = mode) }
     }
 
-    fun toggleControls() {
+    override fun toggleControls() {
         _state.update { it.copy(controlsVisible = !it.controlsVisible) }
     }
 
-    fun setControlsVisible(visible: Boolean) {
+    override fun setControlsVisible(visible: Boolean) {
         _state.update { it.copy(controlsVisible = visible) }
     }
 
-    fun playIndex(index: Int, saveCurrent: Boolean = true) {
-        if (index !in requestEpisodes.indices) return
-        if (saveCurrent) saveCurrentProgressAsync()
-        val sequenceIndex = sequence.currentIndex
-        if (sequenceIndex != index) {
-            sequence.currentIndex = index
+    override fun playIndex(index: Int) {
+        switchTo(index, saveCurrent = true)
+    }
+
+    override fun retryCurrent() {
+        val savedPosition = _state.value.positionMs
+        proxyAttempted = false
+        resumeApplied = false
+        pendingResumeMs = savedPosition
+        endedHandled = false
+        progressiveFallbackTried = false
+        _state.update {
+            it.copy(
+                errorMessage = null,
+                errorKind = null,
+                webFallbackAvailable = false,
+                isBuffering = true,
+            )
         }
-        currentUrl = requestEpisodes[index]
+        prepareUrl(currentUrl)
+    }
+
+    override fun release() {
+        if (released) return
+        released = true
+        prepareJob?.cancel()
+        scope.cancel()
+        player.release()
+    }
+
+    private fun switchTo(index: Int, saveCurrent: Boolean) {
+        if (index !in request.episodes.indices) return
+        if (saveCurrent) saveCurrentProgressAsync()
+        sequence.currentIndex = index
+        currentUrl = request.episodes[index]
         proxyAttempted = false
         resumeApplied = false
         pendingResumeMs = null
         endedHandled = false
-        if (vodRequest != null) {
-            scope.launch {
-                playbackRepository.ensureHistoryEntry(vodRequest.copy(initialIndex = index))
-            }
+        progressiveFallbackTried = false
+        scope.launch {
+            playbackRepository.ensureHistoryEntry(request.copy(initialIndex = index))
         }
         _state.update {
             it.copy(
@@ -213,57 +237,48 @@ class PlayerController(
                 isBuffering = true,
                 controlsVisible = false,
                 errorMessage = null,
+                errorKind = null,
+                webFallbackAvailable = false,
                 message = null,
             )
         }
         prepareUrl(currentUrl)
     }
 
-    fun retryCurrent() {
-        val savedPosition = _state.value.positionMs
-        proxyAttempted = false
-        resumeApplied = false
-        pendingResumeMs = savedPosition
-        endedHandled = false
-        _state.update { it.copy(errorMessage = null, isBuffering = true) }
-        prepareUrl(currentUrl)
-    }
-
-    fun release() {
-        if (released) return
-        released = true
-        scope.cancel()
-        player.release()
-    }
-
-    private fun loadIndex(index: Int) {
-        currentUrl = requestEpisodes[index]
-        prepareUrl(currentUrl)
-    }
-
-    private fun prepareUrl(url: String, proxied: Boolean = false) {
-        val mediaItem = if (proxied && currentUrl.substringBefore('?').endsWith(".m3u8", true)) {
-            MediaItem.Builder()
-                .setUri(url)
-                .setMimeType(MimeTypes.APPLICATION_M3U8)
-                .build()
-        } else {
-            MediaItem.fromUri(url)
+    private fun prepareUrl(
+        url: String,
+        forceProgressive: Boolean = false,
+    ) {
+        prepareJob?.cancel()
+        prepareJob = scope.launch {
+            val route = if (forceProgressive) {
+                MediaRoute(url, MediaKind.PROGRESSIVE)
+            } else {
+                resolveRoute(url)
+            }
+            currentRoute = route
+            currentRouteWasUnknown = MediaSourceRouter.route(url).mimeType == null
+            player.setMediaItem(route.toMediaItem())
+            player.prepare()
+            player.playWhenReady = true
         }
-        player.setMediaItem(mediaItem)
-        player.prepare()
-        player.playWhenReady = true
+    }
+
+    private suspend fun resolveRoute(url: String): MediaRoute {
+        val route = MediaSourceRouter.route(url)
+        if (route.mimeType != null) return route
+        return mediaProbe?.probe(url, MediaKind.HLS) ?: MediaRoute(url, MediaKind.HLS)
     }
 
     private fun applyResumeIfNeeded() {
         if (resumeApplied) return
         resumeApplied = true
-        if (vodRequest == null) return
         scope.launch {
             val explicit = pendingResumeMs
             pendingResumeMs = null
             val target = explicit ?: playbackRepository.restorePosition(currentUrl)
-            if (target > 0 && target < player.duration - 2_000) {
+            val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0
+            if (target > 0 && duration > 0 && target < duration - 2_000) {
                 player.seekTo(target)
                 showMessage("已从 ${formatClock(target)} 继续播放")
             }
@@ -274,14 +289,11 @@ class PlayerController(
         if (endedHandled) return
         endedHandled = true
         scope.launch {
-            if (vodRequest != null) playbackRepository.markCompleted(currentUrl)
-            val shouldAdvance = when (request) {
-                is PlaybackRequest.Vod -> playbackRepository.autoplayNextEnabled()
-                is PlaybackRequest.Live -> true
-            }
-            val next = if (shouldAdvance) sequence.advance() else null
-            if (next != null) {
-                playIndex(next, saveCurrent = false)
+            playbackRepository.markCompleted(currentUrl)
+            if (playbackRepository.autoplayNextEnabled()) {
+                sequence.advance()?.let { next ->
+                    switchTo(next, saveCurrent = false)
+                }
             } else {
                 _state.update { it.copy(isPlaying = false, controlsVisible = true) }
             }
@@ -289,36 +301,66 @@ class PlayerController(
     }
 
     private fun handlePlaybackError(error: PlaybackException) {
-        when (PlayerErrorRecovery.decide(error, proxyAttempted)) {
-            RecoveryDecision.RetryProxy -> {
+        if (
+            currentRoute?.kind == MediaKind.HLS &&
+            currentRouteWasUnknown &&
+            !progressiveFallbackTried &&
+            !proxyAttempted
+        ) {
+            progressiveFallbackTried = true
+            showMessage("清单解析失败，正在尝试视频直链")
+            prepareUrl(currentUrl, forceProgressive = true)
+            return
+        }
+
+        when (
+            PlayerFallbackPlanner.decide(
+                errorCode = error.errorCode,
+                mode = mode,
+                alreadyProxied = proxyAttempted,
+                hasNext = sequence.canGoNext(),
+            )
+        ) {
+            FallbackAction.RetryProxy -> {
                 proxyAttempted = true
-                val savedPosition = player.currentPosition.coerceAtLeast(0)
-                pendingResumeMs = savedPosition
+                pendingResumeMs = player.currentPosition.coerceAtLeast(0)
                 resumeApplied = false
                 _state.update {
                     it.copy(
                         isPlaying = false,
                         isBuffering = true,
                         errorMessage = null,
+                        errorKind = null,
+                        webFallbackAvailable = false,
                     )
                 }
                 showMessage("直连失败，正在切换服务端代理")
-                prepareUrl(proxyUrlBuilder(currentUrl), proxied = true)
+                prepareUrl(proxyUrlBuilder(currentUrl))
             }
-            RecoveryDecision.TryNextEpisode -> {
-                val next = sequence.advance()
-                if (next != null) playIndex(next)
+
+            FallbackAction.NextItem -> {
+                sequence.advance()?.let { next -> switchTo(next, saveCurrent = false) }
             }
-            RecoveryDecision.WaitForUser -> {
-                _state.update {
-                    it.copy(
-                        isPlaying = false,
-                        isBuffering = false,
-                        controlsVisible = true,
-                        errorMessage = playbackErrorMessage(error),
-                    )
-                }
-            }
+
+            FallbackAction.WebFallback,
+            FallbackAction.RetryLiveProxy,
+            -> showFailure(error, webFallbackAvailable = true)
+
+            FallbackAction.WaitForUser -> showFailure(error, webFallbackAvailable = false)
+        }
+    }
+
+    private fun showFailure(error: PlaybackException, webFallbackAvailable: Boolean) {
+        val kind = error.toPlaybackErrorKind(mode)
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                controlsVisible = true,
+                errorMessage = playbackErrorMessage(kind),
+                errorKind = kind,
+                webFallbackAvailable = webFallbackAvailable,
+            )
         }
     }
 
@@ -338,7 +380,6 @@ class PlayerController(
     }
 
     private suspend fun saveCurrentProgress() {
-        if (vodRequest == null) return
         val current = _state.value
         if (current.durationMs > 0) {
             playbackRepository.savePosition(
@@ -350,7 +391,6 @@ class PlayerController(
     }
 
     private fun saveCurrentProgressAsync() {
-        if (vodRequest == null) return
         val position = _state.value.positionMs
         val duration = _state.value.durationMs
         val url = currentUrl
@@ -367,17 +407,6 @@ class PlayerController(
             delay(2_500)
             if (_state.value.message == value) _state.update { it.copy(message = null) }
         }
-    }
-
-    private fun playbackErrorMessage(error: PlaybackException): String = when (error.errorCode) {
-        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-        PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
-        PlaybackException.ERROR_CODE_DECODING_FAILED,
-        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
-        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-        PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
-        -> "解码失败，当前设备可能不支持这个视频编码"
-        else -> "播放失败：${error.errorCodeName}"
     }
 
     private companion object {

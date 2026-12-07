@@ -33,21 +33,22 @@ import kotlinx.coroutines.delay
 @UnstableApi
 @Composable
 fun PlayerScreen(
-    controller: PlayerController,
+    session: PlaybackSession,
+    request: PlaybackRequest,
     onBack: () -> Unit,
     onRotate: () -> Unit,
     onPip: () -> Unit,
     onBrightnessDelta: (Float) -> Unit,
     onVolumeDelta: (Float) -> Unit,
 ) {
-    val state by controller.state.collectAsStateWithLifecycle()
+    val state by session.state.collectAsStateWithLifecycle()
     var episodeSheetVisible by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
 
     LaunchedEffect(state.isPlaying, state.controlsVisible, state.errorMessage) {
         if (state.isPlaying && state.controlsVisible && state.errorMessage == null) {
             delay(3_000)
-            controller.setControlsVisible(false)
+            session.setControlsVisible(false)
         }
     }
 
@@ -60,7 +61,7 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 PlayerView(context).apply {
-                    player = controller.player
+                    player = session.player
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     keepScreenOn = true
@@ -68,7 +69,7 @@ fun PlayerScreen(
                 }
             },
             update = { view ->
-                view.player = controller.player
+                view.player = session.player
                 view.resizeMode = when (state.aspectMode) {
                     AspectMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                     AspectMode.CROP -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -79,16 +80,16 @@ fun PlayerScreen(
 
         PlayerGestureOverlay(
             state = state,
-            onTap = controller::toggleControls,
-            onSeek = controller::seekTo,
+            onTap = session::toggleControls,
+            onSeek = session::seekTo,
             onVerticalChange = { target, delta ->
                 when (target) {
                     VerticalGestureTarget.BRIGHTNESS -> onBrightnessDelta(delta)
                     VerticalGestureTarget.VOLUME -> onVolumeDelta(delta)
                 }
             },
-            onLongPressStart = controller::beginTemporarySpeed,
-            onLongPressEnd = controller::endTemporarySpeed,
+            onLongPressStart = session::beginTemporarySpeed,
+            onLongPressEnd = session::endTemporarySpeed,
         )
 
         if (state.isBuffering && state.errorMessage == null) {
@@ -102,13 +103,13 @@ fun PlayerScreen(
             PlayerControls(
                 state = state,
                 onBack = onBack,
-                onTogglePlay = controller::togglePlayPause,
-                onSeek = controller::seekTo,
-                onPrevious = { controller.playIndex(state.episodeIndex - 1) },
-                onNext = { controller.playIndex(state.episodeIndex + 1) },
+                onTogglePlay = session::togglePlayPause,
+                onSeek = session::seekTo,
+                onPrevious = { session.playIndex(state.episodeIndex - 1) },
+                onNext = { session.playIndex(state.episodeIndex + 1) },
                 onOpenEpisodes = { episodeSheetVisible = true },
-                onSpeed = controller::setSpeed,
-                onAspect = controller::setAspectMode,
+                onSpeed = session::setSpeed,
+                onAspect = session::setAspectMode,
                 onRotate = onRotate,
                 onPip = onPip,
             )
@@ -116,11 +117,11 @@ fun PlayerScreen(
 
         if (episodeSheetVisible) {
             EpisodeSheet(
-                episodeCount = controller.episodes.size,
+                episodeCount = session.episodes.size,
                 currentIndex = state.episodeIndex,
                 onSelect = { index ->
                     episodeSheetVisible = false
-                    controller.playIndex(index)
+                    session.playIndex(index)
                 },
                 onDismiss = { episodeSheetVisible = false },
             )
@@ -153,11 +154,13 @@ fun PlayerScreen(
                 ) {
                     Text(text = message, color = MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = controller::retryCurrent) { Text("重试") }
-                        TextButton(
-                            onClick = { controller.playIndex(state.episodeIndex + 1) },
-                            enabled = !state.nextEpisodeDisabled,
-                        ) { Text("下一集") }
+                        TextButton(onClick = session::retryCurrent) { Text("重试") }
+                        if (!session.isLive) {
+                            TextButton(
+                                onClick = { session.playIndex(state.episodeIndex + 1) },
+                                enabled = !state.nextEpisodeDisabled,
+                            ) { Text("下一集") }
+                        }
                         TextButton(onClick = onBack) { Text("返回详情") }
                     }
                 }

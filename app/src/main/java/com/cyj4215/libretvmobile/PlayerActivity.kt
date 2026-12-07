@@ -35,11 +35,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import kotlin.math.roundToInt
+import com.cyj4215.libretvmobile.player.HttpMediaProbe
+import com.cyj4215.libretvmobile.player.LivePlayerController
 import com.cyj4215.libretvmobile.player.PlaybackContract
 import com.cyj4215.libretvmobile.player.PlaybackHttp
-import com.cyj4215.libretvmobile.player.PlayerController
+import com.cyj4215.libretvmobile.player.PlaybackRequest
+import com.cyj4215.libretvmobile.player.PlaybackSession
 import com.cyj4215.libretvmobile.player.PlayerLifecyclePolicy
 import com.cyj4215.libretvmobile.player.PlayerScreen
+import com.cyj4215.libretvmobile.player.VodPlayerController
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +54,7 @@ import kotlinx.coroutines.withContext
 
 @UnstableApi
 class PlayerActivity : ComponentActivity() {
-    private var controller: PlayerController? = null
+    private var controller: PlaybackSession? = null
     private var errorText by mutableStateOf<String?>(null)
     private var pausedByLifecycle = false
 
@@ -81,15 +85,31 @@ class PlayerActivity : ComponentActivity() {
                 return@launch
             }
             val cookie = container.sessionStore.readCookie()
-            val client = PlaybackHttp.createClient(baseUrl) { cookie }
-            val dataSourceFactory = PlaybackHttp.dataSourceFactory(client)
-            val created = PlayerController(
-                context = this@PlayerActivity,
-                request = request,
-                playbackRepository = container.playbackRepository,
-                dataSourceFactory = dataSourceFactory,
-                proxyUrlBuilder = { original -> PlaybackHttp.proxyUrl(baseUrl, original) },
-            )
+            val isLive = request is PlaybackRequest.Live
+            val client = if (isLive) {
+                PlaybackHttp.createLiveClient(baseUrl) { cookie }
+            } else {
+                PlaybackHttp.createClient(baseUrl) { cookie }
+            }
+            val mediaProbe = HttpMediaProbe(client)
+            val created: PlaybackSession = when (request) {
+                is PlaybackRequest.Vod -> VodPlayerController(
+                    context = this@PlayerActivity,
+                    request = request,
+                    playbackRepository = container.playbackRepository,
+                    dataSourceFactory = PlaybackHttp.dataSourceFactory(client),
+                    proxyUrlBuilder = { original -> PlaybackHttp.proxyUrl(baseUrl, original) },
+                    mediaProbe = mediaProbe,
+                )
+
+                is PlaybackRequest.Live -> LivePlayerController(
+                    context = this@PlayerActivity,
+                    request = request,
+                    dataSourceFactory = PlaybackHttp.liveDataSourceFactory(client),
+                    proxyUrlBuilder = { original -> PlaybackHttp.liveProxyUrl(baseUrl, original) },
+                    mediaProbe = mediaProbe,
+                )
+            }
             if (PlayerLifecyclePolicy.shouldPauseOnCreation(lifecycle.currentState)) {
                 pausedByLifecycle = true
                 created.pause()
@@ -100,7 +120,8 @@ class PlayerActivity : ComponentActivity() {
             setContent {
                 LibreTvMobileTheme(themeMode = ThemeMode.INK) {
                     PlayerScreen(
-                        controller = created,
+                        session = created,
+                        request = request,
                         onBack = ::finish,
                         onRotate = ::toggleOrientation,
                         onPip = ::enterPipMode,
@@ -155,6 +176,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun saveProgress() {
         val current = controller ?: return
+        if (current.isLive) return
         val state = current.state.value
         if (state.durationMs <= 0) return
         lifecycleScope.launch {
