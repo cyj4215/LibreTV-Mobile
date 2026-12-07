@@ -17,6 +17,8 @@ import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import com.cyj4215.libretvmobile.data.local.ServerDiscoveryDefaults
+import com.cyj4215.libretvmobile.data.local.SourceHealth
+import com.cyj4215.libretvmobile.data.local.SourceHealthActions
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import kotlinx.coroutines.flow.first
 import java.net.URI
@@ -52,6 +54,10 @@ interface SourcesRepository {
     suspend fun refreshSourcesFromServer(): ApiResult<List<SourceConfig>>
     suspend fun addManualSource(name: String, url: String, detail: String)
     suspend fun setSourceEnabled(id: String, enabled: Boolean)
+    suspend fun health(): Map<String, SourceHealth>
+    suspend fun testSource(id: String): ApiResult<SourceHealth>
+    suspend fun updateManualSource(id: String, name: String, url: String, detail: String)
+    suspend fun deleteManualSource(id: String)
 }
 
 interface SettingsRepository {
@@ -73,6 +79,7 @@ class LibreTvRepository(
     private val apiFactory: ApiFactory,
     private val preferences: AppPreferences,
     private val sessionStore: SecureSessionStore,
+    private val sourceHealthStore: SourceHealthActions? = null,
     private val onSessionExpired: () -> Unit = {},
 ) : ConnectionRepository, DetailRepository, SourcesRepository, SettingsRepository, DiscoverRepository {
     @Volatile
@@ -328,10 +335,93 @@ class LibreTvRepository(
         persistSources(cachedSources.map { if (it.id == id) it.copy(enabled = enabled) else it })
     }
 
+    override suspend fun health(): Map<String, SourceHealth> =
+        sourceHealthStore?.health?.first().orEmpty()
+
+    override suspend fun testSource(id: String): ApiResult<SourceHealth> {
+        ensureSourcesCache()
+        val source = cachedSources.firstOrNull { it.id == id }
+            ?: return ApiResult.ParseFailure("片源不存在，请刷新后重试")
+        val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
+        return when (val result = api.search(SOURCE_TEST_KEYWORD, listOf(source))) {
+            is ApiResult.Success -> ApiResult.Success(markSourceHealthy(id))
+            is ApiResult.HttpFailure -> {
+                recordSourceFailure(id, "http_${result.code}")
+                result
+            }
+            is ApiResult.NetworkFailure -> {
+                recordSourceFailure(id, "network")
+                result
+            }
+            is ApiResult.ParseFailure -> {
+                recordSourceFailure(id, "parse")
+                result
+            }
+        }
+    }
+
+    override suspend fun updateManualSource(id: String, name: String, url: String, detail: String) {
+        ensureSourcesCache()
+        val existing = cachedSources.firstOrNull { it.id == id }
+            ?: throw IllegalArgumentException("片源不存在，请刷新后重试")
+        if (SourceOrigin.MANUAL !in existing.origins) {
+            throw IllegalArgumentException("只能编辑手动添加的片源")
+        }
+        val trimmedUrl = url.trim()
+        if (trimmedUrl.isEmpty()) throw IllegalArgumentException("片源 API 地址不能为空")
+        val canonical = UrlNormalizer.canonicalSourceUrl(trimmedUrl).getOrNull()
+            ?: throw IllegalArgumentException("片源 API 地址无效")
+        val duplicated = cachedSources.any { candidate ->
+            candidate.id != id &&
+                UrlNormalizer.canonicalSourceUrl(candidate.url).getOrNull() == canonical
+        }
+        if (duplicated) throw IllegalArgumentException("该片源地址已存在")
+        persistSources(
+            cachedSources.map {
+                if (it.id == id) {
+                    it.copy(
+                        name = name.trim().ifBlank { it.name },
+                        url = trimmedUrl,
+                        detail = detail.trim(),
+                    )
+                } else {
+                    it
+                }
+            },
+        )
+    }
+
+    override suspend fun deleteManualSource(id: String) {
+        ensureSourcesCache()
+        val existing = cachedSources.firstOrNull { it.id == id } ?: return
+        if (SourceOrigin.MANUAL !in existing.origins) return
+        persistSources(
+            if (existing.origins.size > 1) {
+                cachedSources.map {
+                    if (it.id == id) it.copy(origins = it.origins - SourceOrigin.MANUAL) else it
+                }
+            } else {
+                cachedSources.filterNot { it.id == id }
+            },
+        )
+    }
+
     override suspend fun logout() {
         sessionStore.clear()
         preferences.clearServerConfig()
+        sourceHealthStore?.clear()
         cachedSources = emptyList()
+    }
+
+    private suspend fun markSourceHealthy(sourceId: String): SourceHealth {
+        val now = System.currentTimeMillis()
+        sourceHealthStore?.recordSuccess(sourceId, now)
+        return sourceHealthStore?.health?.first()?.get(sourceId)
+            ?: SourceHealth(lastCheckedAt = now, lastSuccessAt = now)
+    }
+
+    private suspend fun recordSourceFailure(sourceId: String, kind: String) {
+        sourceHealthStore?.recordFailure(sourceId, kind)
     }
 
     private suspend fun persistConnected(
@@ -444,4 +534,8 @@ class LibreTvRepository(
 
     private fun hostOf(url: String): String =
         runCatching { URI(url).host.orEmpty() }.getOrDefault(url)
+
+    private companion object {
+        const val SOURCE_TEST_KEYWORD = "1"
+    }
 }

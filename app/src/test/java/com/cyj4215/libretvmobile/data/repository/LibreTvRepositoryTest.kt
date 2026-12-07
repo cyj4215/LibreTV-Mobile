@@ -23,8 +23,12 @@ import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.api.VideoInfo
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
-import com.cyj4215.libretvmobile.data.local.ServerDiscoveryDefaults
+import com.cyj4215.libretvmobile.data.local.SourceHealth
+import com.cyj4215.libretvmobile.data.local.SourceHealthActions
 import com.cyj4215.libretvmobile.data.local.SessionCipher
+import com.cyj4215.libretvmobile.data.local.ServerDiscoveryDefaults
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -378,6 +382,142 @@ class LibreTvRepositoryTest {
         assertNull(support.sessionStore.readCookie())
     }
 
+    @Test
+    fun testSource_successRecordsHealth() = runTest {
+        val support = createSupport()
+        val source = source("待测源", "https://a.example.com/api.php/provide/vod")
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setSources(listOf(source))
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.Success(SearchResult(emptyList(), 0))
+        val health = FakeSourceHealthActions()
+        val repository = LibreTvRepository(
+            apiFactory = { _, _, _ -> api },
+            preferences = support.preferences,
+            sessionStore = support.sessionStore,
+            sourceHealthStore = health,
+        )
+
+        val result = repository.testSource(source.id)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(listOf(source.id), api.lastSearchSources?.map { it.id })
+        val stored = health.state.value.getValue(source.id)
+        assertEquals(0, stored.consecutiveFailures)
+        assertTrue(stored.lastSuccessAt != null)
+        assertTrue(stored.lastCheckedAt != null)
+    }
+
+    @Test
+    fun testSource_failureRecordsHealth() = runTest {
+        val support = createSupport()
+        val source = source("待测源", "https://a.example.com/api.php/provide/vod")
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setSources(listOf(source))
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.HttpFailure(500, "服务器错误")
+        val health = FakeSourceHealthActions()
+        val repository = LibreTvRepository(
+            apiFactory = { _, _, _ -> api },
+            preferences = support.preferences,
+            sessionStore = support.sessionStore,
+            sourceHealthStore = health,
+        )
+
+        val result = repository.testSource(source.id)
+
+        assertTrue(result is ApiResult.HttpFailure)
+        val stored = health.state.value.getValue(source.id)
+        assertEquals("http_500", stored.lastFailureKind)
+        assertEquals(1, stored.consecutiveFailures)
+        assertNull(stored.lastSuccessAt)
+    }
+
+    @Test
+    fun updateManualSource_changesNameAndUrlWithoutDuplicating() = runTest {
+        val support = createSupport()
+        val manual = source(
+            "手动源",
+            "https://manual.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.MANUAL),
+        ).copy(enabled = false)
+        val server = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        support.preferences.setSources(listOf(manual, server))
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+        val newUrl = "https://new.example.com/api.php/provide/vod"
+
+        repository.updateManualSource(manual.id, "新名字", newUrl, "https://new.example.com")
+
+        val sources = support.preferences.sources.first()
+        assertEquals(2, sources.size)
+        val updated = sources.first { it.id == manual.id }
+        assertEquals("新名字", updated.name)
+        assertEquals(newUrl, updated.url)
+        assertEquals("https://new.example.com", updated.detail)
+        assertEquals(setOf(SourceOrigin.MANUAL), updated.origins)
+        assertTrue(!updated.enabled)
+    }
+
+    @Test
+    fun updateManualSource_rejectsDuplicateUrl() = runTest {
+        val support = createSupport()
+        val manual = source(
+            "手动源",
+            "https://manual.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.MANUAL),
+        )
+        val other = source("另一个源", "https://other.example.com/api.php/provide/vod")
+        support.preferences.setSources(listOf(manual, other))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        var failed = false
+        try {
+            repository.updateManualSource(manual.id, "手动源", other.url, "")
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertEquals(2, support.preferences.sources.first().size)
+    }
+
+    @Test
+    fun deleteManualSource_removesManualOnlySource() = runTest {
+        val support = createSupport()
+        val manual = source(
+            "手动源",
+            "https://manual.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.MANUAL),
+        )
+        support.preferences.setSources(listOf(manual))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        repository.deleteManualSource(manual.id)
+
+        assertTrue(support.preferences.sources.first().isEmpty())
+    }
+
+    @Test
+    fun deleteManualSource_keepsServerOwnedSourceAndRemovesManualOrigin() = runTest {
+        val support = createSupport()
+        val shared = source(
+            "服务端源",
+            "https://server.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.MANUAL),
+        )
+        support.preferences.setSources(listOf(shared))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        repository.deleteManualSource(shared.id)
+
+        val remaining = support.preferences.sources.first().single()
+        assertEquals(shared.id, remaining.id)
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), remaining.origins)
+    }
+
     private fun TestScope.createSupport(): Support {
         val dir = Files.createTempDirectory("libretv-repository").toFile()
         val preferencesStore = PreferenceDataStoreFactory.create(
@@ -463,6 +603,7 @@ class LibreTvRepositoryTest {
         val subscriptionPayloadResults = mutableMapOf<String, ApiResult<SourceListPayload>>()
         val subscriptionRequests = mutableListOf<String>()
         var detailSource: SourceConfig? = null
+        var lastSearchSources: List<SourceConfig>? = null
 
         override suspend fun status(): ApiResult<AppStatus> = statusResults.removeFirst()
 
@@ -471,8 +612,10 @@ class LibreTvRepositoryTest {
             return loginResult
         }
 
-        override suspend fun search(keyword: String, sources: List<SourceConfig>): ApiResult<SearchResult> =
-            searchResult
+        override suspend fun search(keyword: String, sources: List<SourceConfig>): ApiResult<SearchResult> {
+            lastSearchSources = sources
+            return searchResult
+        }
 
         override suspend fun detail(vodId: String, source: SourceConfig): ApiResult<VideoDetail> {
             detailSource = source
@@ -528,5 +671,33 @@ class LibreTvRepositoryTest {
         }
 
         fun currentCookie(): String? = cookieProvider()
+    }
+
+    private class FakeSourceHealthActions : SourceHealthActions {
+        val state = MutableStateFlow<Map<String, SourceHealth>>(emptyMap())
+        override val health: Flow<Map<String, SourceHealth>> = state
+
+        override suspend fun recordSuccess(sourceId: String, at: Long) {
+            val current = state.value[sourceId] ?: SourceHealth()
+            state.value += sourceId to current.copy(
+                lastCheckedAt = at,
+                lastSuccessAt = at,
+                lastFailureKind = null,
+                consecutiveFailures = 0,
+            )
+        }
+
+        override suspend fun recordFailure(sourceId: String, kind: String, at: Long) {
+            val current = state.value[sourceId] ?: SourceHealth()
+            state.value += sourceId to current.copy(
+                lastCheckedAt = at,
+                lastFailureKind = kind,
+                consecutiveFailures = current.consecutiveFailures + 1,
+            )
+        }
+
+        override suspend fun clear() {
+            state.value = emptyMap()
+        }
     }
 }

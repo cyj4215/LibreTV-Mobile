@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,8 @@ sealed interface SourcesUiState {
     data class Success(
         val sources: List<SourceConfig>,
         val warning: String? = null,
+        val healthBySourceId: Map<String, SourceHealth> = emptyMap(),
+        val testingIds: Set<String> = emptySet(),
     ) : SourcesUiState
     data class Error(val message: String) : SourcesUiState
 }
@@ -36,10 +39,10 @@ class SourcesViewModel(
                 is ApiResult.Success -> loadCurrent()
                 else -> {
                     val existing = repository.currentSources()
-                    _state.value = if (existing.isEmpty()) {
-                        SourcesUiState.Error(result.message())
+                    if (existing.isEmpty()) {
+                        _state.value = SourcesUiState.Error(result.message())
                     } else {
-                        SourcesUiState.Success(existing, warning = result.message())
+                        loadCurrent(warning = result.message())
                     }
                 }
             }
@@ -64,8 +67,57 @@ class SourcesViewModel(
         }
     }
 
-    private suspend fun loadCurrent() {
-        _state.value = SourcesUiState.Success(repository.currentSources())
+    fun test(id: String) {
+        viewModelScope.launch {
+            val current = _state.value as? SourcesUiState.Success ?: return@launch
+            _state.value = current.copy(testingIds = current.testingIds + id)
+            val result = repository.testSource(id)
+            loadCurrent(
+                warning = if (result is ApiResult.Success) null else result.message(),
+                completedTestId = id,
+            )
+        }
+    }
+
+    fun updateManual(id: String, name: String, url: String, detail: String) {
+        if (url.isBlank()) {
+            showWarning("片源 API 地址不能为空")
+            return
+        }
+        viewModelScope.launch {
+            val warning = runCatching {
+                repository.updateManualSource(id, name, url, detail)
+            }.exceptionOrNull()?.message
+            loadCurrent(warning = warning)
+        }
+    }
+
+    fun deleteManual(id: String) {
+        viewModelScope.launch {
+            repository.deleteManualSource(id)
+            loadCurrent()
+        }
+    }
+
+    private fun showWarning(message: String) {
+        val current = _state.value as? SourcesUiState.Success ?: return
+        _state.value = current.copy(warning = message)
+    }
+
+    private suspend fun loadCurrent(
+        warning: String? = null,
+        completedTestId: String? = null,
+    ) {
+        val pendingTests = (_state.value as? SourcesUiState.Success)
+            ?.testingIds
+            .orEmpty()
+            .minus(setOfNotNull(completedTestId))
+        _state.value = SourcesUiState.Success(
+            sources = repository.currentSources(),
+            warning = warning,
+            healthBySourceId = repository.health(),
+            testingIds = pendingTests,
+        )
     }
 
     private fun ApiResult<*>.message(): String = when (this) {

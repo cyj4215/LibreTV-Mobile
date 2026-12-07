@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -33,10 +32,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
+import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
 import com.cyj4215.libretvmobile.ui.components.ErrorState
 import com.cyj4215.libretvmobile.ui.components.LoadingState
 import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SourcesRoute(
@@ -55,6 +59,9 @@ fun SourcesRoute(
         onRefresh = viewModel::refresh,
         onToggle = viewModel::toggle,
         onAddManual = viewModel::addManual,
+        onTest = viewModel::test,
+        onUpdateManual = viewModel::updateManual,
+        onDeleteManual = viewModel::deleteManual,
     )
 }
 
@@ -65,8 +72,13 @@ fun SourcesScreen(
     onRefresh: () -> Unit = {},
     onToggle: (String, Boolean) -> Unit = { _, _ -> },
     onAddManual: (String, String, String) -> Unit = { _, _, _ -> },
+    onTest: (String) -> Unit = {},
+    onUpdateManual: (String, String, String, String) -> Unit = { _, _, _, _ -> },
+    onDeleteManual: (String) -> Unit = {},
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<SourceConfig?>(null) }
+    var deleteTarget by remember { mutableStateOf<SourceConfig?>(null) }
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
             modifier = Modifier
@@ -128,7 +140,15 @@ fun SourcesScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(state.sources, key = SourceConfig::id) { source ->
-                                SourceRow(source = source, onToggle = onToggle)
+                                SourceRow(
+                                    source = source,
+                                    health = state.healthBySourceId[source.id],
+                                    testing = source.id in state.testingIds,
+                                    onToggle = onToggle,
+                                    onTest = onTest,
+                                    onEdit = { editTarget = source },
+                                    onDelete = { deleteTarget = source },
+                                )
                             }
                         }
                     }
@@ -138,7 +158,10 @@ fun SourcesScreen(
     }
 
     if (showAddDialog) {
-        AddSourceDialog(
+        SourceDialog(
+            title = "添加 CMS 片源",
+            confirmLabel = "添加",
+            initial = null,
             onDismiss = { showAddDialog = false },
             onConfirm = { name, url, detail ->
                 showAddDialog = false
@@ -146,58 +169,130 @@ fun SourcesScreen(
             },
         )
     }
+
+    editTarget?.let { target ->
+        SourceDialog(
+            title = "编辑手动片源",
+            confirmLabel = "保存",
+            initial = target,
+            onDismiss = { editTarget = null },
+            onConfirm = { name, url, detail ->
+                editTarget = null
+                onUpdateManual(target.id, name, url, detail)
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        ConfirmDialog(
+            title = "删除片源",
+            message = "将从本机移除「${target.name}」。服务端下发的配置不会被删除。",
+            confirmLabel = "删除",
+            onConfirm = {
+                deleteTarget = null
+                onDeleteManual(target.id)
+            },
+            onDismiss = { deleteTarget = null },
+        )
+    }
 }
 
 @Composable
 private fun SourceRow(
     source: SourceConfig,
+    health: SourceHealth?,
+    testing: Boolean,
     onToggle: (String, Boolean) -> Unit,
+    onTest: (String) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
 ) {
+    val isManual = SourceOrigin.MANUAL in source.origins
+    val healthLabel = sourceHealthLabel(health)
     Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        Column(
             modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = source.name,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = hostOf(source.url),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = provenanceLabel(source.origins),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = source.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = hostOf(source.url),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = provenanceLabel(source.origins),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = healthLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = when (healthLabel) {
+                            "可用" -> MaterialTheme.colorScheme.primary
+                            "未知" -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> MaterialTheme.colorScheme.error
+                        },
+                    )
+                    sourceHealthDetail(health)?.let { detail ->
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Switch(
+                    checked = source.enabled,
+                    onCheckedChange = { onToggle(source.id, it) },
                 )
             }
-            Switch(
-                checked = source.enabled,
-                onCheckedChange = { onToggle(source.id, it) },
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(
+                    onClick = { onTest(source.id) },
+                    enabled = !testing,
+                ) {
+                    Text(if (testing) "测试中…" else "测试")
+                }
+                if (isManual) {
+                    TextButton(onClick = onEdit) { Text("编辑") }
+                    TextButton(onClick = onDelete) { Text("删除") }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AddSourceDialog(
+private fun SourceDialog(
+    title: String,
+    confirmLabel: String,
+    initial: SourceConfig?,
     onDismiss: () -> Unit,
     onConfirm: (String, String, String) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("") }
-    var detail by remember { mutableStateOf("") }
+    var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
+    var url by remember(initial) { mutableStateOf(initial?.url.orEmpty()) }
+    var detail by remember(initial) { mutableStateOf(initial?.detail.orEmpty()) }
     Dialog(onDismissRequest = onDismiss) {
         Card {
             Column(
@@ -206,7 +301,7 @@ private fun AddSourceDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(text = "添加 CMS 片源", style = MaterialTheme.typography.titleLarge)
+                Text(text = title, style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -237,12 +332,33 @@ private fun AddSourceDialog(
                     Button(
                         onClick = { onConfirm(name, url, detail) },
                         enabled = url.isNotBlank(),
-                    ) { Text("添加") }
+                    ) { Text(confirmLabel) }
                 }
             }
         }
     }
 }
+
+internal fun sourceHealthLabel(health: SourceHealth?): String {
+    if (health?.lastCheckedAt == null) return "未知"
+    if (health.consecutiveFailures >= SOURCE_HEALTH_FAILURE_THRESHOLD) return "不可用"
+    val failedAfterSuccess = health.lastFailureKind != null &&
+        (health.lastSuccessAt == null || health.lastSuccessAt < health.lastCheckedAt)
+    return when {
+        failedAfterSuccess -> "最近失败"
+        health.lastSuccessAt != null -> "可用"
+        else -> "未知"
+    }
+}
+
+private fun sourceHealthDetail(health: SourceHealth?): String? {
+    val checkedAt = health?.lastCheckedAt ?: return null
+    val time = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(checkedAt))
+    return health.lastFailureKind?.let { kind -> "最近失败：$kind · $time" }
+        ?: "最近检查：$time"
+}
+
+internal const val SOURCE_HEALTH_FAILURE_THRESHOLD = 3
 
 private fun hostOf(url: String): String = runCatching { URI(url).host.orEmpty() }.getOrDefault(url)
 

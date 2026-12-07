@@ -4,8 +4,11 @@ import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
+import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -100,6 +103,91 @@ class SourcesViewModelTest {
         }
     }
 
+    @Test
+    fun testSource_marksTestingAndUpdatesHealth() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val existing = source(
+                "服务端源",
+                "https://server.example.com/api.php/provide/vod",
+            )
+            val health = SourceHealth(lastCheckedAt = 1_000L, lastSuccessAt = 1_000L)
+            val repository = FakeSourcesRepository(initial = listOf(existing))
+            repository.testResult = ApiResult.Success(health)
+            val gate = CompletableDeferred<Unit>()
+            repository.testGate = gate
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.test(existing.id)
+            advanceUntilIdle()
+            assertTrue((viewModel.state.value as SourcesUiState.Success).testingIds.contains(existing.id))
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertFalse(state.testingIds.contains(existing.id))
+            assertEquals(health, state.healthBySourceId[existing.id])
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun updateManualSource_reloadsList() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val manual = source(
+                "手动源",
+                "https://manual.example.com/api.php/provide/vod",
+                setOf(SourceOrigin.MANUAL),
+            )
+            val repository = FakeSourcesRepository(initial = listOf(manual))
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.updateManual(
+                id = manual.id,
+                name = "改名后",
+                url = "https://renamed.example.com/api.php/provide/vod",
+                detail = "https://renamed.example.com",
+            )
+            advanceUntilIdle()
+
+            val updated = (viewModel.state.value as SourcesUiState.Success).sources.single()
+            assertEquals("改名后", updated.name)
+            assertEquals("https://renamed.example.com/api.php/provide/vod", updated.url)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun deleteManualSource_reloadsList() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val manual = source(
+                "手动源",
+                "https://manual.example.com/api.php/provide/vod",
+                setOf(SourceOrigin.MANUAL),
+            )
+            val repository = FakeSourcesRepository(initial = listOf(manual))
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.deleteManual(manual.id)
+            advanceUntilIdle()
+
+            assertTrue((viewModel.state.value as SourcesUiState.Success).sources.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun source(
         name: String,
         url: String,
@@ -116,8 +204,30 @@ class SourcesViewModelTest {
         private val refreshed: List<SourceConfig> = initial,
     ) : SourcesRepository {
         private var sources = initial
+        private val healthState = MutableStateFlow<Map<String, SourceHealth>>(emptyMap())
+        var testResult: ApiResult<SourceHealth> = ApiResult.NetworkFailure("unused")
+        var testGate: CompletableDeferred<Unit>? = null
 
         override suspend fun currentSources(): List<SourceConfig> = sources
+
+        override suspend fun health(): Map<String, SourceHealth> = healthState.value
+
+        override suspend fun testSource(id: String): ApiResult<SourceHealth> {
+            testGate?.await()
+            val result = testResult
+            if (result is ApiResult.Success) healthState.value += id to result.value
+            return result
+        }
+
+        override suspend fun updateManualSource(id: String, name: String, url: String, detail: String) {
+            sources = sources.map {
+                if (it.id == id) it.copy(name = name, url = url, detail = detail) else it
+            }
+        }
+
+        override suspend fun deleteManualSource(id: String) {
+            sources = sources.filterNot { it.id == id }
+        }
 
         override suspend fun refreshSourcesFromServer(): ApiResult<List<SourceConfig>> {
             sources = refreshed

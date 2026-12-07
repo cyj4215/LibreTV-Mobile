@@ -57,6 +57,7 @@ class AppContainer(context: Context) {
         },
         preferences = preferences,
         sessionStore = sessionStore,
+        sourceHealthStore = sourceHealthStore,
         onSessionExpired = ::notifySessionExpired,
     )
 
