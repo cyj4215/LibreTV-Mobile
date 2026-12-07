@@ -5,6 +5,7 @@ import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
+import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -63,6 +64,25 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun themeChange_updatesUiState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSettingsRepository()
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()))
+            advanceUntilIdle()
+
+            viewModel.setThemeMode(ThemeMode.INK)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SettingsUiState.Success
+            assertEquals(ThemeMode.INK, state.themeMode)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun settings_updatesPersistAcrossReload() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -103,6 +123,7 @@ class SettingsViewModelTest {
     private class FakeSettingsRepository(
         var serverUrl: String = "",
         private var settings: PlaybackSettings = PlaybackSettings(),
+        private var themeMode: ThemeMode = ThemeMode.PAPER,
     ) : SettingsRepository {
         var cookieCleared = false
         var sourcesCleared = false
@@ -113,6 +134,12 @@ class SettingsViewModelTest {
 
         override suspend fun updatePlaybackSettings(settings: PlaybackSettings) {
             this.settings = settings
+        }
+
+        override suspend fun currentThemeMode(): ThemeMode = themeMode
+
+        override suspend fun setThemeMode(mode: ThemeMode) {
+            themeMode = mode
         }
 
         override suspend fun logout() {

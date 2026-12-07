@@ -12,6 +12,7 @@ import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
+import com.cyj4215.libretvmobile.data.local.ThemeMode
 import kotlinx.coroutines.flow.first
 import java.net.URI
 
@@ -51,6 +52,8 @@ interface SettingsRepository {
     suspend fun currentServerUrl(): String
     suspend fun currentPlaybackSettings(): PlaybackSettings
     suspend fun updatePlaybackSettings(settings: PlaybackSettings)
+    suspend fun currentThemeMode(): ThemeMode
+    suspend fun setThemeMode(mode: ThemeMode)
     suspend fun logout()
 }
 
@@ -192,6 +195,12 @@ class LibreTvRepository(
 
     override suspend fun updatePlaybackSettings(settings: PlaybackSettings) {
         preferences.updateSettings(settings)
+    }
+
+    override suspend fun currentThemeMode(): ThemeMode = preferences.themeMode.first()
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        preferences.setThemeMode(mode)
     }
 
     override suspend fun search(keyword: String): ApiResult<SearchResult> {

@@ -33,6 +33,12 @@ class AppPreferences internal constructor(
 
     val serverUrl: Flow<String> = dataStore.safeData().map { it[Keys.SERVER_URL].orEmpty() }
 
+    val themeMode: Flow<ThemeMode> = dataStore.safeData().map { preferences ->
+        preferences[Keys.THEME_MODE]
+            ?.let { value -> runCatching { ThemeMode.valueOf(value) }.getOrNull() }
+            ?: ThemeMode.PAPER
+    }
+
     val sources: Flow<List<SourceConfig>> = dataStore.safeData().map { preferences ->
         SourceCodec.decode(preferences[Keys.SOURCES].orEmpty())
     }
@@ -47,6 +53,10 @@ class AppPreferences internal constructor(
 
     suspend fun setServerUrl(value: String) {
         dataStore.edit { it[Keys.SERVER_URL] = value.trim().trimEnd('/') }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setSources(value: List<SourceConfig>) {
@@ -75,6 +85,7 @@ class AppPreferences internal constructor(
 
     private object Keys {
         val SERVER_URL = stringPreferencesKey("server_url")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val SOURCES = stringPreferencesKey("sources")
         val AUTOPLAY_NEXT = booleanPreferencesKey("autoplay_next")
         val RESUME_ENABLED = booleanPreferencesKey("resume_enabled")

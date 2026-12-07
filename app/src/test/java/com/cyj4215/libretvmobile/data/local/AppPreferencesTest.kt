@@ -29,6 +29,32 @@ class AppPreferencesTest {
     }
 
     @Test
+    fun themeMode_defaultsToPaper() = runTest {
+        val file = File.createTempFile("preferences-theme-default", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+
+        assertEquals(ThemeMode.PAPER, preferences.themeMode.first())
+    }
+
+    @Test
+    fun themeMode_roundTripsInk() = runTest {
+        val file = File.createTempFile("preferences-theme-roundtrip", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+
+        preferences.setThemeMode(ThemeMode.INK)
+
+        assertEquals(ThemeMode.INK, preferences.themeMode.first())
+    }
+
+    @Test
     fun sourceList_roundTripsOriginEnableStateAndOrder() = runTest {
         val file = File.createTempFile("preferences-sources", ".preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(

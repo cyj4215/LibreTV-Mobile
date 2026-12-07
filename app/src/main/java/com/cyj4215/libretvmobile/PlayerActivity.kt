@@ -40,6 +40,7 @@ import com.cyj4215.libretvmobile.player.PlaybackHttp
 import com.cyj4215.libretvmobile.player.PlayerController
 import com.cyj4215.libretvmobile.player.PlayerLifecyclePolicy
 import com.cyj4215.libretvmobile.player.PlayerScreen
+import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -97,7 +98,7 @@ class PlayerActivity : ComponentActivity() {
             }
             controller = created
             setContent {
-                LibreTvMobileTheme(darkTheme = true) {
+                LibreTvMobileTheme(themeMode = ThemeMode.INK) {
                     PlayerScreen(
                         controller = created,
                         onBack = ::finish,
@@ -222,7 +223,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun showError() {
         setContent {
-            LibreTvMobileTheme(darkTheme = true) {
+            LibreTvMobileTheme(themeMode = ThemeMode.INK) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

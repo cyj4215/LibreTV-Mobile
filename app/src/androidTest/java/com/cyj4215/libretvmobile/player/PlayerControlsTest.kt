@@ -3,6 +3,7 @@ package com.cyj4215.libretvmobile.player
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import org.junit.Rule
 import org.junit.Test
@@ -14,7 +15,7 @@ class PlayerControlsTest {
     @Test
     fun controls_showPlayWhenPaused() {
         composeRule.setContent {
-            LibreTvMobileTheme(darkTheme = true) {
+            LibreTvMobileTheme(themeMode = ThemeMode.INK) {
                 PlayerControls(
                     state = pauseState(),
                     onBack = {},
@@ -37,7 +38,7 @@ class PlayerControlsTest {
     @Test
     fun episodeSheet_highlightsCurrentEpisode() {
         composeRule.setContent {
-            LibreTvMobileTheme(darkTheme = true) {
+            LibreTvMobileTheme(themeMode = ThemeMode.INK) {
                 EpisodeSheet(
                     episodeCount = 3,
                     currentIndex = 1,
