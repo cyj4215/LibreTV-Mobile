@@ -2,6 +2,7 @@ package com.cyj4215.libretvmobile.data.repository
 
 import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.AppStatus
+import com.cyj4215.libretvmobile.data.api.DiscoverCatalog
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
@@ -209,38 +210,42 @@ class LibreTvRepository(
     }
 
     override suspend fun currentPreference(): RecommendPreference {
-        preferences.recommendPreference.first()?.let { return it }
-        val serverSource = preferences.serverDiscoveryDefaults.first()?.recommendSource
-        return RecommendPreference(source = serverSource ?: RecommendSource.HOT_LIST)
+        val preference = preferences.recommendPreference.first()
+            ?: RecommendPreference(
+                source = preferences.serverDiscoveryDefaults.first()?.recommendSource
+                    ?: RecommendSource.HOT_LIST,
+            )
+        return DiscoverCatalog.normalize(preference)
     }
 
     override suspend fun setPreference(preference: RecommendPreference) {
-        preferences.setRecommendPreference(preference)
+        preferences.setRecommendPreference(DiscoverCatalog.normalize(preference))
     }
 
     override suspend fun load(
         preference: RecommendPreference,
         pageStart: Int,
     ): ApiResult<List<RecommendItem>> {
+        val normalized = DiscoverCatalog.normalize(preference)
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
-        val result = when (preference.source) {
+        val result = when (normalized.source) {
             RecommendSource.DOUBAN -> api.douban(
-                type = preference.doubanType,
-                tag = preference.doubanTag,
+                type = normalized.doubanType,
+                tag = normalized.doubanTag,
                 pageStart = pageStart,
-                pageSize = 25,
+                pageSize = DiscoverCatalog.DOUBAN_PAGE_SIZE,
             )
             RecommendSource.BANGUMI -> when (val loaded = api.bangumiCalendar()) {
                 is ApiResult.Success -> ApiResult.Success(
                     loaded.value
-                        .filter { day -> preference.bangumiWeekday == null || day.weekday == preference.bangumiWeekday }
+                        .filter { day -> normalized.bangumiWeekday == null || day.weekday == normalized.bangumiWeekday }
                         .flatMap { it.items },
                 )
                 is ApiResult.HttpFailure -> loaded
                 is ApiResult.NetworkFailure -> loaded
                 is ApiResult.ParseFailure -> loaded
             }
-            RecommendSource.HOT_LIST -> api.hotList(preference.hotListId)
+            RecommendSource.HOT_LIST -> api.hotList(normalized.hotListId)
         }
         handleUnauthorized(result)
         return result

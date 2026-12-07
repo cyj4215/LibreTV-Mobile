@@ -314,13 +314,46 @@ class LibreTvRepositoryTest {
             doubanTag = "热门",
         )
 
-        val result = repository.load(preference, pageStart = 25)
+        val result = repository.load(preference, pageStart = 50)
 
         assertTrue(result is ApiResult.Success)
         assertEquals("movie", api.lastDoubanType)
         assertEquals("热门", api.lastDoubanTag)
-        assertEquals(25, api.lastDoubanPageStart)
-        assertEquals(25, api.lastDoubanPageSize)
+        assertEquals(50, api.lastDoubanPageStart)
+        assertEquals(50, api.lastDoubanPageSize)
+    }
+
+    @Test
+    fun currentPreference_normalizesLegacyBaiduHotList() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setRecommendPreference(
+            RecommendPreference(
+                source = RecommendSource.HOT_LIST,
+                hotListId = "baidu_teleplay",
+            ),
+        )
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        assertEquals("douban_movie_weekly", repository.currentPreference().hotListId)
+    }
+
+    @Test
+    fun discover_hotListNormalizesLegacyBaiduIdBeforeRequest() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        val api = FakeApi("", { null }, {})
+        api.hotListResult = ApiResult.Success(emptyList())
+        val repository = support.repository { _, _, _ -> api }
+
+        repository.load(
+            RecommendPreference(
+                source = RecommendSource.HOT_LIST,
+                hotListId = "baidu_teleplay",
+            ),
+        )
+
+        assertEquals("douban_movie_weekly", api.lastHotListId)
     }
 
     @Test
