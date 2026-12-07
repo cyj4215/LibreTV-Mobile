@@ -17,11 +17,17 @@ import java.net.URI
 sealed interface ConnectResult {
     data class Connected(val status: AppStatus) : ConnectResult
     data object NotConfigured : ConnectResult
-    data object PasswordRequired : ConnectResult
+    data class PasswordRequired(val baseUrl: String) : ConnectResult
     data class Failure(
         val message: String,
         val requiresLogin: Boolean = false,
+        val baseUrl: String? = null,
     ) : ConnectResult
+}
+
+interface ConnectionRepository {
+    suspend fun loadSavedSession(): ConnectResult
+    suspend fun connect(baseUrl: String, password: String?): ConnectResult
 }
 
 typealias ApiFactory = (
@@ -34,11 +40,11 @@ class LibreTvRepository(
     private val apiFactory: ApiFactory,
     private val preferences: AppPreferences,
     private val sessionStore: SecureSessionStore,
-) {
+) : ConnectionRepository {
     @Volatile
     private var cachedSources: List<SourceConfig> = emptyList()
 
-    suspend fun loadSavedSession(): ConnectResult {
+    override suspend fun loadSavedSession(): ConnectResult {
         val baseUrl = preferences.serverUrl.first()
         if (baseUrl.isBlank()) return ConnectResult.NotConfigured
 
@@ -48,7 +54,7 @@ class LibreTvRepository(
             is ApiResult.Success -> {
                 if (status.value.passwordRequired && !status.value.verified) {
                     sessionStore.clear()
-                    ConnectResult.PasswordRequired
+                    ConnectResult.PasswordRequired(baseUrl)
                 } else {
                     persistConnected(baseUrl, cookie, status.value, resetSources = false)
                     ConnectResult.Connected(status.value)
@@ -57,17 +63,17 @@ class LibreTvRepository(
             is ApiResult.HttpFailure -> {
                 if (status.code == 401) {
                     sessionStore.clear()
-                    ConnectResult.Failure("登录已过期，请重新登录", requiresLogin = true)
+                    ConnectResult.Failure("登录已过期，请重新登录", requiresLogin = true, baseUrl = baseUrl)
                 } else {
-                    ConnectResult.Failure(status.message)
+                    ConnectResult.Failure(status.message, baseUrl = baseUrl)
                 }
             }
-            is ApiResult.NetworkFailure -> ConnectResult.Failure(status.message)
-            is ApiResult.ParseFailure -> ConnectResult.Failure(status.message)
+            is ApiResult.NetworkFailure -> ConnectResult.Failure(status.message, baseUrl = baseUrl)
+            is ApiResult.ParseFailure -> ConnectResult.Failure(status.message, baseUrl = baseUrl)
         }
     }
 
-    suspend fun connect(baseUrl: String, password: String?): ConnectResult {
+    override suspend fun connect(baseUrl: String, password: String?): ConnectResult {
         val normalizedBase = UrlNormalizer.normalizeBaseUrl(baseUrl).getOrElse {
             return ConnectResult.Failure(it.message ?: "服务器地址无效")
         }
@@ -77,14 +83,14 @@ class LibreTvRepository(
 
         val status = api.status()
         if (status !is ApiResult.Success) {
-            return status.toConnectFailure()
+            return status.toConnectFailure(normalizedBase)
         }
         if (status.value.passwordRequired && !status.value.verified) {
-            if (password.isNullOrBlank()) return ConnectResult.PasswordRequired
+            if (password.isNullOrBlank()) return ConnectResult.PasswordRequired(normalizedBase)
             when (val login = api.login(password)) {
                 is ApiResult.Success -> {
                     val verified = api.status()
-                    if (verified !is ApiResult.Success) return verified.toConnectFailure()
+                    if (verified !is ApiResult.Success) return verified.toConnectFailure(normalizedBase)
                     persistConnected(
                         baseUrl = normalizedBase,
                         cookie = cookie,
@@ -93,9 +99,9 @@ class LibreTvRepository(
                     )
                     return ConnectResult.Connected(verified.value)
                 }
-                is ApiResult.HttpFailure -> return ConnectResult.Failure(login.message)
-                is ApiResult.NetworkFailure -> return ConnectResult.Failure(login.message)
-                is ApiResult.ParseFailure -> return ConnectResult.Failure(login.message)
+                is ApiResult.HttpFailure -> return ConnectResult.Failure(login.message, baseUrl = normalizedBase)
+                is ApiResult.NetworkFailure -> return ConnectResult.Failure(login.message, baseUrl = normalizedBase)
+                is ApiResult.ParseFailure -> return ConnectResult.Failure(login.message, baseUrl = normalizedBase)
             }
         }
 
@@ -252,10 +258,10 @@ class LibreTvRepository(
         preferences.setSources(sources)
     }
 
-    private fun ApiResult<*>.toConnectFailure(): ConnectResult = when (this) {
-        is ApiResult.HttpFailure -> ConnectResult.Failure(message)
-        is ApiResult.NetworkFailure -> ConnectResult.Failure(message)
-        is ApiResult.ParseFailure -> ConnectResult.Failure(message)
+    private fun ApiResult<*>.toConnectFailure(baseUrl: String): ConnectResult = when (this) {
+        is ApiResult.HttpFailure -> ConnectResult.Failure(message, baseUrl = baseUrl)
+        is ApiResult.NetworkFailure -> ConnectResult.Failure(message, baseUrl = baseUrl)
+        is ApiResult.ParseFailure -> ConnectResult.Failure(message, baseUrl = baseUrl)
         is ApiResult.Success -> error("success cannot be converted to failure")
     }
 

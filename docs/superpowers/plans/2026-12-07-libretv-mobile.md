@@ -509,8 +509,17 @@ git commit -m "feat: persist preferences, history, and encrypted session"
 sealed interface ConnectResult {
     data class Connected(val status: AppStatus) : ConnectResult
     data object NotConfigured : ConnectResult
-    data object PasswordRequired : ConnectResult
-    data class Failure(val message: String, val requiresLogin: Boolean = false) : ConnectResult
+    data class PasswordRequired(val baseUrl: String) : ConnectResult
+    data class Failure(
+        val message: String,
+        val requiresLogin: Boolean = false,
+        val baseUrl: String? = null,
+    ) : ConnectResult
+}
+
+interface ConnectionRepository {
+    suspend fun loadSavedSession(): ConnectResult
+    suspend fun connect(baseUrl: String, password: String?): ConnectResult
 }
 
 object SourceMerger {
@@ -617,8 +626,12 @@ sealed interface SetupUiState {
     data class Error(val message: String, val canRetry: Boolean = true) : SetupUiState
 }
 
-class SetupViewModel(repository: LibreTvRepository) : ViewModel() {
+class SetupViewModel(repository: ConnectionRepository) : ViewModel() {
     val state: StateFlow<SetupUiState>
+    val serverInput: StateFlow<String>
+    val passwordInput: StateFlow<String>
+    val passwordRequired: StateFlow<Boolean>
+    fun loadSavedSession()
     fun onServerChanged(value: String)
     fun onPasswordChanged(value: String)
     fun connect()
