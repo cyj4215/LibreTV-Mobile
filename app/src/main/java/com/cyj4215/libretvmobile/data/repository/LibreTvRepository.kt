@@ -64,6 +64,7 @@ class LibreTvRepository(
     private val apiFactory: ApiFactory,
     private val preferences: AppPreferences,
     private val sessionStore: SecureSessionStore,
+    private val onSessionExpired: () -> Unit = {},
 ) : ConnectionRepository, DetailRepository, SourcesRepository, SettingsRepository {
     @Volatile
     private var cachedSources: List<SourceConfig> = emptyList()
@@ -76,12 +77,19 @@ class LibreTvRepository(
         val api = apiFactory(baseUrl, { cookie }, { cookie = it })
         return when (val status = api.status()) {
             is ApiResult.Success -> {
-                if (status.value.passwordRequired && !status.value.verified) {
-                    sessionStore.clear()
-                    ConnectResult.PasswordRequired(baseUrl)
-                } else {
-                    persistConnected(baseUrl, cookie, status.value, resetSources = false)
-                    ConnectResult.Connected(status.value)
+                when {
+                    !status.value.passwordRequired -> ConnectResult.Failure(
+                        "服务器未配置 PASSWORD，请先在 VPS 上配置访问密码",
+                        baseUrl = baseUrl,
+                    )
+                    !status.value.verified -> {
+                        sessionStore.clear()
+                        ConnectResult.PasswordRequired(baseUrl)
+                    }
+                    else -> {
+                        persistConnected(baseUrl, cookie, status.value, resetSources = false)
+                        ConnectResult.Connected(status.value)
+                    }
                 }
             }
             is ApiResult.HttpFailure -> {
@@ -109,12 +117,25 @@ class LibreTvRepository(
         if (status !is ApiResult.Success) {
             return status.toConnectFailure(normalizedBase)
         }
-        if (status.value.passwordRequired && !status.value.verified) {
+        if (!status.value.passwordRequired) {
+            return ConnectResult.Failure(
+                "服务器未配置 PASSWORD，请先在 VPS 上配置访问密码",
+                baseUrl = normalizedBase,
+            )
+        }
+        if (!status.value.verified) {
             if (password.isNullOrBlank()) return ConnectResult.PasswordRequired(normalizedBase)
             when (val login = api.login(password)) {
                 is ApiResult.Success -> {
                     val verified = api.status()
                     if (verified !is ApiResult.Success) return verified.toConnectFailure(normalizedBase)
+                    if (!verified.value.passwordRequired || !verified.value.verified) {
+                        sessionStore.clear()
+                        return ConnectResult.Failure(
+                            "登录会话未生效，请检查反向代理是否允许 Cookie",
+                            baseUrl = normalizedBase,
+                        )
+                    }
                     persistConnected(
                         baseUrl = normalizedBase,
                         cookie = cookie,
@@ -148,14 +169,18 @@ class LibreTvRepository(
     override suspend fun refreshSourcesFromServer(): ApiResult<List<SourceConfig>> {
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
         return when (val status = api.status()) {
-            is ApiResult.Success -> {
-                if (status.value.passwordRequired && !status.value.verified) {
+            is ApiResult.Success -> when {
+                !status.value.passwordRequired -> ApiResult.HttpFailure(
+                    503,
+                    "服务器未配置 PASSWORD",
+                )
+                !status.value.verified -> {
+                    clearExpiredSession()
                     ApiResult.HttpFailure(401, "登录已过期，请重新登录")
-                } else {
-                    refreshSourcesInternal(api, status.value)
                 }
+                else -> refreshSourcesInternal(api, status.value)
             }
-            is ApiResult.HttpFailure -> status
+            is ApiResult.HttpFailure -> status.also { handleUnauthorized(it) }
             is ApiResult.NetworkFailure -> status
             is ApiResult.ParseFailure -> status
         }
@@ -173,7 +198,7 @@ class LibreTvRepository(
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
         val sources = preferences.sources.first().filter(SourceConfig::enabled)
         if (sources.isEmpty()) return ApiResult.ParseFailure("尚未配置可用片源")
-        return api.search(keyword, sources)
+        return api.search(keyword, sources).also { handleUnauthorized(it) }
     }
 
     override suspend fun detail(item: SearchItem): ApiResult<VideoDetail> {
@@ -181,7 +206,7 @@ class LibreTvRepository(
         val source = resolveSource(item)
             ?: return ApiResult.ParseFailure("未找到对应片源，请刷新片源列表后重试")
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
-        return api.detail(item.vodId, source)
+        return api.detail(item.vodId, source).also { handleUnauthorized(it) }
     }
 
     override fun resolveSource(item: SearchItem): SourceConfig? {
@@ -275,7 +300,10 @@ class LibreTvRepository(
             .forEach { subscription ->
                 when (val loaded = api.subscriptionSources(subscription.url.trim())) {
                     is ApiResult.Success -> subscriptionSources += loaded.value
-                    else -> subscriptionFailures++
+                    else -> {
+                        subscriptionFailures++
+                        handleUnauthorized(loaded)
+                    }
                 }
             }
 
@@ -313,6 +341,17 @@ class LibreTvRepository(
         is ApiResult.NetworkFailure -> ConnectResult.Failure(message, baseUrl = baseUrl)
         is ApiResult.ParseFailure -> ConnectResult.Failure(message, baseUrl = baseUrl)
         is ApiResult.Success -> error("success cannot be converted to failure")
+    }
+
+    private suspend fun handleUnauthorized(result: ApiResult<*>) {
+        if (result is ApiResult.HttpFailure && result.code == 401) {
+            clearExpiredSession()
+        }
+    }
+
+    private suspend fun clearExpiredSession() {
+        sessionStore.clear()
+        onSessionExpired()
     }
 
     private fun hostOf(url: String): String =

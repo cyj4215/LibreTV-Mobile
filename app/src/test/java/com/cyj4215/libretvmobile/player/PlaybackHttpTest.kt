@@ -7,7 +7,9 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackHttpTest {
@@ -57,6 +59,33 @@ class PlaybackHttpTest {
             .close()
 
         assertEquals("ltv_session=abc", server.takeRequest().getHeader("Cookie"))
+    }
+
+
+    @Test
+    fun cookieInterceptor_doesNotForwardCookieAcrossRedirect() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .setHeader("Location", cdn.url("/redirected").toString()),
+        )
+        cdn.enqueue(MockResponse().setResponseCode(200).setBody("ok"))
+        server.start()
+        cdn.start()
+        val client = PlaybackHttp.createClient(serverBase()) { "ltv_session=secret" }
+
+        client.newCall(Request.Builder().url(server.url("/api/proxy?url=x")).build()).execute().close()
+
+        server.takeRequest()
+        assertNull(cdn.takeRequest().getHeader("Cookie"))
+    }
+
+    @Test
+    fun playbackClient_hasNoOverallCallTimeout() {
+        val client = PlaybackHttp.createClient("https://tv.example.com") { "ltv_session=abc" }
+
+        assertEquals(0, client.callTimeoutMillis)
+        assertFalse(client.followSslRedirects)
     }
 
     private fun serverBase(): String = UrlNormalizer.normalizeBaseUrl(server.url("/").toString()).getOrThrow()

@@ -61,6 +61,36 @@ class PlaybackRepositoryTest {
         assertEquals(0, support.historyStore.progressFor(request.episodes.first()))
     }
 
+
+    @Test
+    fun ensureHistoryEntry_updatesEpisodesAndIndexAfterServerRefresh() = runTest {
+        val support = createSupport()
+        val repository = support.repository()
+        val oldRequest = request().copy(
+            episodes = listOf(
+                "https://cdn.example.com/old-1.m3u8",
+                "https://cdn.example.com/old-2.m3u8",
+            ),
+            initialIndex = 0,
+        )
+        repository.ensureHistoryEntry(oldRequest)
+        val refreshed = oldRequest.copy(
+            episodes = listOf(
+                "https://cdn.example.com/new-1.m3u8",
+                "https://cdn.example.com/new-2.m3u8",
+            ),
+            initialIndex = 1,
+        )
+
+        repository.ensureHistoryEntry(refreshed)
+        repository.savePosition(refreshed.episodes[1], 20_000, 100_000)
+
+        val stored = support.historyStore.history.first().single()
+        assertEquals(refreshed.episodes, stored.episodes)
+        assertEquals(1, stored.episodeIndex)
+        assertTrue(repository.restorePosition(refreshed.episodes[1]) > 0)
+    }
+
     @Test
     fun completedEpisode_clearsResumePosition() = runTest {
         val support = createSupport()

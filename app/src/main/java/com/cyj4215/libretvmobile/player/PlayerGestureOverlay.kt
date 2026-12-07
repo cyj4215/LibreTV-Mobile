@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +40,8 @@ fun PlayerGestureOverlay(
     var hint by remember { mutableStateOf<String?>(null) }
     var longPressActive by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val latestState = rememberUpdatedState(state)
+    val resolver = remember { GestureSeekResolver { latestState.value } }
 
     fun showTransientHint(value: String) {
         hint = value
@@ -57,8 +60,7 @@ fun PlayerGestureOverlay(
                     onTap = { onTap() },
                     onDoubleTap = { offset ->
                         val forward = offset.x >= boxSize.width / 2f
-                        val delta = if (forward) 10_000L else -10_000L
-                        onSeek(SeekGestureMath.doubleTapSeek(state.positionMs, delta, state.durationMs))
+                        onSeek(resolver.doubleTap(forward))
                         showTransientHint(if (forward) "快进 10 秒" else "快退 10 秒")
                     },
                     onLongPress = {
@@ -85,7 +87,7 @@ fun PlayerGestureOverlay(
                 detectDragGestures(
                     onDragStart = {
                         totalDrag = Offset.Zero
-                        startPositionMs = state.positionMs
+                        startPositionMs = resolver.currentPosition()
                         horizontal = null
                         previewPositionMs = null
                     },
@@ -96,10 +98,9 @@ fun PlayerGestureOverlay(
                         }
                         if (horizontal == true) {
                             val width = boxSize.width.coerceAtLeast(1).toFloat()
-                            val result = SeekGestureMath.dragSeek(
+                            val result = resolver.dragSeek(
                                 startMs = startPositionMs,
                                 dragFraction = totalDrag.x / width,
-                                durationMs = state.durationMs,
                             )
                             previewPositionMs = result.finalPositionMs
                             hint = "跳转 ${formatClock(result.finalPositionMs)}"

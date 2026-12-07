@@ -134,6 +134,10 @@ class PlayerController(
         _state.update { it.copy(controlsVisible = true) }
     }
 
+    fun resume() {
+        player.play()
+    }
+
     fun seekTo(positionMs: Long) {
         val duration = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
         player.seekTo(positionMs.coerceIn(0, duration))
@@ -190,6 +194,9 @@ class PlayerController(
         resumeApplied = false
         pendingResumeMs = null
         endedHandled = false
+        scope.launch {
+            playbackRepository.ensureHistoryEntry(request.copy(initialIndex = index))
+        }
         _state.update {
             it.copy(
                 episodeIndex = index,

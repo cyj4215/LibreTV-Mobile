@@ -40,6 +40,32 @@ class SeekGestureMathTest {
         assertEquals(VerticalGestureTarget.VOLUME, verticalGestureTarget(900f, 1000f))
     }
 
+
+    @Test
+    fun gestureResolver_usesUpdatedPositionAfterStateChange() {
+        var current = baseState(positionMs = 0, durationMs = 0)
+        val resolver = GestureSeekResolver { current }
+        current = baseState(positionMs = 50_000, durationMs = 100_000)
+
+        assertEquals(60_000, resolver.doubleTap(forward = true))
+        assertEquals(75_000, resolver.dragSeek(startMs = resolver.currentPosition(), dragFraction = 0.25f).finalPositionMs)
+    }
+
+    private fun baseState(positionMs: Long, durationMs: Long): PlayerUiState = PlayerUiState(
+        title = "测试",
+        episodeIndex = 0,
+        episodeCount = 1,
+        isPlaying = true,
+        isBuffering = false,
+        positionMs = positionMs,
+        durationMs = durationMs,
+        bufferedMs = 0,
+        speed = 1f,
+        aspectMode = AspectMode.FIT,
+        controlsVisible = true,
+        errorMessage = null,
+    )
+
     @Test
     fun speedOptions_containsSpecifiedValues() {
         assertEquals(

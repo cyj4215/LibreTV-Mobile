@@ -5,6 +5,23 @@ data class DragResult(
     val deltaMs: Long,
 )
 
+class GestureSeekResolver(
+    private val stateProvider: () -> PlayerUiState,
+) {
+    fun currentPosition(): Long = stateProvider().positionMs
+
+    fun doubleTap(forward: Boolean): Long {
+        val current = stateProvider()
+        val delta = if (forward) 10_000L else -10_000L
+        return SeekGestureMath.doubleTapSeek(current.positionMs, delta, current.durationMs)
+    }
+
+    fun dragSeek(startMs: Long, dragFraction: Float): DragResult {
+        val current = stateProvider()
+        return SeekGestureMath.dragSeek(startMs, dragFraction, current.durationMs)
+    }
+}
+
 object SeekGestureMath {
     fun dragSeek(startMs: Long, dragFraction: Float, durationMs: Long): DragResult {
         if (durationMs <= 0) return DragResult(0, 0)

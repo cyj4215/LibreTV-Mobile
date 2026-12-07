@@ -8,6 +8,8 @@ import com.cyj4215.libretvmobile.data.local.HistoryStore
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import com.cyj4215.libretvmobile.data.repository.LibreTvRepository
 import com.cyj4215.libretvmobile.data.repository.PlaybackRepository
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -17,6 +19,8 @@ class AppContainer(context: Context) {
     val preferences = AppPreferences(applicationContext)
     val sessionStore = SecureSessionStore(applicationContext)
     val historyStore = HistoryStore(applicationContext)
+    private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val sessionExpired = _sessionExpired.asSharedFlow()
 
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -39,6 +43,7 @@ class AppContainer(context: Context) {
         },
         preferences = preferences,
         sessionStore = sessionStore,
+        onSessionExpired = { _sessionExpired.tryEmit(Unit) },
     )
 
     fun createApi(

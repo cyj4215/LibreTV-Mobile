@@ -38,6 +38,7 @@ import kotlin.math.roundToInt
 import com.cyj4215.libretvmobile.player.PlaybackContract
 import com.cyj4215.libretvmobile.player.PlaybackHttp
 import com.cyj4215.libretvmobile.player.PlayerController
+import com.cyj4215.libretvmobile.player.PlayerLifecyclePolicy
 import com.cyj4215.libretvmobile.player.PlayerScreen
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ import kotlinx.coroutines.withContext
 class PlayerActivity : ComponentActivity() {
     private var controller: PlayerController? = null
     private var errorText by mutableStateOf<String?>(null)
+    private var pausedByLifecycle = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +89,12 @@ class PlayerActivity : ComponentActivity() {
                 dataSourceFactory = dataSourceFactory,
                 proxyUrlBuilder = { original -> PlaybackHttp.proxyUrl(baseUrl, original) },
             )
+            if (PlayerLifecyclePolicy.shouldPauseOnCreation(lifecycle.currentState)) {
+                pausedByLifecycle = true
+                created.pause()
+            } else {
+                pausedByLifecycle = false
+            }
             controller = created
             setContent {
                 LibreTvMobileTheme(darkTheme = true) {
@@ -103,6 +111,14 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (controller != null && PlayerLifecyclePolicy.shouldResumeOnStart(pausedByLifecycle)) {
+            pausedByLifecycle = false
+            controller?.resume()
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         saveProgress()
@@ -111,7 +127,10 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         saveProgress()
-        if (!isInPictureInPictureMode) controller?.pause()
+        if (!isInPictureInPictureMode) {
+            pausedByLifecycle = true
+            controller?.pause()
+        }
     }
 
     override fun onPictureInPictureModeChanged(

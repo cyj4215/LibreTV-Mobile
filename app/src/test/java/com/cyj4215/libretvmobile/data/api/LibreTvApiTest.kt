@@ -7,15 +7,18 @@ import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibreTvApiTest {
     private val server = MockWebServer()
+    private val redirectServer = MockWebServer()
 
     @After
     fun tearDown() {
         server.shutdown()
+        redirectServer.shutdown()
     }
 
     @Test
@@ -200,6 +203,50 @@ class LibreTvApiTest {
         val result = api.status()
 
         assertTrue(result is ApiResult.ParseFailure)
+    }
+
+
+    @Test
+    fun status_crossOriginRedirect_doesNotForwardCookie() = runBlocking {
+        server.start()
+        redirectServer.start()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .setHeader("Location", redirectServer.url("/capture").toString()),
+        )
+        redirectServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(statusBody()),
+        )
+        val api = LibreTvApi(
+            baseUrl = UrlNormalizer.normalizeBaseUrl(server.url("/").toString()).getOrThrow(),
+            client = OkHttpClient(),
+            sessionCookieProvider = { "ltv_session=secret" },
+            sessionCookieWriter = {},
+        )
+
+        val result = api.status()
+
+        assertTrue(result is ApiResult.Success<*>)
+        server.takeRequest()
+        val redirected = redirectServer.takeRequest()
+        assertEquals("/capture", redirected.path)
+        assertEquals(null, redirected.getHeader("Cookie"))
+    }
+
+    @Test
+    fun apiClient_disablesHttpsToHttpRedirects() {
+        server.start()
+        val api = LibreTvApi(
+            baseUrl = UrlNormalizer.normalizeBaseUrl(server.url("/").toString()).getOrThrow(),
+            client = OkHttpClient(),
+            sessionCookieProvider = { null },
+            sessionCookieWriter = {},
+        )
+
+        assertFalse(api.redirectSafeClient.followSslRedirects)
     }
 
     private fun api(cookieSink: (String?) -> Unit): LibreTvApi {

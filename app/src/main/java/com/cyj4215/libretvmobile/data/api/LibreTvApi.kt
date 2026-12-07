@@ -15,10 +15,14 @@ import java.net.URLEncoder
 
 class LibreTvApi(
     override val baseUrl: String,
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val sessionCookieProvider: () -> String?,
     private val sessionCookieWriter: (String?) -> Unit,
 ) : LibreTvApiClient {
+    internal val redirectSafeClient: OkHttpClient = client.newBuilder()
+        .addNetworkInterceptor(OriginScopedCookieInterceptor(baseUrl, sessionCookieProvider))
+        .followSslRedirects(false)
+        .build()
     override suspend fun status(): ApiResult<AppStatus> = executeJson(
         request = requestBuilder("/api/status").get().build(),
         parser = LibreTvJson::parseStatus,
@@ -119,7 +123,7 @@ class LibreTvApi(
         parser: (String) -> T,
     ): ApiResult<T> = withContext(Dispatchers.IO) {
         try {
-            client.newCall(request).execute().use { response ->
+            redirectSafeClient.newCall(request).execute().use { response ->
                 captureSessionCookie(response.headers("Set-Cookie"))
                 val body = response.body.string()
                 if (!response.isSuccessful) {

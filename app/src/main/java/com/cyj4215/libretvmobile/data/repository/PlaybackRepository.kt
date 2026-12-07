@@ -13,8 +13,21 @@ class PlaybackRepository(
     suspend fun ensureHistoryEntry(request: PlaybackRequest): HistoryEntry {
         val existing = historyStore.history.first().firstOrNull {
             it.source.id == request.source.id && it.vodId == request.vodId
-        }
-        return existing ?: createHistoryEntry(request)
+        } ?: return createHistoryEntry(request)
+        val sameEpisode = existing.episodeIndex == request.initialIndex
+        val refreshed = existing.copy(
+            title = request.title,
+            cover = request.cover,
+            source = request.source,
+            vodId = request.vodId,
+            episodes = request.episodes,
+            episodeIndex = request.initialIndex,
+            positionMs = if (sameEpisode) existing.positionMs else 0,
+            durationMs = if (sameEpisode) existing.durationMs else 0,
+            updatedAt = System.currentTimeMillis(),
+        )
+        historyStore.upsert(refreshed)
+        return refreshed
     }
 
     suspend fun autoplayNextEnabled(): Boolean = preferences.settings.first().autoplayNext

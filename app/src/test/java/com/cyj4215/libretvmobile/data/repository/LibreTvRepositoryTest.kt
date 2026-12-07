@@ -39,22 +39,39 @@ class LibreTvRepositoryTest {
     }
 
     @Test
-    fun connect_statusWithoutPassword_savesServerAndSources() = runTest {
+    fun connect_serverWithoutPassword_returnsConfigurationFailure() = runTest {
         val support = createSupport()
-        val source = source("服务端源", "https://source.example.com/api.php/provide/vod")
-        val status = status(
-            verified = true,
-            defaultSources = listOf(source),
-        )
         val api = FakeApi("", { null }, {})
-        api.statusResults += ApiResult.Success(status)
+        api.statusResults += ApiResult.Success(
+            status(verified = false, passwordRequired = false),
+        )
         val repository = support.repository { _, _, _ -> api }
 
         val result = repository.connect("source.example.com", password = null)
 
-        assertTrue(result is ConnectResult.Connected)
-        assertEquals("https://source.example.com", support.preferences.serverUrl.first())
-        assertEquals(listOf(source.id), support.preferences.sources.first().map { it.id })
+        assertTrue(result is ConnectResult.Failure)
+        assertTrue((result as ConnectResult.Failure).message.contains("PASSWORD"))
+        assertEquals("", support.preferences.serverUrl.first())
+    }
+
+    @Test
+    fun login_successButStatusUnverified_returnsFailure() = runTest {
+        val support = createSupport()
+        val api = FakeApi("", { null }, {})
+        api.statusResults += ApiResult.Success(
+            status(verified = false, passwordRequired = true),
+        )
+        api.statusResults += ApiResult.Success(
+            status(verified = false, passwordRequired = true),
+        )
+        api.loginResult = ApiResult.Success(status(verified = true, passwordRequired = true))
+        val repository = support.repository { _, _, _ -> api }
+
+        val result = repository.connect("https://tv.example.com", password = "secret")
+
+        assertTrue(result is ConnectResult.Failure)
+        assertEquals("", support.preferences.serverUrl.first())
+        assertNull(support.sessionStore.readCookie())
     }
 
     @Test
@@ -133,6 +150,33 @@ class LibreTvRepositoryTest {
         assertTrue(result is ApiResult.Success)
         assertEquals(listOf(defaultSource.id, subSource.id), support.preferences.sources.first().map { it.id })
         assertEquals(listOf(subscriptionUrl), api.subscriptionRequests)
+    }
+
+
+    @Test
+    fun search_http401_clearsSessionAndEmitsExpired() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setSources(
+            listOf(source("源", "https://source.example.com/api.php/provide/vod")),
+        )
+        support.sessionStore.saveCookie("ltv_session=stale")
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.HttpFailure(401, "需要登录")
+        var expiredEmitted = false
+        val repository = LibreTvRepository(
+            apiFactory = { _, _, _ -> api },
+            preferences = support.preferences,
+            sessionStore = support.sessionStore,
+            onSessionExpired = { expiredEmitted = true },
+        )
+
+        val result = repository.search("测试")
+
+        assertTrue(result is ApiResult.HttpFailure)
+        assertTrue(expiredEmitted)
+        assertNull(support.sessionStore.readCookie())
+        assertEquals("https://tv.example.com", support.preferences.serverUrl.first())
     }
 
     @Test

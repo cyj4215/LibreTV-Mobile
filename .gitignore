@@ -11,3 +11,4 @@ AGENTS.global.md
 captures/
 .externalNativeBuild/
 .cxx/
+dist/
