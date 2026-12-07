@@ -1,18 +1,21 @@
 package com.cyj4215.libretvmobile.player
 
+import com.cyj4215.libretvmobile.data.api.EpgProgram
+import com.cyj4215.libretvmobile.data.api.LiveChannel
+import com.cyj4215.libretvmobile.data.api.LiveEpg
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackContractTest {
     @Test
-    fun playbackContract_roundTripsAllFields() {
+    fun playbackContract_roundTripsVodMode() {
         val request = request(title = "测试影片")
 
-        val encoded = PlaybackContract.encode(request)
-        val decoded = PlaybackContract.decodeFields(encoded)
+        val decoded = PlaybackContract.decodeFields(PlaybackContract.encode(request))
 
         assertEquals(request, decoded)
     }
@@ -27,9 +30,64 @@ class PlaybackContractTest {
     }
 
     @Test
+    fun playbackContract_roundTripsLiveChannelsAndEpg() {
+        val channel = LiveChannel(
+            id = "cctv1",
+            name = "CCTV-1",
+            url = "https://live.example/cctv1.m3u8",
+            group = "央视",
+            tvgId = "cctv1",
+            epg = "https://live.example/epg.xml",
+        )
+        val program = EpgProgram(
+            channelId = "cctv1",
+            startMs = 1,
+            stopMs = 2,
+            title = "新闻联播",
+        )
+        val request = PlaybackRequest.Live(
+            title = "CCTV-1",
+            channels = listOf(channel),
+            initialIndex = 0,
+            epg = LiveEpg(
+                channelId = "cctv1",
+                current = program,
+                programs = listOf(program),
+            ),
+        )
+
+        val decoded = PlaybackContract.decodeFields(PlaybackContract.encode(request))
+
+        assertEquals(request, decoded)
+    }
+
+    @Test
+    fun playbackContract_missingModeDefaultsToVod() {
+        val encoded = PlaybackContract.encode(request()).toMutableMap()
+        encoded.remove("playback.mode")
+
+        val decoded = PlaybackContract.decodeFields(encoded)
+
+        assertTrue(decoded is PlaybackRequest.Vod)
+    }
+
+    @Test
     fun playbackContract_rejectsEmptyEpisodes() {
         assertThrows(IllegalArgumentException::class.java) {
             PlaybackContract.encode(request(episodes = emptyList()))
+        }
+    }
+
+    @Test
+    fun playbackContract_rejectsEmptyLiveChannels() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PlaybackContract.encode(
+                PlaybackRequest.Live(
+                    title = "空频道",
+                    channels = emptyList(),
+                    initialIndex = 0,
+                ),
+            )
         }
     }
 
@@ -39,7 +97,7 @@ class PlaybackContractTest {
             "https://cdn.example.com/1.m3u8",
             "https://cdn.example.com/2.m3u8",
         ),
-    ): PlaybackRequest = PlaybackRequest(
+    ): PlaybackRequest.Vod = PlaybackRequest.Vod(
         title = title,
         cover = "https://img.example.com/cover.jpg",
         source = SourceConfig(

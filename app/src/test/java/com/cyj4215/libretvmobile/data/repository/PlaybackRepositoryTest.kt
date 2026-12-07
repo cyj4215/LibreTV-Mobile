@@ -126,7 +126,7 @@ class PlaybackRepositoryTest {
         preferences = preferences,
     )
 
-    private fun request(): PlaybackRequest = PlaybackRequest(
+    private fun request(): PlaybackRequest.Vod = PlaybackRequest.Vod(
         title = "测试剧集",
         cover = "https://img.example.com/cover.jpg",
         source = SourceConfig(

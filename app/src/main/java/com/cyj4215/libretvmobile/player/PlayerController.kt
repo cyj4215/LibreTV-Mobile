@@ -34,15 +34,20 @@ class PlayerController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val appContext = context.applicationContext
+    private val vodRequest = request as? PlaybackRequest.Vod
+    private val requestEpisodes = when (request) {
+        is PlaybackRequest.Vod -> request.episodes
+        is PlaybackRequest.Live -> request.channels.map { it.url }
+    }
     private val sequence = PlaybackSequence(
-        episodeCount = request.episodes.size,
+        episodeCount = requestEpisodes.size,
         currentIndex = request.initialIndex,
     )
     private val _state = MutableStateFlow(
         PlayerUiState(
             title = request.title,
             episodeIndex = request.initialIndex,
-            episodeCount = request.episodes.size,
+            episodeCount = requestEpisodes.size,
             isPlaying = false,
             isBuffering = true,
             positionMs = 0,
@@ -56,10 +61,10 @@ class PlayerController(
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
-    var currentUrl: String = request.episodes[request.initialIndex]
+    var currentUrl: String = requestEpisodes[request.initialIndex]
         private set
 
-    val episodes: List<String> get() = request.episodes
+    val episodes: List<String> get() = requestEpisodes
 
     val player: ExoPlayer = ExoPlayer.Builder(appContext)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
@@ -101,7 +106,7 @@ class PlayerController(
         })
         player.setHandleAudioBecomingNoisy(true)
         scope.launch {
-            playbackRepository.ensureHistoryEntry(request)
+            vodRequest?.let { playbackRepository.ensureHistoryEntry(it) }
             while (isActive) {
                 updateProgress()
                 val now = System.currentTimeMillis()
@@ -183,19 +188,21 @@ class PlayerController(
     }
 
     fun playIndex(index: Int, saveCurrent: Boolean = true) {
-        if (index !in request.episodes.indices) return
+        if (index !in requestEpisodes.indices) return
         if (saveCurrent) saveCurrentProgressAsync()
         val sequenceIndex = sequence.currentIndex
         if (sequenceIndex != index) {
             sequence.currentIndex = index
         }
-        currentUrl = request.episodes[index]
+        currentUrl = requestEpisodes[index]
         proxyAttempted = false
         resumeApplied = false
         pendingResumeMs = null
         endedHandled = false
-        scope.launch {
-            playbackRepository.ensureHistoryEntry(request.copy(initialIndex = index))
+        if (vodRequest != null) {
+            scope.launch {
+                playbackRepository.ensureHistoryEntry(vodRequest.copy(initialIndex = index))
+            }
         }
         _state.update {
             it.copy(
@@ -230,7 +237,7 @@ class PlayerController(
     }
 
     private fun loadIndex(index: Int) {
-        currentUrl = request.episodes[index]
+        currentUrl = requestEpisodes[index]
         prepareUrl(currentUrl)
     }
 
@@ -251,6 +258,7 @@ class PlayerController(
     private fun applyResumeIfNeeded() {
         if (resumeApplied) return
         resumeApplied = true
+        if (vodRequest == null) return
         scope.launch {
             val explicit = pendingResumeMs
             pendingResumeMs = null
@@ -266,8 +274,12 @@ class PlayerController(
         if (endedHandled) return
         endedHandled = true
         scope.launch {
-            playbackRepository.markCompleted(currentUrl)
-            val next = if (playbackRepository.autoplayNextEnabled()) sequence.advance() else null
+            if (vodRequest != null) playbackRepository.markCompleted(currentUrl)
+            val shouldAdvance = when (request) {
+                is PlaybackRequest.Vod -> playbackRepository.autoplayNextEnabled()
+                is PlaybackRequest.Live -> true
+            }
+            val next = if (shouldAdvance) sequence.advance() else null
             if (next != null) {
                 playIndex(next, saveCurrent = false)
             } else {
@@ -326,6 +338,7 @@ class PlayerController(
     }
 
     private suspend fun saveCurrentProgress() {
+        if (vodRequest == null) return
         val current = _state.value
         if (current.durationMs > 0) {
             playbackRepository.savePosition(
@@ -337,6 +350,7 @@ class PlayerController(
     }
 
     private fun saveCurrentProgressAsync() {
+        if (vodRequest == null) return
         val position = _state.value.positionMs
         val duration = _state.value.durationMs
         val url = currentUrl

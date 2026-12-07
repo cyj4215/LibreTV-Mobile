@@ -97,7 +97,7 @@ fun AppNavHost(container: AppContainer) {
                 onSearch = { query -> navController.navigate(Routes.search(query)) },
                 onOpenHistory = { entry ->
                     if (entry.episodes.isNotEmpty()) {
-                        val request = PlaybackRequest(
+                        val request = PlaybackRequest.Vod(
                             title = entry.title,
                             cover = entry.cover,
                             source = entry.source,

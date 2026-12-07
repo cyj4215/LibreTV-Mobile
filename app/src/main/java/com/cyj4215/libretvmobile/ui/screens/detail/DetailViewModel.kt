@@ -58,7 +58,7 @@ class DetailViewModel(
         load(current, refreshAlternatives = true)
     }
 
-    fun buildPlaybackRequest(episodeIndex: Int): PlaybackRequest {
+    fun buildPlaybackRequest(episodeIndex: Int): PlaybackRequest.Vod {
         val state = _state.value as? DetailUiState.Success
             ?: error("详情尚未加载完成")
         require(episodeIndex in state.detail.episodes.indices) { "剧集索引无效" }
@@ -69,7 +69,7 @@ class DetailViewModel(
             url = state.currentItem.sourceUrl,
             origins = setOf(SourceOrigin.MANUAL),
         )
-        return PlaybackRequest(
+        return PlaybackRequest.Vod(
             title = state.detail.info.title.ifBlank { state.currentItem.name },
             cover = state.detail.info.cover.ifBlank { state.currentItem.pic },
             source = source,
