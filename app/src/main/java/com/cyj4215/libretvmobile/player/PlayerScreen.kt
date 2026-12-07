@@ -2,11 +2,8 @@ package com.cyj4215.libretvmobile.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +13,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +44,7 @@ fun PlayerScreen(
     onVolumeDelta: (Float) -> Unit,
     onWebFallback: () -> Unit,
     onSwitchSource: (SearchItem) -> Unit,
+    onSwitchEpisode: (Int) -> Unit,
     onRelogin: () -> Unit,
 ) {
     val state by session.state.collectAsStateWithLifecycle()
@@ -68,6 +65,9 @@ fun PlayerScreen(
     val liveChannels = (request as? PlaybackRequest.Live)?.channels.orEmpty()
     val vodRequest = request as? PlaybackRequest.Vod
     val alternatives = vodRequest?.alternatives.orEmpty()
+    val onSwitchChannel = {
+        if (liveChannels.isNotEmpty()) channelSheetVisible = true
+    }
 
     LaunchedEffect(state.isPlaying, state.controlsVisible, state.errorMessage) {
         if (state.isPlaying && state.controlsVisible && state.errorMessage == null) {
@@ -238,56 +238,49 @@ fun PlayerScreen(
                 isLive = session.isLive,
                 hasNext = !state.nextEpisodeDisabled,
                 webFallbackAvailable = state.webFallbackAvailable,
+            ).withAvailableActions(
+                canSwitchSource = !session.isLive && alternatives.isNotEmpty(),
+                canSwitchEpisode = !state.nextEpisodeDisabled,
+                canSwitchChannel = session.isLive && liveChannels.isNotEmpty(),
+                canWebFallback = state.webFallbackAvailable,
             )
-            val offersSourceSwitch = !session.isLive &&
-                PlaybackRecoveryAction.SWITCH_SOURCE in recoveryActions.all
-            Card(
+            Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(text = message, color = MaterialTheme.colorScheme.error)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (state.errorKind == PlaybackErrorKind.SESSION) {
-                            TextButton(onClick = onRelogin) { Text("重新登录") }
-                        } else {
-                            TextButton(onClick = session::retryCurrent) { Text("重试") }
-                            if (session.isLive) {
-                                TextButton(
-                                    onClick = { channelSheetVisible = liveChannels.isNotEmpty() },
-                                    enabled = liveChannels.isNotEmpty(),
-                                ) { Text("换台") }
-                            } else {
-                                TextButton(
-                                    onClick = { session.playIndex(state.episodeIndex + 1) },
-                                    enabled = !state.nextEpisodeDisabled,
-                                ) { Text("下一集") }
+                PlayerErrorCard(
+                    message = message,
+                    actions = recoveryActions,
+                    onAction = { action ->
+                        when (action) {
+                            PlaybackRecoveryAction.RETRY,
+                            PlaybackRecoveryAction.RETRY_PROXY,
+                            -> session.retryCurrent()
+
+                            PlaybackRecoveryAction.SWITCH_SOURCE -> {
+                                if (!session.isLive && alternatives.isNotEmpty()) {
+                                    sourceSheetVisible = true
+                                }
                             }
+
+                            PlaybackRecoveryAction.SWITCH_EPISODE -> {
+                                if (!state.nextEpisodeDisabled) {
+                                    onSwitchEpisode(state.episodeIndex + 1)
+                                }
+                            }
+
+                            PlaybackRecoveryAction.SWITCH_CHANNEL -> {
+                                if (session.isLive) onSwitchChannel()
+                            }
+
+                            PlaybackRecoveryAction.RELOGIN -> onRelogin()
+                            PlaybackRecoveryAction.WEB_FALLBACK -> onWebFallback()
+                            PlaybackRecoveryAction.BACK -> onBack()
                         }
-                        TextButton(onClick = onBack) {
-                            Text(if (session.isLive) "返回直播" else "返回详情")
-                        }
-                    }
-                    if (offersSourceSwitch) {
-                        if (alternatives.isNotEmpty()) {
-                            TextButton(onClick = { sourceSheetVisible = true }) { Text("换源") }
-                        } else {
-                            Text(
-                                text = "暂无其他来源",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
+                    },
+                )
             }
         }
     }
 }
-
-private val PlayerRecoveryActions.all: List<PlaybackRecoveryAction>
-    get() = listOfNotNull(primary, secondary) + more

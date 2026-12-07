@@ -153,6 +153,7 @@ class PlayerActivity : ComponentActivity() {
                             )
                         },
                         onSwitchSource = ::switchSource,
+                        onSwitchEpisode = created::playIndex,
                         onRelogin = ::relogin,
                     )
                 }
