@@ -1,6 +1,8 @@
 package com.cyj4215.libretvmobile.ui.navigation
 
+import android.app.Activity
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import kotlinx.coroutines.flow.collectLatest
 import androidx.navigation.navArgument
 import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.data.repository.ConnectionRepository
 import com.cyj4215.libretvmobile.di.AppContainer
 import com.cyj4215.libretvmobile.player.PlaybackContract
 import com.cyj4215.libretvmobile.player.PlaybackRequest
@@ -52,6 +55,22 @@ private object Routes {
 
 @Composable
 fun AppNavHost(container: AppContainer) {
+    val context = LocalContext.current
+    AppNavHost(
+        container = container,
+        setupRepository = container.repository,
+        launchPlayback = { request ->
+            context.startActivity(PlaybackContract.toIntent(context, request))
+        },
+    )
+}
+
+@Composable
+internal fun AppNavHost(
+    container: AppContainer,
+    setupRepository: ConnectionRepository,
+    launchPlayback: (PlaybackRequest) -> Unit,
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     LaunchedEffect(container) {
@@ -81,9 +100,16 @@ fun AppNavHost(container: AppContainer) {
             startDestination = Routes.SETUP,
         ) {
         composable(Routes.SETUP) {
+            val context = LocalContext.current
+            val activity = context as? Activity
+            BackHandler {
+                container.playbackRecoveryStore.clear()
+                activity?.finish()
+            }
             SetupRoute(
-                repository = container.repository,
+                repository = setupRepository,
                 onConnected = {
+                    container.playbackRecoveryStore.consume()?.let(launchPlayback)
                     navController.navigate(Routes.DISCOVER) {
                         popUpTo(Routes.SETUP) { inclusive = true }
                     }

@@ -5,6 +5,7 @@ import com.cyj4215.libretvmobile.data.api.LibreTvApi
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.HistoryStore
+import com.cyj4215.libretvmobile.data.local.PlaybackRecoveryStore
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
 import com.cyj4215.libretvmobile.data.repository.LibreTvRepository
@@ -22,8 +23,13 @@ class AppContainer(context: Context) {
     val preferences = AppPreferences(applicationContext)
     val sessionStore = SecureSessionStore(applicationContext)
     val historyStore = HistoryStore(applicationContext)
+    val playbackRecoveryStore = PlaybackRecoveryStore()
     private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val sessionExpired = _sessionExpired.asSharedFlow()
+
+    fun notifySessionExpired() {
+        _sessionExpired.tryEmit(Unit)
+    }
 
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -49,7 +55,7 @@ class AppContainer(context: Context) {
         },
         preferences = preferences,
         sessionStore = sessionStore,
-        onSessionExpired = { _sessionExpired.tryEmit(Unit) },
+        onSessionExpired = ::notifySessionExpired,
     )
 
     val liveRepository: LiveRepository = LiveRepositoryImpl(
@@ -63,7 +69,7 @@ class AppContainer(context: Context) {
         },
         preferences = preferences,
         sessionStore = sessionStore,
-        onSessionExpired = { _sessionExpired.tryEmit(Unit) },
+        onSessionExpired = ::notifySessionExpired,
     )
 
     fun createApi(

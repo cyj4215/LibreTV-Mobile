@@ -153,6 +153,7 @@ class PlayerActivity : ComponentActivity() {
                             )
                         },
                         onSwitchSource = ::switchSource,
+                        onRelogin = ::relogin,
                     )
                 }
             }
@@ -306,6 +307,24 @@ class PlayerActivity : ComponentActivity() {
                 -> Toast.makeText(this@PlayerActivity, "该来源暂不可用", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private fun relogin() {
+        val request = activeRequest ?: return
+        val currentIndex = controller?.state?.value?.episodeIndex ?: request.initialIndex
+        val recoveryRequest = when (request) {
+            is PlaybackRequest.Vod -> request.copy(
+                initialIndex = currentIndex.coerceIn(request.episodes.indices),
+            )
+
+            is PlaybackRequest.Live -> request.copy(
+                initialIndex = currentIndex.coerceIn(request.channels.indices),
+            )
+        }
+        val container = (application as LibreTvApplication).container
+        container.playbackRecoveryStore.set(recoveryRequest)
+        container.notifySessionExpired()
+        finish()
     }
 
     private fun adjustBrightness(delta: Float) {

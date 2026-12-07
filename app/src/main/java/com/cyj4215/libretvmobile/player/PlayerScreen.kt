@@ -48,6 +48,7 @@ fun PlayerScreen(
     onVolumeDelta: (Float) -> Unit,
     onWebFallback: () -> Unit,
     onSwitchSource: (SearchItem) -> Unit,
+    onRelogin: () -> Unit,
 ) {
     val state by session.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
@@ -252,17 +253,21 @@ fun PlayerScreen(
                 ) {
                     Text(text = message, color = MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = session::retryCurrent) { Text("重试") }
-                        if (session.isLive) {
-                            TextButton(
-                                onClick = { channelSheetVisible = liveChannels.isNotEmpty() },
-                                enabled = liveChannels.isNotEmpty(),
-                            ) { Text("换台") }
+                        if (state.errorKind == PlaybackErrorKind.SESSION) {
+                            TextButton(onClick = onRelogin) { Text("重新登录") }
                         } else {
-                            TextButton(
-                                onClick = { session.playIndex(state.episodeIndex + 1) },
-                                enabled = !state.nextEpisodeDisabled,
-                            ) { Text("下一集") }
+                            TextButton(onClick = session::retryCurrent) { Text("重试") }
+                            if (session.isLive) {
+                                TextButton(
+                                    onClick = { channelSheetVisible = liveChannels.isNotEmpty() },
+                                    enabled = liveChannels.isNotEmpty(),
+                                ) { Text("换台") }
+                            } else {
+                                TextButton(
+                                    onClick = { session.playIndex(state.episodeIndex + 1) },
+                                    enabled = !state.nextEpisodeDisabled,
+                                ) { Text("下一集") }
+                            }
                         }
                         TextButton(onClick = onBack) {
                             Text(if (session.isLive) "返回直播" else "返回详情")
