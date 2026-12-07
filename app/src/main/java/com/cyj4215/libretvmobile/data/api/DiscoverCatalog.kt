@@ -55,8 +55,10 @@ object DiscoverCatalog {
     fun tagsFor(type: String): List<String> =
         tagGroupsFor(type).flatMap(DoubanTagGroup::tags)
 
-    fun normalizeDoubanTag(type: String, tag: String): String =
-        tag.takeIf { it in tagsFor(type) } ?: DEFAULT_DOUBAN_TAG
+    fun normalizeDoubanTag(type: String, tag: String): String {
+        val aliasedTag = if (tag == "高分") "豆瓣高分" else tag
+        return aliasedTag.takeIf { it in tagsFor(type) } ?: DEFAULT_DOUBAN_TAG
+    }
 
     fun normalizeHotListId(id: String): String =
         hotLists.firstOrNull { it.id == id }?.id ?: DEFAULT_HOT_LIST_ID

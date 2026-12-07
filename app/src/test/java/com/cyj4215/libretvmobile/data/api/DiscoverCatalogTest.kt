@@ -38,6 +38,12 @@ class DiscoverCatalogTest {
     }
 
     @Test
+    fun normalizeDoubanTag_mapsLegacyHighScoreAlias() {
+        assertEquals("豆瓣高分", DiscoverCatalog.normalizeDoubanTag("movie", "高分"))
+        assertEquals("豆瓣高分", DiscoverCatalog.normalizeDoubanTag("tv", "高分"))
+    }
+
+    @Test
     fun normalizeHotListId_fallsBackFromBaiduToMovieWeekly() {
         assertEquals("douban_movie_weekly", DiscoverCatalog.normalizeHotListId("baidu_teleplay"))
         assertEquals("douban_tv_chinese", DiscoverCatalog.normalizeHotListId("douban_tv_chinese"))
