@@ -84,6 +84,47 @@ class PlaybackContractTest {
     }
 
     @Test
+    fun vodRoundTrip_keepsCurrentItemMetadata() {
+        val current = SearchItem(
+            sourceKey = "source-key",
+            sourceName = "测试源",
+            sourceUrl = "https://source.example.com/api.php/provide/vod",
+            vodId = "vod-1",
+            name = "测试",
+            pic = "https://img.example.com/cover.jpg",
+            typeName = "剧情",
+            year = "2026",
+            area = "中国大陆",
+            remarks = "更新中",
+        )
+        val request = request().copy(currentItem = current)
+
+        val decoded = PlaybackContract.decodeFields(PlaybackContract.encode(request))
+
+        assertEquals(request, decoded)
+    }
+
+    @Test
+    fun vodDecodeWithoutCurrentItem_keepsNull() {
+        val encoded = PlaybackContract.encode(request()).toMutableMap()
+        encoded.remove("playback.current_item")
+
+        val decoded = PlaybackContract.decodeFields(encoded) as PlaybackRequest.Vod
+
+        org.junit.Assert.assertNull(decoded.currentItem)
+    }
+
+    @Test
+    fun vodDecodeInvalidCurrentItem_keepsNull() {
+        val encoded = PlaybackContract.encode(request()).toMutableMap()
+        encoded["playback.current_item"] = "{invalid-json"
+
+        val decoded = PlaybackContract.decodeFields(encoded)
+
+        org.junit.Assert.assertNull((decoded as PlaybackRequest.Vod).currentItem)
+    }
+
+    @Test
     fun vodDecodeWithoutAlternatives_defaultsToEmptyList() {
         val encoded = PlaybackContract.encode(request()).toMutableMap()
         encoded.remove("playback.alternatives")

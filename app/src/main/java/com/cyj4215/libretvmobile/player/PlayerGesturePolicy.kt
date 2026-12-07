@@ -9,6 +9,26 @@ data class PlayerGestureInsets(
     val sidePx: Float,
 )
 
+/**
+ * Insets that stay valid while the system bars are hidden. [PlayerActivity] captures these with
+ * [androidx.core.view.WindowInsetsCompat.getInsetsIgnoringVisibility] because player content
+ * relies on the guard areas even though the bars are not visible.
+ */
+data class StableSystemBarInsets(
+    val statusBarTopPx: Float = 0f,
+    val navigationBarBottomPx: Float = 0f,
+) {
+    /**
+     * Keeps the last known non-zero size so that a later dispatch reporting hidden bars as zero
+     * cannot shrink the guard areas below the real system bar height.
+     */
+    fun mergeWith(latest: StableSystemBarInsets): StableSystemBarInsets = StableSystemBarInsets(
+        statusBarTopPx = latest.statusBarTopPx.takeIf { it > 0f } ?: statusBarTopPx,
+        navigationBarBottomPx = latest.navigationBarBottomPx.takeIf { it > 0f }
+            ?: navigationBarBottomPx,
+    )
+}
+
 internal fun calculatePlayerGestureInsets(
     topSystemBarsPx: Float,
     bottomNavigationBarsPx: Float,

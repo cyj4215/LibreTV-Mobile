@@ -91,17 +91,43 @@ object PlaybackSessionContract {
 }
 
 @UnstableApi
-internal fun PlaybackException.toPlaybackErrorKind(mode: PlaybackMode): PlaybackErrorKind {
-    var cause: Throwable? = this
-    while (cause != null) {
-        if (cause is HttpDataSource.InvalidResponseCodeException) {
-            when (cause.responseCode) {
-                401 -> return PlaybackErrorKind.SESSION
-                403, 404 -> return PlaybackErrorKind.HTTP
-            }
-        }
-        cause = cause.cause
+internal fun PlaybackException.toPlaybackErrorKind(mode: PlaybackMode): PlaybackErrorKind =
+    playbackErrorKind(
+        errorCode = errorCode,
+        httpResponseCode = firstInCauseChain {
+            (it as? HttpDataSource.InvalidResponseCodeException)
+                ?.responseCode
+                ?.takeIf { code -> httpStatusErrorKind(code) != null }
+        },
+        mode = mode,
+    )
+
+/** Walks a cause chain and returns the first non-null transformation result. */
+internal fun <T : Any> Throwable.firstInCauseChain(transform: (Throwable) -> T?): T? {
+    var current: Throwable? = this
+    while (current != null) {
+        transform(current)?.let { return it }
+        current = current.cause
     }
+    return null
+}
+
+private fun httpStatusErrorKind(responseCode: Int?): PlaybackErrorKind? = when (responseCode) {
+    401 -> PlaybackErrorKind.SESSION
+    403, 404 -> PlaybackErrorKind.HTTP
+    else -> null
+}
+
+/**
+ * Pure mapping seam so the whole mapping matrix can be tested without allocating a Media3
+ * [PlaybackException], whose constructor touches Android's SystemClock.
+ */
+internal fun playbackErrorKind(
+    errorCode: Int,
+    httpResponseCode: Int?,
+    mode: PlaybackMode,
+): PlaybackErrorKind {
+    httpStatusErrorKind(httpResponseCode)?.let { return it }
 
     if (errorCode == PlaybackException.ERROR_CODE_END_OF_PLAYLIST) {
         return if (mode == PlaybackMode.LIVE) PlaybackErrorKind.LIVE_OFFLINE else PlaybackErrorKind.NETWORK

@@ -24,6 +24,7 @@ sealed interface PlaybackRequest {
         val episodes: List<String>,
         override val initialIndex: Int,
         val alternatives: List<SearchItem> = emptyList(),
+        val currentItem: SearchItem? = null,
     ) : PlaybackRequest
 
     data class Live(
@@ -43,6 +44,7 @@ object PlaybackContract {
     private const val EXTRA_EPISODES = "playback.episodes"
     private const val EXTRA_INDEX = "playback.index"
     private const val EXTRA_ALTERNATIVES = "playback.alternatives"
+    private const val EXTRA_CURRENT_ITEM = "playback.current_item"
     private const val EXTRA_LIVE_CHANNELS = "playback.live_channels"
     private const val EXTRA_LIVE_EPG = "playback.live_epg"
 
@@ -68,6 +70,7 @@ object PlaybackContract {
             EXTRA_EPISODES to extras.getString(EXTRA_EPISODES).orEmpty(),
             EXTRA_INDEX to extras.getString(EXTRA_INDEX).orEmpty(),
             EXTRA_ALTERNATIVES to extras.getString(EXTRA_ALTERNATIVES).orEmpty(),
+            EXTRA_CURRENT_ITEM to extras.getString(EXTRA_CURRENT_ITEM).orEmpty(),
             EXTRA_LIVE_CHANNELS to extras.getString(EXTRA_LIVE_CHANNELS).orEmpty(),
             EXTRA_LIVE_EPG to extras.getString(EXTRA_LIVE_EPG).orEmpty(),
         ),
@@ -96,7 +99,9 @@ object PlaybackContract {
             EXTRA_ALTERNATIVES to JSONArray().apply {
                 request.alternatives.forEach { put(searchItemToJson(it)) }
             }.toString(),
-        )
+        ).toMutableMap().apply {
+            request.currentItem?.let { put(EXTRA_CURRENT_ITEM, searchItemToJson(it).toString()) }
+        }
     }
 
     private fun encodeLive(request: PlaybackRequest.Live): Map<String, String> {
@@ -135,7 +140,13 @@ object PlaybackContract {
             episodes = episodes,
             initialIndex = index.coerceIn(0, episodes.lastIndex),
             alternatives = decodeAlternatives(fields[EXTRA_ALTERNATIVES]),
+            currentItem = decodeCurrentItem(fields[EXTRA_CURRENT_ITEM]),
         )
+    }
+
+    private fun decodeCurrentItem(value: String?): SearchItem? {
+        if (value.isNullOrBlank()) return null
+        return runCatching { searchItemFromJson(JSONObject(value)) }.getOrNull()
     }
 
     private fun decodeAlternatives(value: String?): List<SearchItem> {

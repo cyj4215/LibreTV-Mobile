@@ -43,18 +43,32 @@ fun PlayerGestureOverlay(
     canChangeSpeed: Boolean = true,
 ) {
     var hint by remember { mutableStateOf<String?>(null) }
+    var hintJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val latestState = rememberUpdatedState(state)
+    val latestOnTap by rememberUpdatedState(onTap)
+    val latestOnSeek by rememberUpdatedState(onSeek)
+    val latestOnPlayPause by rememberUpdatedState(onPlayPause)
+    val latestOnVerticalChange by rememberUpdatedState(onVerticalChange)
+    val latestOnLongPressStart by rememberUpdatedState(onLongPressStart)
+    val latestOnLongPressEnd by rememberUpdatedState(onLongPressEnd)
     val resolver = remember { GestureSeekResolver { latestState.value } }
     val hasKnownDuration = state.durationMs > 0
 
     fun canSeekNow(): Boolean = canSeek && latestState.value.durationMs > 0
 
-    fun showTransientHint(value: String) {
+    fun showHint(value: String?) {
+        hintJob?.cancel()
+        hintJob = null
         hint = value
-        scope.launch {
+    }
+
+    fun showTransientHint(value: String) {
+        showHint(value)
+        hintJob = scope.launch {
             delay(700)
             if (hint == value) hint = null
+            hintJob = null
         }
     }
 
@@ -75,26 +89,26 @@ fun PlayerGestureOverlay(
                     fun flushPendingTap() {
                         if (pendingTap == null) return
                         clearPendingTap()
-                        onTap()
+                        latestOnTap()
                     }
 
                     fun dispatchDoubleTap(zone: GestureZone) {
                         when (PlayerGesturePolicy.doubleTapAction(zone, canSeekNow(), isLive)) {
                             DoubleTapAction.SEEK_BACK -> {
                                 resolver.doubleTap(forward = false)?.let { position ->
-                                    onSeek(position)
+                                    latestOnSeek(position)
                                     showTransientHint("快退 10 秒")
                                 }
                             }
 
                             DoubleTapAction.SEEK_FORWARD -> {
                                 resolver.doubleTap(forward = true)?.let { position ->
-                                    onSeek(position)
+                                    latestOnSeek(position)
                                     showTransientHint("快进 10 秒")
                                 }
                             }
 
-                            DoubleTapAction.TOGGLE_PLAY_PAUSE -> onPlayPause()
+                            DoubleTapAction.TOGGLE_PLAY_PAUSE -> latestOnPlayPause()
                             DoubleTapAction.NONE -> Unit
                         }
                     }
@@ -142,8 +156,8 @@ fun PlayerGestureOverlay(
                                     delay(viewConfiguration.longPressTimeoutMillis)
                                     if (gestureActive && !moved && axis == DragAxis.NONE) {
                                         longPressActive = true
-                                        onLongPressStart()
-                                        hint = "2x 倍速"
+                                        latestOnLongPressStart()
+                                        showHint("2x 倍速")
                                     }
                                 }
                             }
@@ -162,22 +176,22 @@ fun PlayerGestureOverlay(
 
                                             axis == DragAxis.HORIZONTAL && canSeekNow() -> {
                                                 previewPositionMs?.let { position ->
-                                                    onSeek(position)
+                                                    latestOnSeek(position)
                                                     dragHintActive = false
-                                                    hint = null
+                                                    showHint(null)
                                                     change.consume()
                                                 }
                                             }
 
                                             axis == DragAxis.VERTICAL && verticalTarget != null -> {
                                                 dragHintActive = false
-                                                hint = null
+                                                showHint(null)
                                                 change.consume()
                                             }
 
                                             axis != DragAxis.NONE -> {
                                                 dragHintActive = false
-                                                hint = null
+                                                showHint(null)
                                             }
 
                                             !moved -> {
@@ -194,7 +208,7 @@ fun PlayerGestureOverlay(
                                                         if (pendingTap == record) {
                                                             pendingTap = null
                                                             pendingTapJob = null
-                                                            onTap()
+                                                            latestOnTap()
                                                         }
                                                     }
                                                 }
@@ -239,7 +253,7 @@ fun PlayerGestureOverlay(
                                                 if (result != null) {
                                                     previewPositionMs = result.finalPositionMs
                                                     dragHintActive = true
-                                                    hint = "跳转 ${formatClock(result.finalPositionMs)}"
+                                                    showHint("跳转 ${formatClock(result.finalPositionMs)}")
                                                     change.consume()
                                                 }
                                             }
@@ -250,14 +264,16 @@ fun PlayerGestureOverlay(
                                             if (target != null) {
                                                 val deltaFraction = -dragAmount.y / height
                                                 if (abs(deltaFraction) > 0.0001f) {
-                                                    onVerticalChange(target, deltaFraction)
+                                                    latestOnVerticalChange(target, deltaFraction)
                                                     val direction = if (deltaFraction > 0) "+" else ""
                                                     dragHintActive = true
-                                                    hint = if (target == VerticalGestureTarget.BRIGHTNESS) {
-                                                        "亮度 ${direction}${(deltaFraction * 100).roundToInt()}%"
-                                                    } else {
-                                                        "音量 ${direction}${(deltaFraction * 100).roundToInt()}%"
-                                                    }
+                                                    showHint(
+                                                        if (target == VerticalGestureTarget.BRIGHTNESS) {
+                                                            "亮度 ${direction}${(deltaFraction * 100).roundToInt()}%"
+                                                        } else {
+                                                            "音量 ${direction}${(deltaFraction * 100).roundToInt()}%"
+                                                        },
+                                                    )
                                                 }
                                                 change.consume()
                                             }
@@ -271,12 +287,12 @@ fun PlayerGestureOverlay(
                                 longPressJob?.cancel()
                                 if (longPressActive) {
                                     longPressActive = false
-                                    onLongPressEnd()
-                                    hint = null
+                                    latestOnLongPressEnd()
+                                    showHint(null)
                                 }
                                 if (dragHintActive) {
                                     dragHintActive = false
-                                    hint = null
+                                    showHint(null)
                                 }
                             }
                         }

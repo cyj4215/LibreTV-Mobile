@@ -182,9 +182,10 @@ Expected: FAIL，因为当前 overlay 仍使用左右半屏双击和两个检测
 - 垂直目标由按下时的区域决定，不能使用当前手指位置重新判断。
 - 只有识别为播放器手势后才调用 `change.consume()`。
 
-在 `PlayerScreen.kt` 中：
+在 `PlayerActivity.kt` / `PlayerScreen.kt` 中：
 
-- 使用 `WindowInsets.systemBars` 取顶部 inset、`WindowInsets.navigationBars` 取底部 inset，并通过 `LocalDensity` 计算 `PlayerGestureInsets`。
+- 按设计规格 6.4，由 `PlayerActivity` 通过 `ViewCompat.setOnApplyWindowInsetsListener` 捕获稳定 inset：取状态栏顶部和导航栏底部，用 `getInsetsIgnoringVisibility` 读取，并在首次派发时先记录再隐藏系统栏；后续派发用 `StableSystemBarInsets.mergeWith` 保留最后一次非零值，避免隐藏后可见 inset 归零。
+- `PlayerScreen` 只接收 `StableSystemBarInsets`，不再直接读取 `WindowInsets.systemBars` / `navigationBars`，并通过 `LocalDensity` 计算 `PlayerGestureInsets`。
 - 顶部安全区至少为 `max(statusBarsTop, 24dp) + 8dp`。
 - 底部安全区为 `navigationBarsBottom + 16dp`，并以 16dp 为最低值。
 - 左右安全区固定为 16dp。

@@ -1,5 +1,21 @@
 package com.cyj4215.libretvmobile.player
 
+import com.cyj4215.libretvmobile.player.PlaybackErrorKind.CODEC
+import com.cyj4215.libretvmobile.player.PlaybackErrorKind.CONTAINER
+import com.cyj4215.libretvmobile.player.PlaybackErrorKind.HTTP
+import com.cyj4215.libretvmobile.player.PlaybackErrorKind.LIVE_OFFLINE
+import com.cyj4215.libretvmobile.player.PlaybackErrorKind.MANIFEST
+import com.cyj4215.libretvmobile.player.PlaybackErrorKind.NETWORK
+import com.cyj4215.libretvmobile.player.PlaybackErrorKind.SESSION
+import com.cyj4215.libretvmobile.player.PlaybackRecoveryAction.BACK
+import com.cyj4215.libretvmobile.player.PlaybackRecoveryAction.RELOGIN
+import com.cyj4215.libretvmobile.player.PlaybackRecoveryAction.RETRY
+import com.cyj4215.libretvmobile.player.PlaybackRecoveryAction.RETRY_PROXY
+import com.cyj4215.libretvmobile.player.PlaybackRecoveryAction.SWITCH_CHANNEL
+import com.cyj4215.libretvmobile.player.PlaybackRecoveryAction.SWITCH_EPISODE
+import com.cyj4215.libretvmobile.player.PlaybackRecoveryAction.SWITCH_SOURCE
+import com.cyj4215.libretvmobile.player.PlaybackRecoveryAction.WEB_FALLBACK
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -194,6 +210,167 @@ class PlayerRecoveryActionPolicyTest {
 
         assertEquals(PlaybackRecoveryAction.SWITCH_EPISODE, actions.primary)
         assertEquals(PlaybackRecoveryAction.BACK, actions.secondary)
+    }
+
+    @Test
+    fun matrix_pinsPrimarySecondaryAndMoreForEveryBranch() {
+        data class Case(
+            val name: String,
+            val kind: PlaybackErrorKind?,
+            val isLive: Boolean = false,
+            val hasNextEpisode: Boolean = true,
+            val hasSourceAlternative: Boolean = true,
+            val hasLiveChannel: Boolean = true,
+            val webFallbackAvailable: Boolean = false,
+            val primary: PlaybackRecoveryAction,
+            val secondary: PlaybackRecoveryAction?,
+            val more: List<PlaybackRecoveryAction> = emptyList(),
+        )
+
+        val cases = listOf(
+            Case("unknown", null, primary = BACK, secondary = null),
+            Case("session", SESSION, primary = RELOGIN, secondary = BACK),
+            Case(
+                "network vod",
+                NETWORK,
+                primary = RETRY,
+                secondary = RETRY_PROXY,
+                more = listOf(SWITCH_SOURCE, BACK),
+            ),
+            Case(
+                "network live",
+                NETWORK,
+                isLive = true,
+                primary = RETRY,
+                secondary = SWITCH_CHANNEL,
+                more = listOf(BACK),
+            ),
+            Case(
+                "http vod next",
+                HTTP,
+                primary = SWITCH_SOURCE,
+                secondary = SWITCH_EPISODE,
+                more = listOf(BACK),
+            ),
+            Case(
+                "http vod no next",
+                HTTP,
+                hasNextEpisode = false,
+                primary = SWITCH_SOURCE,
+                secondary = BACK,
+            ),
+            Case(
+                "http live",
+                HTTP,
+                isLive = true,
+                primary = SWITCH_CHANNEL,
+                secondary = RETRY,
+                more = listOf(BACK),
+            ),
+            Case(
+                "manifest vod web",
+                MANIFEST,
+                webFallbackAvailable = true,
+                primary = RETRY_PROXY,
+                secondary = WEB_FALLBACK,
+                more = listOf(SWITCH_SOURCE, BACK),
+            ),
+            Case(
+                "manifest vod no web",
+                MANIFEST,
+                primary = RETRY_PROXY,
+                secondary = SWITCH_SOURCE,
+                more = listOf(BACK),
+            ),
+            Case(
+                "manifest live",
+                MANIFEST,
+                isLive = true,
+                primary = RETRY_PROXY,
+                secondary = SWITCH_CHANNEL,
+                more = listOf(BACK),
+            ),
+            Case(
+                "container vod web next",
+                CONTAINER,
+                webFallbackAvailable = true,
+                primary = WEB_FALLBACK,
+                secondary = SWITCH_SOURCE,
+                more = listOf(SWITCH_EPISODE, BACK),
+            ),
+            Case(
+                "container vod web no next",
+                CONTAINER,
+                hasNextEpisode = false,
+                webFallbackAvailable = true,
+                primary = WEB_FALLBACK,
+                secondary = SWITCH_SOURCE,
+                more = listOf(BACK),
+            ),
+            Case(
+                "container vod no web next",
+                CONTAINER,
+                primary = SWITCH_SOURCE,
+                secondary = SWITCH_EPISODE,
+                more = listOf(BACK),
+            ),
+            Case(
+                "container vod no web no next",
+                CONTAINER,
+                hasNextEpisode = false,
+                primary = SWITCH_SOURCE,
+                secondary = BACK,
+            ),
+            Case(
+                "container live web",
+                CONTAINER,
+                isLive = true,
+                webFallbackAvailable = true,
+                primary = WEB_FALLBACK,
+                secondary = SWITCH_CHANNEL,
+                more = listOf(BACK),
+            ),
+            Case(
+                "container live no web",
+                CONTAINER,
+                isLive = true,
+                primary = SWITCH_CHANNEL,
+                secondary = RETRY,
+                more = listOf(BACK),
+            ),
+            Case(
+                "codec live no web",
+                CODEC,
+                isLive = true,
+                primary = SWITCH_CHANNEL,
+                secondary = RETRY,
+                more = listOf(BACK),
+            ),
+            Case(
+                "live offline",
+                LIVE_OFFLINE,
+                isLive = true,
+                primary = SWITCH_CHANNEL,
+                secondary = RETRY,
+                more = listOf(BACK),
+            ),
+        )
+
+        cases.forEach { case ->
+            val actions = PlayerRecoveryActionPolicy.actions(
+                errorKind = case.kind,
+                isLive = case.isLive,
+                hasNextEpisode = case.hasNextEpisode,
+                hasSourceAlternative = case.hasSourceAlternative,
+                hasLiveChannel = case.hasLiveChannel,
+                webFallbackAvailable = case.webFallbackAvailable,
+                reloginAvailable = true,
+            )
+
+            assertEquals("${case.name}: primary", case.primary, actions.primary)
+            assertEquals("${case.name}: secondary", case.secondary, actions.secondary)
+            assertEquals("${case.name}: more", case.more, actions.more)
+        }
     }
 
     private fun policyActions(

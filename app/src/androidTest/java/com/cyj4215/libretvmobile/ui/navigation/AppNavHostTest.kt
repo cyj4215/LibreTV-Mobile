@@ -60,6 +60,49 @@ class AppNavHostTest {
         composeRule.onNodeWithText("Discover stub").assertIsDisplayed()
     }
 
+    @Test
+    fun noPendingPlayback_opensDiscoverWithoutLaunching() {
+        var launchCount = 0
+
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                AppNavHost(
+                    container = container,
+                    setupRepository = ConnectedRepository,
+                    launchPlayback = { launchCount++ },
+                    discoverContent = { Text("Discover stub") },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Discover stub").assertIsDisplayed()
+        assertEquals(0, launchCount)
+    }
+
+    @Test
+    fun pendingPlayback_isConsumedExactlyOnce() {
+        val request = playbackRequest()
+        container.playbackRecoveryStore.set(request)
+        var launchCount = 0
+
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                AppNavHost(
+                    container = container,
+                    setupRepository = ConnectedRepository,
+                    launchPlayback = { launchCount++ },
+                    discoverContent = { Text("Discover stub") },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchCount == 1 }
+        composeRule.waitForIdle()
+
+        assertEquals(1, launchCount)
+        assertNull(container.playbackRecoveryStore.consume())
+    }
+
     private fun playbackRequest(): PlaybackRequest.Vod = PlaybackRequest.Vod(
         title = "恢复播放",
         cover = "",

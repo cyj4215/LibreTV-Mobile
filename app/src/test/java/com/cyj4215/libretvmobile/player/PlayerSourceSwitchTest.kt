@@ -43,6 +43,37 @@ class PlayerSourceSwitchTest {
         )
     }
 
+    @Test
+    fun sourceAlternativesAfterSwitch_preservesPreviousItemMetadata() {
+        val previous = source("源 A", "a", "1").copy(
+            typeName = "剧情",
+            year = "2026",
+            area = "中国大陆",
+            remarks = "更新中",
+        )
+        val current = request(
+            title = "测试剧集",
+            cover = "https://img.example.com/cover.jpg",
+            sourceKey = "a",
+            vodId = "1",
+        ).copy(currentItem = previous)
+        val selected = source("源 B", "b", "2")
+
+        val result = sourceAlternativesAfterSwitch(
+            currentRequest = current,
+            selected = selected,
+        )
+
+        val rebuilt = result.single { it.sourceKey == "a" }
+        assertEquals(previous.typeName, rebuilt.typeName)
+        assertEquals(previous.year, rebuilt.year)
+        assertEquals(previous.area, rebuilt.area)
+        assertEquals(previous.remarks, rebuilt.remarks)
+        // Identity fields keep following the playback request, not the cached search item.
+        assertEquals(current.title, rebuilt.name)
+        assertEquals(current.cover, rebuilt.pic)
+    }
+
     private fun request(
         title: String,
         cover: String,

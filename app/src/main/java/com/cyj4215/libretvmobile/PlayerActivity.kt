@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -49,6 +50,7 @@ import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.player.PlaybackSession
 import com.cyj4215.libretvmobile.player.PlayerLifecyclePolicy
 import com.cyj4215.libretvmobile.player.PlayerScreen
+import com.cyj4215.libretvmobile.player.StableSystemBarInsets
 import com.cyj4215.libretvmobile.player.VodPlayerController
 import com.cyj4215.libretvmobile.player.WebFallbackActivity
 import com.cyj4215.libretvmobile.player.WebFallbackContract
@@ -69,14 +71,23 @@ class PlayerActivity : ComponentActivity() {
     private var activeRequest: PlaybackRequest? = null
     private var errorText by mutableStateOf<String?>(null)
     private var pausedByLifecycle = false
+    private var stableInsets by mutableStateOf(StableSystemBarInsets())
+    private var inPictureInPicture by mutableStateOf(false)
+    private var systemBarsHidden = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
+            stableInsets = stableInsets.mergeWith(stableSystemBarInsets(insets))
+            if (!systemBarsHidden) {
+                // Capture the visible-bar insets first; hiding them would erase the values on
+                // pre-R devices, which are exactly the guard areas the gestures rely on.
+                systemBarsHidden = true
+                hideSystemBars()
+            }
+            insets
         }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
@@ -141,6 +152,12 @@ class PlayerActivity : ComponentActivity() {
                     PlayerScreen(
                         session = created,
                         request = request,
+                        stableInsets = if (inPictureInPicture) {
+                            // Full-screen insets would swallow most of a small PiP surface.
+                            StableSystemBarInsets()
+                        } else {
+                            stableInsets
+                        },
                         onBack = ::finish,
                         onRotate = ::toggleOrientation,
                         onPip = ::enterPipMode,
@@ -188,6 +205,7 @@ class PlayerActivity : ComponentActivity() {
         newConfig: Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPictureInPicture = isInPictureInPictureMode
         controller?.setControlsVisible(!isInPictureInPictureMode)
         if (!isInPictureInPictureMode) hideSystemBars()
     }
@@ -298,6 +316,7 @@ class PlayerActivity : ComponentActivity() {
                         episodes = episodes,
                         initialIndex = nextIndex,
                         alternatives = sourceAlternativesAfterSwitch(currentRequest, item),
+                        currentItem = item,
                     )
                     startActivity(PlaybackContract.toIntent(this@PlayerActivity, nextRequest))
                     finish()

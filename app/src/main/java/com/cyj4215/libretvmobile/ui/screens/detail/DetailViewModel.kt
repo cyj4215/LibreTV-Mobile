@@ -40,6 +40,7 @@ class DetailViewModel(
 
     private var activeItem: SearchItem = initialItem
     private var alternativesJob: Job? = null
+    private var switchJob: Job? = null
     private var failedSourceItem: SearchItem? = null
 
     init {
@@ -56,13 +57,17 @@ class DetailViewModel(
 
         val previousItem = current.currentItem
         _state.value = current.copy(switchingSource = true, sourceError = null)
-        viewModelScope.launch {
+        switchJob = viewModelScope.launch {
             when (val result = repository.detail(item)) {
                 is ApiResult.Success -> {
                     if (result.value.episodes.isEmpty()) {
                         restoreFailedSwitch(previousItem, item, "该来源没有可播放剧集")
                         return@launch
                     }
+                    // load() cancels this job, so a superseded switch cannot normally get here;
+                    // keep the guard as a safety net for future state writers.
+                    val latest = _state.value as? DetailUiState.Success ?: return@launch
+                    if (!latest.isCurrentSwitch(previousItem)) return@launch
 
                     activeItem = item
                     failedSourceItem = null
@@ -127,11 +132,14 @@ class DetailViewModel(
             episodes = state.detail.episodes,
             initialIndex = episodeIndex,
             alternatives = state.alternatives,
+            currentItem = state.currentItem,
         )
     }
 
     private fun load(item: SearchItem, refreshAlternatives: Boolean) {
         activeItem = item
+        switchJob?.cancel()
+        switchJob = null
         alternativesJob?.cancel()
         viewModelScope.launch {
             _state.value = DetailUiState.Loading
@@ -159,7 +167,7 @@ class DetailViewModel(
     private fun restoreFailedSwitch(previousItem: SearchItem, failedItem: SearchItem, message: String) {
         failedSourceItem = failedItem
         val success = _state.value as? DetailUiState.Success ?: return
-        if (success.currentItem != previousItem) return
+        if (!success.isCurrentSwitch(previousItem)) return
         _state.value = success.copy(switchingSource = false, sourceError = message)
     }
 
@@ -225,3 +233,6 @@ class DetailViewModel(
         .filterNot { sameSource(it, currentItem) }
         .distinctBy { it.sourceKey to it.vodId }
 }
+
+internal fun DetailUiState.Success.isCurrentSwitch(previousItem: SearchItem): Boolean =
+    currentItem == previousItem && switchingSource

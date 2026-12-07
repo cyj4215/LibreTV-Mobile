@@ -4,9 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +35,7 @@ import kotlinx.coroutines.delay
 fun PlayerScreen(
     session: PlaybackSession,
     request: PlaybackRequest,
+    stableInsets: StableSystemBarInsets,
     onBack: () -> Unit,
     onRotate: () -> Unit,
     onPip: () -> Unit,
@@ -50,11 +48,9 @@ fun PlayerScreen(
 ) {
     val state by session.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
-    val systemBars = WindowInsets.systemBars
-    val navigationBars = WindowInsets.navigationBars
     val gestureInsets = calculatePlayerGestureInsets(
-        topSystemBarsPx = systemBars.getTop(density).toFloat(),
-        bottomNavigationBarsPx = navigationBars.getBottom(density).toFloat(),
+        topSystemBarsPx = stableInsets.statusBarTopPx,
+        bottomNavigationBarsPx = stableInsets.navigationBarBottomPx,
         density = density.density,
     )
     var episodeSheetVisible by remember { mutableStateOf(false) }

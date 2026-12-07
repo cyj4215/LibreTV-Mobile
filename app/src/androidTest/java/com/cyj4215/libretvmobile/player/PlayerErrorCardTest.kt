@@ -129,6 +129,83 @@ class PlayerErrorCardTest {
         assertEquals(PlaybackRecoveryAction.SWITCH_SOURCE, selectedAction)
     }
 
+    @Test
+    fun primaryAction_isWired() {
+        var selectedAction: PlaybackRecoveryAction? = null
+        showCard(
+            actions = PlayerRecoveryActionPolicy.actions(
+                errorKind = PlaybackErrorKind.NETWORK,
+                isLive = false,
+                hasNextEpisode = true,
+                hasSourceAlternative = true,
+                hasLiveChannel = false,
+                webFallbackAvailable = false,
+                reloginAvailable = true,
+            ),
+            onAction = { selectedAction = it },
+        )
+
+        composeRule.onNodeWithText("重试").performClick()
+
+        assertEquals(PlaybackRecoveryAction.RETRY, selectedAction)
+    }
+
+    @Test
+    fun secondaryAction_isWired() {
+        var selectedAction: PlaybackRecoveryAction? = null
+        showCard(
+            actions = PlayerRecoveryActionPolicy.actions(
+                errorKind = PlaybackErrorKind.NETWORK,
+                isLive = false,
+                hasNextEpisode = true,
+                hasSourceAlternative = true,
+                hasLiveChannel = false,
+                webFallbackAvailable = false,
+                reloginAvailable = true,
+            ),
+            onAction = { selectedAction = it },
+        )
+
+        composeRule.onNodeWithText("代理重试").performClick()
+
+        assertEquals(PlaybackRecoveryAction.RETRY_PROXY, selectedAction)
+    }
+
+    @Test
+    fun backOnlyInMoreMenu_staysReachable() {
+        showCard(
+            PlayerRecoveryActionPolicy.actions(
+                errorKind = PlaybackErrorKind.HTTP,
+                isLive = false,
+                hasNextEpisode = true,
+                hasSourceAlternative = true,
+                hasLiveChannel = false,
+                webFallbackAvailable = false,
+                reloginAvailable = true,
+            ),
+        )
+
+        composeRule.onNodeWithText("更多").performClick()
+        composeRule.onNodeWithText("返回").assertIsDisplayed()
+    }
+
+    @Test
+    fun backAsSecondary_isVisibleWithoutMoreMenu() {
+        showCard(
+            PlayerRecoveryActionPolicy.actions(
+                errorKind = PlaybackErrorKind.HTTP,
+                isLive = false,
+                hasNextEpisode = false,
+                hasSourceAlternative = true,
+                hasLiveChannel = false,
+                webFallbackAvailable = false,
+                reloginAvailable = true,
+            ),
+        )
+
+        composeRule.onNodeWithText("返回").assertIsDisplayed()
+    }
+
     private fun showCard(
         actions: PlayerRecoveryActions,
         onAction: (PlaybackRecoveryAction) -> Unit = {},

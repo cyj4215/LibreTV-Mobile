@@ -114,17 +114,18 @@ internal fun sourceAlternativesAfterSwitch(
     currentRequest: PlaybackRequest.Vod,
     selected: SearchItem,
 ): List<SearchItem> {
+    val previousItem = currentRequest.currentItem
     val previousSource = SearchItem(
         sourceKey = currentRequest.source.key.ifBlank { currentRequest.source.id },
-        sourceName = currentRequest.source.name,
+        sourceName = currentRequest.source.name.ifBlank { previousItem?.sourceName.orEmpty() },
         sourceUrl = currentRequest.source.url,
         vodId = currentRequest.vodId,
-        name = currentRequest.title,
-        pic = currentRequest.cover,
-        typeName = "",
-        year = "",
-        area = "",
-        remarks = "",
+        name = currentRequest.title.ifBlank { previousItem?.name.orEmpty() },
+        pic = currentRequest.cover.ifBlank { previousItem?.pic.orEmpty() },
+        typeName = previousItem?.typeName.orEmpty(),
+        year = previousItem?.year.orEmpty(),
+        area = previousItem?.area.orEmpty(),
+        remarks = previousItem?.remarks.orEmpty(),
     )
     return (listOf(previousSource) + currentRequest.alternatives)
         .filterNot { it.sourceKey == selected.sourceKey && it.vodId == selected.vodId }

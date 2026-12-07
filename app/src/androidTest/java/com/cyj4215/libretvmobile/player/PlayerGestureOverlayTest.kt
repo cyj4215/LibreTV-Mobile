@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.dp
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
@@ -377,6 +378,48 @@ class PlayerGestureOverlayTest {
             assertTrue(recorder.verticalTargets.isNotEmpty())
         }
         composeRule.onNodeWithText("亮度", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun replacedPlayPauseCallback_isUsedWithoutRestartingRecognizer() {
+        val recorder = Recorder()
+        val callback = mutableStateOf<() -> Unit>({ recorder.playPauseCalls += 1 })
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val insets = with(density) {
+                PlayerGestureInsets(
+                    topPx = 16.dp.toPx(),
+                    bottomPx = 16.dp.toPx(),
+                    sidePx = 16.dp.toPx(),
+                )
+            }
+            LibreTvMobileTheme(themeMode = ThemeMode.INK) {
+                Box(modifier = Modifier.size(300.dp, 600.dp).testTag(OVERLAY_TAG)) {
+                    PlayerGestureOverlay(
+                        state = testState(durationMs = 120_000),
+                        isLive = false,
+                        insets = insets,
+                        onTap = { recorder.tapCalls++ },
+                        onSeek = recorder.seekCalls::add,
+                        onPlayPause = callback.value,
+                        onVerticalChange = { target, _ -> recorder.verticalTargets += target },
+                        onLongPressStart = { recorder.longPressStarts++ },
+                        onLongPressEnd = { recorder.longPressEnds++ },
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { callback.value = { recorder.playPauseCalls += 100 } }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(OVERLAY_TAG).performTouchInput {
+            doubleClick(center)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(100, recorder.playPauseCalls)
+        }
     }
 
     private fun setOverlay(
