@@ -210,6 +210,7 @@ internal fun AppNavHost(
             SettingsRoute(
                 repository = container.repository,
                 historyStore = container.historyStore,
+                updateChecker = container.updateChecker,
                 onBack = { navController.popBackStack() },
                 onOpenSources = { navController.navigate(Routes.SOURCES) },
                 onOpenLiveSources = { navController.navigate(Routes.LIVE_SOURCES) },

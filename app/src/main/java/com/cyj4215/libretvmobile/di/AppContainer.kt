@@ -15,6 +15,8 @@ import com.cyj4215.libretvmobile.data.repository.LibreTvRepository
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.data.repository.LiveRepositoryImpl
 import com.cyj4215.libretvmobile.data.repository.PlaybackRepository
+import com.cyj4215.libretvmobile.data.update.GitHubUpdateChecker
+import com.cyj4215.libretvmobile.data.update.UpdateChecker
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import okhttp3.OkHttpClient
@@ -46,6 +48,8 @@ class AppContainer(context: Context) {
         .build()
 
     val playbackRepository = PlaybackRepository(historyStore, preferences)
+
+    val updateChecker: UpdateChecker = GitHubUpdateChecker(httpClient)
 
     val discoverRepository: DiscoverRepository
         get() = repository

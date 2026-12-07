@@ -37,6 +37,7 @@ import com.cyj4215.libretvmobile.BuildConfig
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
+import com.cyj4215.libretvmobile.data.update.UpdateChecker
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
 import com.cyj4215.libretvmobile.ui.components.ErrorState
 import com.cyj4215.libretvmobile.ui.components.LoadingState
@@ -46,13 +47,14 @@ import com.cyj4215.libretvmobile.ui.components.PaperTabs
 fun SettingsRoute(
     repository: SettingsRepository,
     historyStore: HistoryActions,
+    updateChecker: UpdateChecker,
     onBack: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenLiveSources: () -> Unit,
     onLoggedOut: () -> Unit,
 ) {
     val factory = viewModelFactory {
-        initializer { SettingsViewModel(repository, historyStore) }
+        initializer { SettingsViewModel(repository, historyStore, updateChecker) }
     }
     val viewModel: SettingsViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()

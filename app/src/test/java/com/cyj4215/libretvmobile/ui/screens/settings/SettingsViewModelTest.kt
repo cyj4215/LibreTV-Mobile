@@ -1,5 +1,6 @@
 package com.cyj4215.libretvmobile.ui.screens.settings
 
+import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.local.HistoryActions
@@ -9,6 +10,9 @@ import com.cyj4215.libretvmobile.data.local.ServerCapabilities
 import com.cyj4215.libretvmobile.data.local.ServerProfile
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
+import com.cyj4215.libretvmobile.data.update.UpdateChecker
+import com.cyj4215.libretvmobile.data.update.UpdateCheckState
+import com.cyj4215.libretvmobile.data.update.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -32,7 +36,7 @@ class SettingsViewModelTest {
         try {
             val repository = FakeSettingsRepository(serverUrl = "https://tv.example.com")
             val history = FakeHistoryActions(listOf(history()))
-            val viewModel = SettingsViewModel(repository, history)
+            val viewModel = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
             advanceUntilIdle()
 
             viewModel.logout()
@@ -53,7 +57,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(dispatcher)
         try {
             val history = FakeHistoryActions(listOf(history()))
-            val viewModel = SettingsViewModel(FakeSettingsRepository(), history)
+            val viewModel = SettingsViewModel(FakeSettingsRepository(), history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
             advanceUntilIdle()
 
             viewModel.clearHistory()
@@ -71,7 +75,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(dispatcher)
         try {
             val repository = FakeSettingsRepository()
-            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()))
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
             advanceUntilIdle()
 
             viewModel.setThemeMode(ThemeMode.INK)
@@ -91,12 +95,12 @@ class SettingsViewModelTest {
         try {
             val repository = FakeSettingsRepository()
             val history = FakeHistoryActions(emptyList())
-            val first = SettingsViewModel(repository, history)
+            val first = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
             advanceUntilIdle()
 
             first.setAutoplayNext(false)
             advanceUntilIdle()
-            val second = SettingsViewModel(repository, history)
+            val second = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
             advanceUntilIdle()
 
             val state = second.state.value as SettingsUiState.Success
@@ -122,7 +126,7 @@ class SettingsViewModelTest {
             )
             val repository = FakeSettingsRepository(serverUrl = "https://tv.example.com")
             repository.profile = profile
-            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()))
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
             advanceUntilIdle()
 
             val state = viewModel.state.value as SettingsUiState.Success
@@ -146,7 +150,7 @@ class SettingsViewModelTest {
                 lastCheckedAt = 1_000L,
             )
             repository.sourceCount = 3
-            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()))
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
             advanceUntilIdle()
 
             val text = viewModel.diagnosticsText()
@@ -156,6 +160,57 @@ class SettingsViewModelTest {
             assertFalse(text.contains("token=secret"))
             assertTrue(text.contains("2.25.0"))
             assertTrue(text.contains("3"))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun checkForUpdate_setsAvailableState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSettingsRepository(serverUrl = "https://tv.example.com")
+            val checker = FakeUpdateChecker(
+                result = ApiResult.Success(
+                    UpdateInfo(
+                        latestVersion = "v99.0.0",
+                        releaseUrl = "https://github.com/cyj4215/LibreTV-Mobile/releases/tag/v99.0.0",
+                    ),
+                ),
+            )
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), checker)
+            advanceUntilIdle()
+
+            viewModel.checkForUpdate()
+            advanceUntilIdle()
+
+            val state = (viewModel.state.value as SettingsUiState.Success).updateState
+            assertTrue(state is UpdateCheckState.Available)
+            assertEquals("v99.0.0", (state as UpdateCheckState.Available).info.latestVersion)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun checkForUpdate_failureKeepsSettingsVisible() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSettingsRepository(serverUrl = "https://tv.example.com")
+            val checker = FakeUpdateChecker(result = ApiResult.NetworkFailure("网络不可用"))
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), checker)
+            advanceUntilIdle()
+
+            viewModel.checkForUpdate()
+            advanceUntilIdle()
+
+            val success = viewModel.state.value as SettingsUiState.Success
+            assertEquals("https://tv.example.com", success.serverUrl)
+            val state = success.updateState
+            assertTrue(state is UpdateCheckState.Error)
+            assertEquals("网络不可用", (state as UpdateCheckState.Error).message)
         } finally {
             Dispatchers.resetMain()
         }
@@ -213,6 +268,12 @@ class SettingsViewModelTest {
             sourcesCleared = true
             serverUrl = ""
         }
+    }
+
+    private class FakeUpdateChecker(
+        private val result: ApiResult<UpdateInfo>,
+    ) : UpdateChecker {
+        override suspend fun latest(): ApiResult<UpdateInfo> = result
     }
 
     private class FakeHistoryActions(initial: List<HistoryEntry>) : HistoryActions {

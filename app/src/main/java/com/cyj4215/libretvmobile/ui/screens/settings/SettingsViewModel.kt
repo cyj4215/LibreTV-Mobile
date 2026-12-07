@@ -9,6 +9,9 @@ import com.cyj4215.libretvmobile.data.local.PlaybackSettings
 import com.cyj4215.libretvmobile.data.local.ServerProfile
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
+import com.cyj4215.libretvmobile.data.update.UpdateCheckState
+import com.cyj4215.libretvmobile.data.update.UpdateChecker
+import com.cyj4215.libretvmobile.data.update.VersionComparator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +28,7 @@ sealed interface SettingsUiState {
         val serverProfile: ServerProfile? = null,
         val sourceCount: Int = 0,
         val liveSourceCount: Int = 0,
+        val updateState: UpdateCheckState = UpdateCheckState.Idle,
     ) : SettingsUiState
     data class Error(val message: String) : SettingsUiState
 }
@@ -32,6 +36,7 @@ sealed interface SettingsUiState {
 class SettingsViewModel(
     private val repository: SettingsRepository,
     private val historyStore: HistoryActions,
+    private val updateChecker: UpdateChecker,
 ) : ViewModel() {
     private val _state = MutableStateFlow<SettingsUiState>(SettingsUiState.Loading)
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -74,6 +79,32 @@ class SettingsViewModel(
         viewModelScope.launch {
             repository.logout()
             reload()
+        }
+    }
+
+    fun checkForUpdate() {
+        val current = _state.value as? SettingsUiState.Success ?: return
+        if (current.updateState is UpdateCheckState.Checking) return
+        _state.value = current.copy(updateState = UpdateCheckState.Checking)
+        viewModelScope.launch {
+            val state = when (val result = updateChecker.latest()) {
+                is com.cyj4215.libretvmobile.data.api.ApiResult.Success -> {
+                    val info = result.value
+                    if (VersionComparator.isNewer(info.latestVersion, BuildConfig.VERSION_NAME)) {
+                        UpdateCheckState.Available(info)
+                    } else {
+                        UpdateCheckState.UpToDate
+                    }
+                }
+                is com.cyj4215.libretvmobile.data.api.ApiResult.HttpFailure ->
+                    UpdateCheckState.Error(result.message)
+                is com.cyj4215.libretvmobile.data.api.ApiResult.NetworkFailure ->
+                    UpdateCheckState.Error(result.message)
+                is com.cyj4215.libretvmobile.data.api.ApiResult.ParseFailure ->
+                    UpdateCheckState.Error(result.message)
+            }
+            val latest = _state.value as? SettingsUiState.Success ?: return@launch
+            _state.value = latest.copy(updateState = state)
         }
     }
 
