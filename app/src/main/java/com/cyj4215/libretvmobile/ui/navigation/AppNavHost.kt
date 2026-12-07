@@ -91,7 +91,9 @@ fun AppNavHost(container: AppContainer) {
         composable(Routes.DISCOVER) {
             val context = LocalContext.current
             HomeRoute(
+                discoverRepository = container.discoverRepository,
                 historyStore = container.historyStore,
+                preferences = container.preferences,
                 onSearch = { query -> navController.navigate(Routes.search(query)) },
                 onOpenHistory = { entry ->
                     if (entry.episodes.isNotEmpty()) {
