@@ -995,6 +995,7 @@ class PlayerController(
     private val context: Context,
     private val request: PlaybackRequest,
     private val playbackRepository: PlaybackRepository,
+    private val dataSourceFactory: DataSource.Factory,
 ) {
     val player: ExoPlayer
     val state: StateFlow<PlayerUiState>

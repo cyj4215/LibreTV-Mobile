@@ -1,0 +1,43 @@
+package com.cyj4215.libretvmobile.player
+
+enum class AspectMode {
+    FIT,
+    CROP,
+    STRETCH,
+}
+
+data class PlayerUiState(
+    val title: String,
+    val episodeIndex: Int,
+    val episodeCount: Int,
+    val isPlaying: Boolean,
+    val isBuffering: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val bufferedMs: Long,
+    val speed: Float,
+    val aspectMode: AspectMode,
+    val controlsVisible: Boolean,
+    val errorMessage: String?,
+) {
+    val progressFraction: Float
+        get() {
+            if (durationMs <= 0 || positionMs <= 0) return 0f
+            return (positionMs.toDouble() / durationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+        }
+
+    val nextEpisodeDisabled: Boolean
+        get() = episodeCount <= 0 || episodeIndex >= episodeCount - 1
+}
+
+fun formatClock(positionMs: Long): String {
+    val totalSeconds = (positionMs.coerceAtLeast(0) / 1_000)
+    val hours = totalSeconds / 3_600
+    val minutes = (totalSeconds % 3_600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%02d:%02d".format(minutes, seconds)
+    }
+}

@@ -7,6 +7,7 @@ import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.HistoryStore
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import com.cyj4215.libretvmobile.data.repository.LibreTvRepository
+import com.cyj4215.libretvmobile.data.repository.PlaybackRepository
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -24,6 +25,8 @@ class AppContainer(context: Context) {
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
+
+    val playbackRepository = PlaybackRepository(historyStore, preferences)
 
     val repository = LibreTvRepository(
         apiFactory = { baseUrl, cookieProvider, cookieWriter ->
