@@ -127,6 +127,7 @@ internal fun AppNavHost(
                     discoverRepository = container.discoverRepository,
                     historyStore = container.historyStore,
                     preferences = container.preferences,
+                    watchlistStore = container.watchlistStore,
                     onSearch = { query -> navController.navigate(Routes.search(query)) },
                     onOpenHistory = { entry ->
                         if (entry.episodes.isNotEmpty()) {

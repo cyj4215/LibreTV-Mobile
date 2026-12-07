@@ -45,6 +45,11 @@ import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.HistoryStore
+import com.cyj4215.libretvmobile.data.local.WatchlistActions
+import com.cyj4215.libretvmobile.data.local.WatchlistEntry
+import com.cyj4215.libretvmobile.data.local.WatchlistStatus
+import com.cyj4215.libretvmobile.data.local.progressFraction
+import com.cyj4215.libretvmobile.data.local.remainingLabel
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
 import com.cyj4215.libretvmobile.ui.components.DiscoverCard
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
@@ -68,13 +73,14 @@ fun HomeRoute(
     discoverRepository: DiscoverRepository,
     historyStore: HistoryStore,
     preferences: AppPreferences,
+    watchlistStore: WatchlistActions,
     onSearch: (String) -> Unit,
     onOpenHistory: (HistoryEntry) -> Unit,
     onSources: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val factory = viewModelFactory {
-        initializer { HomeViewModel(discoverRepository, historyStore, preferences) }
+        initializer { HomeViewModel(discoverRepository, historyStore, preferences, watchlistStore) }
     }
     val viewModel: HomeViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -158,6 +164,29 @@ fun HomeScreen(
                     onPreferenceChange = onPreferenceChange,
                 )
             }
+            if (state.continueWatching.isNotEmpty()) {
+                item {
+                    PaperSectionHeader(title = "继续观看")
+                }
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(
+                            state.continueWatching,
+                            key = { "continue:${it.source.id}|${it.vodId}" },
+                        ) { entry ->
+                            PosterCard(
+                                title = entry.title,
+                                posterUrl = entry.cover,
+                                subtitle = historySubtitle(entry),
+                                progress = entry.progressFraction(),
+                                onClick = { onOpenHistory(entry) },
+                            )
+                        }
+                    }
+                }
+            }
             when {
                 state.loading && state.items.isEmpty() -> item {
                     PaperLoadingState(message = "正在加载推荐…")
@@ -232,8 +261,28 @@ fun HomeScreen(
                             PosterCard(
                                 title = entry.title,
                                 posterUrl = entry.cover,
-                                subtitle = "第 ${entry.episodeIndex + 1} 集",
+                                subtitle = historySubtitle(entry),
+                                progress = entry.progressFraction(),
                                 onClick = { onOpenHistory(entry) },
+                            )
+                        }
+                    }
+                }
+            }
+            if (state.watchlist.isNotEmpty()) {
+                item {
+                    PaperSectionHeader(title = "片单")
+                }
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(state.watchlist, key = { "watchlist:${it.id}" }) { entry ->
+                            PosterCard(
+                                title = entry.title,
+                                posterUrl = entry.cover,
+                                subtitle = watchlistLabel(entry),
+                                onClick = { onSearch(entry.title) },
                             )
                         }
                     }
@@ -426,6 +475,15 @@ private fun RecommendationFilters(
 
 private fun itemKey(item: RecommendItem): String =
     item.id.trim().ifBlank { item.title.trim() }
+
+private fun historySubtitle(entry: HistoryEntry): String =
+    "第 ${entry.episodeIndex + 1} 集 · ${entry.remainingLabel()}"
+
+private fun watchlistLabel(entry: WatchlistEntry): String = when (entry.status) {
+    WatchlistStatus.WANT_TO_WATCH -> "想看"
+    WatchlistStatus.WATCHING -> "在看"
+    WatchlistStatus.COMPLETED -> "看完"
+}
 
 private fun serverLabel(baseUrl: String): String =
     baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/').ifBlank { "未连接" }

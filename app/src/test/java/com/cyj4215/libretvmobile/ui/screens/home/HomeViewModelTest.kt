@@ -11,6 +11,9 @@ import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.ServerDiscoveryDefaults
+import com.cyj4215.libretvmobile.data.local.WatchlistActions
+import com.cyj4215.libretvmobile.data.local.WatchlistEntry
+import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +46,7 @@ class HomeViewModelTest {
             pageResults[0] = ApiResult.Success(listOf(item("繁花")))
         }
 
-        val viewModel = HomeViewModel(repo, history, preferences)
+        val viewModel = HomeViewModel(repo, history, preferences, FakeWatchlistActions())
         advanceUntilIdle()
 
         val state = viewModel.state.value
@@ -64,7 +67,7 @@ class HomeViewModelTest {
             pageResults[0] = ApiResult.NetworkFailure("网络失败")
         }
 
-        val viewModel = HomeViewModel(repo, history, preferences)
+        val viewModel = HomeViewModel(repo, history, preferences, FakeWatchlistActions())
         advanceUntilIdle()
 
         val state = viewModel.state.value
@@ -79,7 +82,7 @@ class HomeViewModelTest {
         val repo = FakeDiscoverRepository()
         val preferences = preferences()
         preferences.setServerUrl("https://tv.example.com")
-        val viewModel = HomeViewModel(repo, history(), preferences)
+        val viewModel = HomeViewModel(repo, history(), preferences, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.selectPreference(
@@ -101,7 +104,7 @@ class HomeViewModelTest {
         val repo = FakeDiscoverRepository()
         val preferences = preferences()
         preferences.setServerUrl("https://tv.example.com")
-        val viewModel = HomeViewModel(repo, history(), preferences)
+        val viewModel = HomeViewModel(repo, history(), preferences, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.setDoubanType("tv")
@@ -126,7 +129,7 @@ class HomeViewModelTest {
         }
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         val state = viewModel.state.value
@@ -142,7 +145,7 @@ class HomeViewModelTest {
         }
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         assertEquals(listOf("A"), viewModel.state.value.items.map { it.title })
@@ -156,7 +159,7 @@ class HomeViewModelTest {
         }
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -177,7 +180,7 @@ class HomeViewModelTest {
         }
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -197,7 +200,7 @@ class HomeViewModelTest {
         }
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -217,7 +220,7 @@ class HomeViewModelTest {
         }
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -237,7 +240,7 @@ class HomeViewModelTest {
         }
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -265,7 +268,7 @@ class HomeViewModelTest {
         }
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.setDoubanType("tv")
@@ -287,7 +290,7 @@ class HomeViewModelTest {
         )
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.setDoubanType("tv")
@@ -301,7 +304,7 @@ class HomeViewModelTest {
         val repo = FakeDiscoverRepository()
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         advanceUntilIdle()
 
         viewModel.setHotListId("baidu_teleplay")
@@ -325,7 +328,7 @@ class HomeViewModelTest {
         }
         val viewModel = HomeViewModel(repo, history(), preferences().apply {
             setServerUrl("https://tv.example.com")
-        })
+        }, FakeWatchlistActions())
         runCurrent()
 
         viewModel.setDoubanType("tv")
@@ -334,6 +337,51 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("新剧"), viewModel.state.value.items.map { it.title })
+    }
+
+    @Test
+    fun historyWithProgress_appearsInContinueWatching() = homeTest {
+        val preferences = preferences().apply { setServerUrl("https://tv.example.com") }
+        val watched = entry().copy(positionMs = 30_000, durationMs = 100_000)
+        val viewModel = HomeViewModel(
+            FakeDiscoverRepository(),
+            history(watched),
+            preferences,
+            FakeWatchlistActions(),
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(watched), viewModel.state.value.continueWatching)
+    }
+
+    @Test
+    fun completedHistory_doesNotAppearInContinueWatching() = homeTest {
+        val preferences = preferences().apply { setServerUrl("https://tv.example.com") }
+        val finished = entry().copy(positionMs = 100_000, durationMs = 100_000)
+        val viewModel = HomeViewModel(
+            FakeDiscoverRepository(),
+            history(finished),
+            preferences,
+            FakeWatchlistActions(),
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.continueWatching.isEmpty())
+    }
+
+    @Test
+    fun watchlistEntries_areExposedInHomeState() = homeTest {
+        val preferences = preferences().apply { setServerUrl("https://tv.example.com") }
+        val saved = watchlistEntry()
+        val viewModel = HomeViewModel(
+            FakeDiscoverRepository(),
+            history(),
+            preferences,
+            FakeWatchlistActions(listOf(saved)),
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(saved), viewModel.state.value.watchlist)
     }
 
     private fun homeTest(block: suspend TestScope.() -> Unit) = runTest {
@@ -382,6 +430,18 @@ class HomeViewModelTest {
         isTv = false,
     )
 
+    private fun watchlistEntry(): WatchlistEntry = WatchlistEntry(
+        id = "source|vod-1",
+        title = "片单剧集",
+        cover = "",
+        year = "2026",
+        sourceId = "source",
+        vodId = "vod-1",
+        status = WatchlistStatus.WANT_TO_WATCH,
+        addedAt = 1,
+        updatedAt = 1,
+    )
+
     private class FakeDiscoverRepository(
         var preference: RecommendPreference = RecommendPreference(RecommendSource.DOUBAN),
     ) : DiscoverRepository {
@@ -414,6 +474,31 @@ class HomeViewModelTest {
 
         override suspend fun clearHistory() {
             state.value = emptyList()
+        }
+
+        override suspend fun remove(entry: HistoryEntry) {
+            state.value = state.value.filterNot {
+                it.source.id == entry.source.id && it.vodId == entry.vodId
+            }
+        }
+    }
+
+    private class FakeWatchlistActions(
+        initial: List<WatchlistEntry> = emptyList(),
+    ) : WatchlistActions {
+        private val state = MutableStateFlow(initial)
+        override val entries: Flow<List<WatchlistEntry>> = state
+
+        override suspend fun upsert(entry: WatchlistEntry) {
+            state.value = listOf(entry) + state.value.filterNot { it.id == entry.id }
+        }
+
+        override suspend fun remove(id: String) {
+            state.value = state.value.filterNot { it.id == id }
+        }
+
+        override suspend fun setStatus(id: String, status: WatchlistStatus) {
+            state.value = state.value.map { if (it.id == id) it.copy(status = status) else it }
         }
     }
 }

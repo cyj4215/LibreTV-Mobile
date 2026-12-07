@@ -156,5 +156,11 @@ class SettingsViewModelTest {
         override suspend fun clearHistory() {
             state.value = emptyList()
         }
+
+        override suspend fun remove(entry: HistoryEntry) {
+            state.value = state.value.filterNot {
+                it.source.id == entry.source.id && it.vodId == entry.vodId
+            }
+        }
     }
 }
