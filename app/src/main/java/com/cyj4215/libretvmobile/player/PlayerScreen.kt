@@ -4,10 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,10 +42,14 @@ fun PlayerScreen(
     onPip: () -> Unit,
     onBrightnessDelta: (Float) -> Unit,
     onVolumeDelta: (Float) -> Unit,
+    onWebFallback: () -> Unit,
 ) {
     val state by session.state.collectAsStateWithLifecycle()
     var episodeSheetVisible by remember { mutableStateOf(false) }
+    var channelSheetVisible by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
+
+    val liveChannels = (request as? PlaybackRequest.Live)?.channels.orEmpty()
 
     LaunchedEffect(state.isPlaying, state.controlsVisible, state.errorMessage) {
         if (state.isPlaying && state.controlsVisible && state.errorMessage == null) {
@@ -52,34 +58,56 @@ fun PlayerScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        AndroidView(
+        val fixedRatio = state.aspectMode.viewportRatio()
+        val viewportModifier = if (fixedRatio == null) {
+            Modifier.fillMaxSize()
+        } else {
+            val viewportWidth = minOf(maxWidth.value, maxHeight.value * fixedRatio)
+            val viewportHeight = viewportWidth / fixedRatio
+            Modifier.size(viewportWidth.dp, viewportHeight.dp)
+        }
+
+        Box(
             modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                PlayerView(context).apply {
-                    player = session.player
-                    useController = false
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                    keepScreenOn = true
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                }
-            },
-            update = { view ->
-                view.player = session.player
-                view.resizeMode = when (state.aspectMode) {
-                    AspectMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    AspectMode.CROP -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                    AspectMode.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                }
-            },
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            AndroidView(
+                modifier = viewportModifier,
+                factory = { context ->
+                    PlayerView(context).apply {
+                        player = session.player
+                        useController = false
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        keepScreenOn = true
+                        setBackgroundColor(android.graphics.Color.BLACK)
+                    }
+                },
+                update = { view ->
+                    view.player = session.player
+                    view.resizeMode = when (state.aspectMode) {
+                        AspectMode.FIT,
+                        AspectMode.ORIGINAL,
+                        AspectMode.RATIO_16_9,
+                        AspectMode.RATIO_4_3,
+                        AspectMode.RATIO_21_9,
+                        -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+
+                        AspectMode.CROP -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        AspectMode.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    }
+                },
+            )
+        }
 
         PlayerGestureOverlay(
             state = state,
+            canSeek = session.canSeek,
+            canChangeSpeed = session.canChangeSpeed,
             onTap = session::toggleControls,
             onSeek = session::seekTo,
             onVerticalChange = { target, delta ->
@@ -100,19 +128,35 @@ fun PlayerScreen(
         }
 
         if (state.controlsVisible) {
-            PlayerControls(
-                state = state,
-                onBack = onBack,
-                onTogglePlay = session::togglePlayPause,
-                onSeek = session::seekTo,
-                onPrevious = { session.playIndex(state.episodeIndex - 1) },
-                onNext = { session.playIndex(state.episodeIndex + 1) },
-                onOpenEpisodes = { episodeSheetVisible = true },
-                onSpeed = session::setSpeed,
-                onAspect = session::setAspectMode,
-                onRotate = onRotate,
-                onPip = onPip,
-            )
+            if (session.isLive) {
+                LiveControls(
+                    state = state,
+                    onBack = onBack,
+                    onTogglePlay = session::togglePlayPause,
+                    onOpenChannels = {
+                        if (liveChannels.isNotEmpty()) channelSheetVisible = true
+                    },
+                    onAspect = session::setAspectMode,
+                    onRotate = onRotate,
+                    onPip = onPip,
+                    onWebFallback = onWebFallback,
+                )
+            } else {
+                VodControls(
+                    state = state,
+                    onBack = onBack,
+                    onTogglePlay = session::togglePlayPause,
+                    onSeek = session::seekTo,
+                    onPrevious = { session.playIndex(state.episodeIndex - 1) },
+                    onNext = { session.playIndex(state.episodeIndex + 1) },
+                    onOpenEpisodes = { episodeSheetVisible = true },
+                    onSpeed = session::setSpeed,
+                    onAspect = session::setAspectMode,
+                    onRotate = onRotate,
+                    onPip = onPip,
+                    onWebFallback = onWebFallback,
+                )
+            }
         }
 
         if (episodeSheetVisible) {
@@ -124,6 +168,18 @@ fun PlayerScreen(
                     session.playIndex(index)
                 },
                 onDismiss = { episodeSheetVisible = false },
+            )
+        }
+
+        if (channelSheetVisible && liveChannels.isNotEmpty()) {
+            LiveChannelSheet(
+                channels = liveChannels,
+                currentIndex = state.episodeIndex,
+                onSelect = { index ->
+                    channelSheetVisible = false
+                    session.playIndex(index)
+                },
+                onDismiss = { channelSheetVisible = false },
             )
         }
 
@@ -155,7 +211,15 @@ fun PlayerScreen(
                     Text(text = message, color = MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = session::retryCurrent) { Text("重试") }
-                        if (!session.isLive) {
+                        if (state.webFallbackAvailable) {
+                            TextButton(onClick = onWebFallback) { Text("网页兼容播放") }
+                        }
+                        if (session.isLive) {
+                            TextButton(
+                                onClick = { channelSheetVisible = liveChannels.isNotEmpty() },
+                                enabled = liveChannels.isNotEmpty(),
+                            ) { Text("换台") }
+                        } else {
                             TextButton(
                                 onClick = { session.playIndex(state.episodeIndex + 1) },
                                 enabled = !state.nextEpisodeDisabled,

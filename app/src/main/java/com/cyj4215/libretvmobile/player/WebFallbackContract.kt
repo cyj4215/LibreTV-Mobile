@@ -4,6 +4,33 @@ import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 object WebFallbackContract {
+    internal const val EXTRA_URL = "web_fallback.url"
+    internal const val EXTRA_ORIGIN = "web_fallback.origin"
+
+    fun fallbackUrl(
+        serverBaseUrl: String,
+        request: PlaybackRequest,
+        index: Int,
+    ): String = when (request) {
+        is PlaybackRequest.Vod -> watchUrl(serverBaseUrl, request, index)
+        is PlaybackRequest.Live -> liveUrl(serverBaseUrl, request, index)
+    }
+
+    fun serverOrigin(serverBaseUrl: String): String {
+        val normalized = UrlNormalizer.normalizeBaseUrl(serverBaseUrl).getOrThrow()
+        val url = normalized.toHttpUrl()
+        return url.newBuilder()
+            .encodedPath("/")
+            .query(null)
+            .fragment(null)
+            .build()
+            .toString()
+            .trimEnd('/')
+    }
+
+    fun isAllowedTarget(serverBaseUrl: String, targetUrl: String): Boolean =
+        UrlNormalizer.isSameOrigin(serverBaseUrl, targetUrl)
+
     fun watchUrl(
         serverBaseUrl: String,
         request: PlaybackRequest.Vod,
@@ -26,9 +53,10 @@ object WebFallbackContract {
     fun liveUrl(
         serverBaseUrl: String,
         request: PlaybackRequest.Live,
+        channelIndex: Int = request.initialIndex,
     ): String {
-        require(request.initialIndex in request.channels.indices) { "直播频道索引无效" }
-        val channel = request.channels[request.initialIndex]
+        require(channelIndex in request.channels.indices) { "直播频道索引无效" }
+        val channel = request.channels[channelIndex]
         return UrlNormalizer.apiUrl(serverBaseUrl, "/live")
             .toHttpUrl()
             .newBuilder()

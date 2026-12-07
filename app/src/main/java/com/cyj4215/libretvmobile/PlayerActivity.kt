@@ -1,6 +1,7 @@
 package com.cyj4215.libretvmobile
 
 import android.app.PictureInPictureParams
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -44,6 +45,8 @@ import com.cyj4215.libretvmobile.player.PlaybackSession
 import com.cyj4215.libretvmobile.player.PlayerLifecyclePolicy
 import com.cyj4215.libretvmobile.player.PlayerScreen
 import com.cyj4215.libretvmobile.player.VodPlayerController
+import com.cyj4215.libretvmobile.player.WebFallbackActivity
+import com.cyj4215.libretvmobile.player.WebFallbackContract
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +58,7 @@ import kotlinx.coroutines.withContext
 @UnstableApi
 class PlayerActivity : ComponentActivity() {
     private var controller: PlaybackSession? = null
+    private var serverBaseUrl: String? = null
     private var errorText by mutableStateOf<String?>(null)
     private var pausedByLifecycle = false
 
@@ -84,6 +88,7 @@ class PlayerActivity : ComponentActivity() {
                 showError()
                 return@launch
             }
+            serverBaseUrl = baseUrl
             val cookie = container.sessionStore.readCookie()
             val isLive = request is PlaybackRequest.Live
             val client = if (isLive) {
@@ -127,6 +132,12 @@ class PlayerActivity : ComponentActivity() {
                         onPip = ::enterPipMode,
                         onBrightnessDelta = ::adjustBrightness,
                         onVolumeDelta = ::adjustVolume,
+                        onWebFallback = {
+                            openWebFallback(
+                                request = request,
+                                index = created.state.value.episodeIndex,
+                            )
+                        },
                     )
                 }
             }
@@ -214,6 +225,25 @@ class PlayerActivity : ComponentActivity() {
         val params = builder.build()
         val entered = runCatching { enterPictureInPictureMode(params) }.getOrDefault(false)
         if (!entered) Toast.makeText(this, "无法进入画中画", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openWebFallback(request: PlaybackRequest, index: Int) {
+        val baseUrl = serverBaseUrl
+        if (baseUrl.isNullOrBlank()) {
+            Toast.makeText(this, "服务器配置已丢失", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            val target = WebFallbackContract.fallbackUrl(baseUrl, request, index)
+            require(WebFallbackContract.isAllowedTarget(baseUrl, target)) { "网页兜底地址不在服务器同源范围" }
+            startActivity(
+                Intent(this, WebFallbackActivity::class.java)
+                    .putExtra(WebFallbackContract.EXTRA_URL, target)
+                    .putExtra(WebFallbackContract.EXTRA_ORIGIN, WebFallbackContract.serverOrigin(baseUrl)),
+            )
+        }.onFailure {
+            Toast.makeText(this, "无法打开网页兼容播放", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun adjustBrightness(delta: Float) {

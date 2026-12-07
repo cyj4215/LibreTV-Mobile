@@ -30,6 +30,8 @@ import kotlin.math.roundToInt
 @Composable
 fun PlayerGestureOverlay(
     state: PlayerUiState,
+    canSeek: Boolean = true,
+    canChangeSpeed: Boolean = true,
     onTap: () -> Unit,
     onSeek: (Long) -> Unit,
     onVerticalChange: (VerticalGestureTarget, Float) -> Unit,
@@ -55,18 +57,22 @@ fun PlayerGestureOverlay(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { boxSize = it }
-            .pointerInput(Unit) {
+            .pointerInput(canSeek, canChangeSpeed) {
                 detectTapGestures(
                     onTap = { onTap() },
                     onDoubleTap = { offset ->
-                        val forward = offset.x >= boxSize.width / 2f
-                        onSeek(resolver.doubleTap(forward))
-                        showTransientHint(if (forward) "快进 10 秒" else "快退 10 秒")
+                        if (canSeek) {
+                            val forward = offset.x >= boxSize.width / 2f
+                            onSeek(resolver.doubleTap(forward))
+                            showTransientHint(if (forward) "快进 10 秒" else "快退 10 秒")
+                        }
                     },
                     onLongPress = {
-                        longPressActive = true
-                        onLongPressStart()
-                        hint = "2x 倍速"
+                        if (canChangeSpeed) {
+                            longPressActive = true
+                            onLongPressStart()
+                            hint = "2x 倍速"
+                        }
                     },
                     onPress = {
                         tryAwaitRelease()
@@ -78,7 +84,7 @@ fun PlayerGestureOverlay(
                     },
                 )
             }
-            .pointerInput(Unit) {
+            .pointerInput(canSeek) {
                 var totalDrag = Offset.Zero
                 var startPositionMs = 0L
                 var horizontal: Boolean? = null
@@ -97,13 +103,15 @@ fun PlayerGestureOverlay(
                             horizontal = abs(totalDrag.x) > abs(totalDrag.y)
                         }
                         if (horizontal == true) {
-                            val width = boxSize.width.coerceAtLeast(1).toFloat()
-                            val result = resolver.dragSeek(
-                                startMs = startPositionMs,
-                                dragFraction = totalDrag.x / width,
-                            )
-                            previewPositionMs = result.finalPositionMs
-                            hint = "跳转 ${formatClock(result.finalPositionMs)}"
+                            if (canSeek) {
+                                val width = boxSize.width.coerceAtLeast(1).toFloat()
+                                val result = resolver.dragSeek(
+                                    startMs = startPositionMs,
+                                    dragFraction = totalDrag.x / width,
+                                )
+                                previewPositionMs = result.finalPositionMs
+                                hint = "跳转 ${formatClock(result.finalPositionMs)}"
+                            }
                         } else if (horizontal == false) {
                             val target = verticalGestureTarget(
                                 x = change.position.x,

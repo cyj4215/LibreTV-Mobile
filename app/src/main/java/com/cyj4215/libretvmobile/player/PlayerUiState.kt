@@ -4,7 +4,24 @@ enum class AspectMode {
     FIT,
     CROP,
     STRETCH,
+    RATIO_16_9,
+    RATIO_4_3,
+    RATIO_21_9,
+    ORIGINAL,
 }
+
+fun AspectMode.viewportRatio(): Float? = when (this) {
+    AspectMode.RATIO_16_9 -> 16f / 9f
+    AspectMode.RATIO_4_3 -> 4f / 3f
+    AspectMode.RATIO_21_9 -> 21f / 9f
+    AspectMode.FIT,
+    AspectMode.CROP,
+    AspectMode.STRETCH,
+    AspectMode.ORIGINAL,
+    -> null
+}
+
+fun AspectMode.isFixedViewport(): Boolean = viewportRatio() != null
 
 enum class PlaybackErrorKind {
     NETWORK,

@@ -35,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -52,6 +54,7 @@ fun PlayerControls(
     onAspect: (AspectMode) -> Unit,
     onRotate: () -> Unit,
     onPip: () -> Unit,
+    onWebFallback: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var speedMenuVisible by remember { mutableStateOf(false) }
@@ -85,6 +88,13 @@ fun PlayerControls(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium,
             )
+            state.qualityLabel?.let { quality ->
+                Text(
+                    text = quality,
+                    color = Color(0xCCFFFFFF),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.weight(1f))
@@ -106,6 +116,7 @@ fun PlayerControls(
             )
             Slider(
                 value = if (scrubbing) scrubValue else state.progressFraction,
+                modifier = Modifier.semantics { contentDescription = "播放进度" },
                 onValueChange = {
                     scrubbing = true
                     scrubValue = it
@@ -186,6 +197,9 @@ fun PlayerControls(
 
                 TextButton(onClick = onRotate) { Text("旋转") }
                 TextButton(onClick = onPip) { Text("小窗") }
+                if (state.webFallbackAvailable) {
+                    TextButton(onClick = onWebFallback) { Text("网页兼容播放") }
+                }
             }
         }
     }
@@ -195,8 +209,12 @@ private fun formatSpeed(speed: Float): String = String.format(Locale.ROOT, "%.2f
     .trimEnd('0')
     .trimEnd('.')
 
-private fun aspectLabel(mode: AspectMode): String = when (mode) {
+internal fun aspectLabel(mode: AspectMode): String = when (mode) {
     AspectMode.FIT -> "适应"
     AspectMode.CROP -> "裁切"
     AspectMode.STRETCH -> "拉伸"
+    AspectMode.RATIO_16_9 -> "16:9"
+    AspectMode.RATIO_4_3 -> "4:3"
+    AspectMode.RATIO_21_9 -> "21:9"
+    AspectMode.ORIGINAL -> "原始比例"
 }
