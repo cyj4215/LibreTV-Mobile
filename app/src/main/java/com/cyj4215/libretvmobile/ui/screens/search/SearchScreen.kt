@@ -14,6 +14,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -37,7 +41,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
+import com.cyj4215.libretvmobile.data.api.SearchFailure
 import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.data.local.RecentSearchActions
 import com.cyj4215.libretvmobile.data.repository.SearchRepository
 import com.cyj4215.libretvmobile.ui.components.ErrorState
 import com.cyj4215.libretvmobile.ui.components.LoadingState
@@ -46,13 +52,14 @@ import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 @Composable
 fun SearchRoute(
     repository: SearchRepository,
+    recentSearchStore: RecentSearchActions,
     initialQuery: String,
     onBack: () -> Unit,
     onOpenItem: (SearchItem) -> Unit,
     onConfigureSources: () -> Unit,
 ) {
     val factory = viewModelFactory {
-        initializer { SearchViewModel(repository) }
+        initializer { SearchViewModel(repository, recentSearchStore) }
     }
     val viewModel: SearchViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -68,6 +75,10 @@ fun SearchRoute(
         onQueryChanged = { query = it },
         onSearch = { viewModel.search(query) },
         onRetry = viewModel::retry,
+        onRetryFailed = viewModel::retryFailedSources,
+        onRecentQuery = { viewModel.search(it) },
+        onRemoveRecent = viewModel::removeRecentQuery,
+        onClearRecent = viewModel::clearRecentQueries,
         onBack = onBack,
         onOpenItem = onOpenItem,
         onConfigureSources = onConfigureSources,
@@ -81,6 +92,10 @@ fun SearchScreen(
     onQueryChanged: (String) -> Unit = {},
     onSearch: () -> Unit = {},
     onRetry: () -> Unit = {},
+    onRetryFailed: () -> Unit = {},
+    onRecentQuery: (String) -> Unit = {},
+    onRemoveRecent: (String) -> Unit = {},
+    onClearRecent: () -> Unit = {},
     onBack: () -> Unit = {},
     onOpenItem: (SearchItem) -> Unit = {},
     onConfigureSources: () -> Unit = {},
@@ -112,11 +127,48 @@ fun SearchScreen(
             }
 
             when (state) {
-                is SearchUiState.Idle -> Text(
-                    text = "输入关键词开始搜索",
+                is SearchUiState.Idle -> Column(
                     modifier = Modifier.padding(horizontal = 20.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (state.recentQueries.isEmpty()) {
+                        Text(
+                            text = "输入关键词开始搜索",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "最近搜索",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            TextButton(onClick = onClearRecent) { Text("清空") }
+                        }
+                        state.recentQueries.forEach { recent ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(
+                                    onClick = { onRecentQuery(recent) },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(recent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(onClick = { onRemoveRecent(recent) }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "删除 $recent",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 is SearchUiState.Loading -> LoadingState(
                     message = "正在搜索多个片源…",
                     modifier = Modifier.fillMaxWidth(),
@@ -138,7 +190,34 @@ fun SearchScreen(
                     onAction = onRetry,
                 )
                 is SearchUiState.Success -> {
-                    if (state.failedSources > 0) {
+                    if (state.failures.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "有 ${state.failures.size} 个片源暂时不可用",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            state.failures.forEach { failure ->
+                                FailureRow(failure)
+                            }
+                            state.retryError?.let { error ->
+                                Text(
+                                    text = error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                            TextButton(
+                                onClick = onRetryFailed,
+                                enabled = !state.retrying,
+                            ) {
+                                Text(if (state.retrying) "正在重试…" else "重试失败源")
+                            }
+                        }
+                    } else if (state.failedSources > 0) {
                         Text(
                             text = "有 ${state.failedSources} 个片源暂时不可用",
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -165,6 +244,23 @@ fun SearchScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FailureRow(failure: SearchFailure) {
+    Column {
+        Text(
+            text = failure.sourceName,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (failure.message.isNotBlank()) {
+            Text(
+                text = failure.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

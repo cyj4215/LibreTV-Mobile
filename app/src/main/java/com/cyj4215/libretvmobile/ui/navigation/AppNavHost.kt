@@ -154,6 +154,7 @@ internal fun AppNavHost(
             val query = entry.arguments?.getString("query").orEmpty()
             SearchRoute(
                 repository = container.repository,
+                recentSearchStore = container.recentSearchStore,
                 initialQuery = query,
                 onBack = { navController.popBackStack() },
                 onOpenItem = { item -> navController.navigate(Routes.detail(item)) },

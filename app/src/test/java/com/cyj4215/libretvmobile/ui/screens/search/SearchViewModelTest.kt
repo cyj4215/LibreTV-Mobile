@@ -1,11 +1,16 @@
 package com.cyj4215.libretvmobile.ui.screens.search
 
 import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.SearchFailure
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SearchResult
+import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.local.RecentSearchActions
 import com.cyj4215.libretvmobile.data.repository.SearchRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -23,7 +28,7 @@ class SearchViewModelTest {
         Dispatchers.setMain(dispatcher)
         try {
             val repository = FakeSearchRepository()
-            val viewModel = SearchViewModel(repository)
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
 
             viewModel.search("   ")
             advanceUntilIdle()
@@ -41,7 +46,7 @@ class SearchViewModelTest {
         Dispatchers.setMain(dispatcher)
         try {
             val repository = FakeSearchRepository(enabled = false)
-            val viewModel = SearchViewModel(repository)
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
 
             viewModel.search("繁花")
             advanceUntilIdle()
@@ -68,7 +73,7 @@ class SearchViewModelTest {
                     failedSources = 2,
                 ),
             )
-            val viewModel = SearchViewModel(repository)
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
 
             viewModel.search("流浪地球")
             advanceUntilIdle()
@@ -89,7 +94,7 @@ class SearchViewModelTest {
         try {
             val repository = FakeSearchRepository()
             repository.results += ApiResult.NetworkFailure("网络请求失败，请检查连接")
-            val viewModel = SearchViewModel(repository)
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
 
             viewModel.search("测试")
             advanceUntilIdle()
@@ -100,6 +105,177 @@ class SearchViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun searchSuccess_exposesFailureDetails() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSearchRepository()
+            repository.results += ApiResult.Success(
+                SearchResult(
+                    items = emptyList(),
+                    failedSources = 1,
+                    failures = listOf(SearchFailure("broken", "坏源", "timeout")),
+                ),
+            )
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
+
+            viewModel.search("测试")
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SearchUiState.Success
+            assertEquals("坏源", state.failures.single().sourceName)
+            assertEquals("timeout", state.failures.single().message)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun retryFailedSources_onlyRequestsFailedSources() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val sourceA = source("源 A", "a")
+            val sourceB = source("源 B", "b")
+            val sourceC = source("源 C", "c")
+            val repository = FakeSearchRepository(
+                sources = listOf(sourceA, sourceB, sourceC),
+            )
+            repository.results += ApiResult.Success(
+                SearchResult(
+                    items = listOf(item("影片", "源 A", "a", "1")),
+                    failedSources = 2,
+                    failures = listOf(
+                        SearchFailure("a", "源 A", "timeout"),
+                        SearchFailure("b", "源 B", "timeout"),
+                    ),
+                ),
+            )
+            repository.results += ApiResult.Success(SearchResult(emptyList(), 0))
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
+            viewModel.search("影片")
+            advanceUntilIdle()
+
+            viewModel.retryFailedSources()
+            advanceUntilIdle()
+
+            val retried = repository.searchCalls.last().second.orEmpty()
+            assertEquals(listOf("a", "b"), retried.map { it.key })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun retryFailedSources_mergesNewItemsWithExistingGroups() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val sourceA = source("源 A", "a")
+            val sourceB = source("源 B", "b")
+            val repository = FakeSearchRepository(sources = listOf(sourceA, sourceB))
+            repository.results += ApiResult.Success(
+                SearchResult(
+                    items = listOf(item("流浪地球", "源 A", "a", "1")),
+                    failedSources = 1,
+                    failures = listOf(SearchFailure("b", "源 B", "timeout")),
+                ),
+            )
+            repository.results += ApiResult.Success(
+                SearchResult(
+                    items = listOf(item("流浪地球", "源 B", "b", "2")),
+                    failedSources = 0,
+                ),
+            )
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
+            viewModel.search("流浪地球")
+            advanceUntilIdle()
+
+            viewModel.retryFailedSources()
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SearchUiState.Success
+            assertEquals(1, state.groups.size)
+            assertEquals(2, state.groups.single().sources.size)
+            assertEquals(0, state.failedSources)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun retryFailedSources_failureKeepsExistingResults() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSearchRepository(sources = listOf(source("源 A", "a")))
+            repository.results += ApiResult.Success(
+                SearchResult(
+                    items = listOf(item("影片", "源 A", "a", "1")),
+                    failedSources = 1,
+                    failures = listOf(SearchFailure("a", "源 A", "timeout")),
+                ),
+            )
+            repository.results += ApiResult.NetworkFailure("网络不可用")
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
+            viewModel.search("影片")
+            advanceUntilIdle()
+
+            viewModel.retryFailedSources()
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SearchUiState.Success
+            assertEquals(1, state.groups.size)
+            assertEquals("网络不可用", state.retryError)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun recordQuery_savesTrimmedQuery() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val recent = FakeRecentSearchStore()
+            val repository = FakeSearchRepository()
+            repository.results += ApiResult.Success(SearchResult(emptyList(), 0))
+            val viewModel = SearchViewModel(repository, recent)
+
+            viewModel.search("  繁花  ")
+            advanceUntilIdle()
+
+            assertEquals(listOf("繁花"), recent.state.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun blankQuery_doesNotSaveRecentSearch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val recent = FakeRecentSearchStore()
+            val viewModel = SearchViewModel(FakeSearchRepository(), recent)
+
+            viewModel.search("   ")
+            advanceUntilIdle()
+
+            assertTrue(recent.state.value.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun source(name: String, key: String): SourceConfig = SourceConfig(
+        id = "source-$key",
+        key = key,
+        name = name,
+        url = "https://$key.example.com/api.php/provide/vod",
+    )
 
     private fun item(
         title: String,
@@ -121,15 +297,42 @@ class SearchViewModelTest {
 
     private class FakeSearchRepository(
         private val enabled: Boolean = true,
+        private val sources: List<SourceConfig> = emptyList(),
     ) : SearchRepository {
         val results = ArrayDeque<ApiResult<SearchResult>>()
         val calls = mutableListOf<String>()
+        val searchCalls = mutableListOf<Pair<String, List<SourceConfig>?>>()
 
         override suspend fun hasEnabledSources(): Boolean = enabled
 
-        override suspend fun search(keyword: String): ApiResult<SearchResult> {
+        override suspend fun enabledSources(): List<SourceConfig> = sources
+
+        override suspend fun search(
+            keyword: String,
+            sources: List<SourceConfig>?,
+        ): ApiResult<SearchResult> {
             calls += keyword
+            searchCalls += keyword to sources
             return results.removeFirst()
+        }
+    }
+
+    private class FakeRecentSearchStore(initial: List<String> = emptyList()) : RecentSearchActions {
+        val state = MutableStateFlow(initial)
+        override val queries: Flow<List<String>> = state
+
+        override suspend fun record(query: String) {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) return
+            state.value = listOf(trimmed) + state.value.filterNot { it == trimmed }
+        }
+
+        override suspend fun remove(query: String) {
+            state.value = state.value.filterNot { it == query }
+        }
+
+        override suspend fun clear() {
+            state.value = emptyList()
         }
     }
 }

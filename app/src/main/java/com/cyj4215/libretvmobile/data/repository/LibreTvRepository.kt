@@ -41,7 +41,11 @@ interface ConnectionRepository {
 
 interface SearchRepository {
     suspend fun hasEnabledSources(): Boolean
-    suspend fun search(keyword: String): ApiResult<SearchResult>
+    suspend fun enabledSources(): List<SourceConfig>
+    suspend fun search(
+        keyword: String,
+        sources: List<SourceConfig>? = null,
+    ): ApiResult<SearchResult>
 }
 
 interface DetailRepository : SearchRepository {
@@ -258,12 +262,18 @@ class LibreTvRepository(
         return result
     }
 
-    override suspend fun search(keyword: String): ApiResult<SearchResult> {
+    override suspend fun search(
+        keyword: String,
+        sources: List<SourceConfig>?,
+    ): ApiResult<SearchResult> {
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
-        val sources = preferences.sources.first().filter(SourceConfig::enabled)
-        if (sources.isEmpty()) return ApiResult.ParseFailure("尚未配置可用片源")
-        return api.search(keyword, sources).also { handleUnauthorized(it) }
+        val targets = sources ?: preferences.sources.first().filter(SourceConfig::enabled)
+        if (targets.isEmpty()) return ApiResult.ParseFailure("尚未配置可用片源")
+        return api.search(keyword, targets).also { handleUnauthorized(it) }
     }
+
+    override suspend fun enabledSources(): List<SourceConfig> =
+        preferences.sources.first().filter(SourceConfig::enabled)
 
     override suspend fun hasEnabledSources(): Boolean =
         preferences.sources.first().any(SourceConfig::enabled)

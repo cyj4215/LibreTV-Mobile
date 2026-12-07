@@ -465,6 +465,8 @@ class DetailViewModelTest {
 
         override suspend fun hasEnabledSources(): Boolean = true
 
+        override suspend fun enabledSources(): List<SourceConfig> = emptyList()
+
         override suspend fun detail(item: SearchItem): ApiResult<VideoDetail> {
             val key = "${item.sourceKey}|${item.vodId}"
             lastDetailKey = key
@@ -473,8 +475,10 @@ class DetailViewModelTest {
             return detailResults[lastDetailKey] ?: ApiResult.NetworkFailure("missing fixture")
         }
 
-        override suspend fun search(keyword: String): ApiResult<SearchResult> =
-            searchDeferred?.await() ?: searchResult
+        override suspend fun search(
+            keyword: String,
+            sources: List<SourceConfig>?,
+        ): ApiResult<SearchResult> = searchDeferred?.await() ?: searchResult
 
         override fun resolveSource(item: SearchItem): SourceConfig = SourceConfig(
             id = UrlNormalizer.sourceId(item.sourceUrl),
