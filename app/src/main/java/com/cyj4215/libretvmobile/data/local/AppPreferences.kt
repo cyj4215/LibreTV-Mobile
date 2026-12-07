@@ -1,0 +1,142 @@
+package com.cyj4215.libretvmobile.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+
+data class PlaybackSettings(
+    val autoplayNext: Boolean = true,
+    val resumeEnabled: Boolean = true,
+    val resumeThresholdMs: Long = 5_000,
+)
+
+private val Context.appPreferencesDataStore by preferencesDataStore(name = "app_preferences")
+
+class AppPreferences internal constructor(
+    private val dataStore: DataStore<Preferences>,
+) {
+    constructor(context: Context) : this(context.applicationContext.appPreferencesDataStore)
+
+    val serverUrl: Flow<String> = dataStore.safeData().map { it[Keys.SERVER_URL].orEmpty() }
+
+    val sources: Flow<List<SourceConfig>> = dataStore.safeData().map { preferences ->
+        SourceCodec.decode(preferences[Keys.SOURCES].orEmpty())
+    }
+
+    val settings: Flow<PlaybackSettings> = dataStore.safeData().map { preferences ->
+        PlaybackSettings(
+            autoplayNext = preferences[Keys.AUTOPLAY_NEXT] ?: true,
+            resumeEnabled = preferences[Keys.RESUME_ENABLED] ?: true,
+            resumeThresholdMs = preferences[Keys.RESUME_THRESHOLD_MS] ?: 5_000,
+        )
+    }
+
+    suspend fun setServerUrl(value: String) {
+        dataStore.edit { it[Keys.SERVER_URL] = value.trim().trimEnd('/') }
+    }
+
+    suspend fun setSources(value: List<SourceConfig>) {
+        dataStore.edit { it[Keys.SOURCES] = SourceCodec.encode(value) }
+    }
+
+    suspend fun updateSettings(value: PlaybackSettings) {
+        dataStore.edit { preferences ->
+            preferences[Keys.AUTOPLAY_NEXT] = value.autoplayNext
+            preferences[Keys.RESUME_ENABLED] = value.resumeEnabled
+            preferences[Keys.RESUME_THRESHOLD_MS] = value.resumeThresholdMs.coerceAtLeast(0)
+        }
+    }
+
+    suspend fun clearServerConfig() {
+        dataStore.edit { preferences ->
+            preferences.remove(Keys.SERVER_URL)
+            preferences.remove(Keys.SOURCES)
+        }
+    }
+
+    private fun DataStore<Preferences>.safeData(): Flow<Preferences> =
+        data.catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+
+    private object Keys {
+        val SERVER_URL = stringPreferencesKey("server_url")
+        val SOURCES = stringPreferencesKey("sources")
+        val AUTOPLAY_NEXT = booleanPreferencesKey("autoplay_next")
+        val RESUME_ENABLED = booleanPreferencesKey("resume_enabled")
+        val RESUME_THRESHOLD_MS = longPreferencesKey("resume_threshold_ms")
+    }
+}
+
+internal object SourceCodec {
+    fun encode(sources: List<SourceConfig>): String {
+        val array = JSONArray()
+        sources.forEach { source -> array.put(source.toJson()) }
+        return array.toString()
+    }
+
+    fun decode(raw: String): List<SourceConfig> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    item.toSourceConfig()?.let(::add)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun SourceConfig.toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("key", key)
+        put("name", name)
+        put("url", url)
+        put("detail", detail)
+        put("isAdult", isAdult)
+        put("enabled", enabled)
+        put(
+            "origins",
+            JSONArray().apply { origins.forEach { put(it.name) } },
+        )
+        put("sortOrder", sortOrder)
+    }
+
+    fun JSONObject.toSourceConfig(): SourceConfig? {
+        val url = optString("url").trim()
+        if (url.isEmpty()) return null
+        val origins = optJSONArray("origins")?.let { array ->
+            buildSet {
+                for (index in 0 until array.length()) {
+                    runCatching { SourceOrigin.valueOf(array.optString(index)) }.getOrNull()?.let(::add)
+                }
+            }
+        }.orEmpty().ifEmpty { setOf(SourceOrigin.MANUAL) }
+        return SourceConfig(
+            id = optString("id").ifEmpty { com.cyj4215.libretvmobile.data.api.UrlNormalizer.sourceId(url) },
+            key = optString("key"),
+            name = optString("name").ifEmpty { url },
+            url = url,
+            detail = optString("detail"),
+            isAdult = optBoolean("isAdult", false),
+            enabled = optBoolean("enabled", true),
+            origins = origins,
+            sortOrder = optInt("sortOrder", 0),
+        )
+    }
+}
