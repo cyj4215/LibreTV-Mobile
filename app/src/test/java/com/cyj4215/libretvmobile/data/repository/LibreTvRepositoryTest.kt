@@ -10,6 +10,7 @@ import com.cyj4215.libretvmobile.data.api.LiveEpg
 import com.cyj4215.libretvmobile.data.api.LivePlaylist
 import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.RecommendItem
+import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SearchResult
@@ -268,6 +269,82 @@ class LibreTvRepositoryTest {
         assertNull(api.detailSource)
     }
 
+    @Test
+    fun discover_usesServerDefaultWhenNoUserPreference() = runTest {
+        val support = createSupport()
+        support.preferences.setServerDiscoveryDefaults(
+            ServerDiscoveryDefaults(recommendSource = RecommendSource.HOT_LIST),
+        )
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        assertEquals(
+            RecommendPreference(source = RecommendSource.HOT_LIST),
+            repository.currentPreference(),
+        )
+    }
+
+    @Test
+    fun discover_usesUserOverride() = runTest {
+        val support = createSupport()
+        support.preferences.setServerDiscoveryDefaults(
+            ServerDiscoveryDefaults(recommendSource = RecommendSource.HOT_LIST),
+        )
+        val override = RecommendPreference(
+            source = RecommendSource.DOUBAN,
+            doubanType = "tv",
+            doubanTag = "国产剧",
+        )
+        support.preferences.setRecommendPreference(override)
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        assertEquals(override, repository.currentPreference())
+    }
+
+    @Test
+    fun discover_loadDoubanEncodesTypeTagAndPageStart() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        api.doubanResult = ApiResult.Success(emptyList())
+        val repository = support.repository { _, _, _ -> api }
+        val preference = RecommendPreference(
+            source = RecommendSource.DOUBAN,
+            doubanType = "movie",
+            doubanTag = "热门",
+        )
+
+        val result = repository.load(preference, pageStart = 25)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals("movie", api.lastDoubanType)
+        assertEquals("热门", api.lastDoubanTag)
+        assertEquals(25, api.lastDoubanPageStart)
+        assertEquals(25, api.lastDoubanPageSize)
+    }
+
+    @Test
+    fun discover_unauthorizedClearsSessionAndEmitsExpired() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        api.doubanResult = ApiResult.HttpFailure(401, "需要登录")
+        var expiredEmitted = false
+        val repository = LibreTvRepository(
+            apiFactory = { _, _, _ -> api },
+            preferences = support.preferences,
+            sessionStore = support.sessionStore,
+            onSessionExpired = { expiredEmitted = true },
+        )
+
+        val result = repository.load(RecommendPreference(RecommendSource.DOUBAN))
+
+        assertTrue(result is ApiResult.HttpFailure)
+        assertTrue(expiredEmitted)
+        assertNull(support.sessionStore.readCookie())
+    }
+
     private fun TestScope.createSupport(): Support {
         val dir = Files.createTempDirectory("libretv-repository").toFile()
         val preferencesStore = PreferenceDataStoreFactory.create(
@@ -341,6 +418,14 @@ class LibreTvRepositoryTest {
         var loginResult: ApiResult<AppStatus> = ApiResult.NetworkFailure("unused")
         var searchResult: ApiResult<SearchResult> = ApiResult.Success(SearchResult(emptyList(), 0))
         var detailResult: ApiResult<VideoDetail> = ApiResult.NetworkFailure("unused")
+        var doubanResult: ApiResult<List<RecommendItem>> = ApiResult.NetworkFailure("unused")
+        var bangumiResult: ApiResult<List<BangumiCalendarDay>> = ApiResult.NetworkFailure("unused")
+        var hotListResult: ApiResult<List<RecommendItem>> = ApiResult.NetworkFailure("unused")
+        var lastDoubanType: String? = null
+        var lastDoubanTag: String? = null
+        var lastDoubanPageStart: Int? = null
+        var lastDoubanPageSize: Int? = null
+        var lastHotListId: String? = null
         val subscriptionResults = mutableMapOf<String, ApiResult<List<SourceConfig>>>()
         val subscriptionPayloadResults = mutableMapOf<String, ApiResult<SourceListPayload>>()
         val subscriptionRequests = mutableListOf<String>()
@@ -378,13 +463,21 @@ class LibreTvRepositoryTest {
             tag: String,
             pageStart: Int,
             pageSize: Int,
-        ): ApiResult<List<RecommendItem>> = ApiResult.NetworkFailure("unused")
+        ): ApiResult<List<RecommendItem>> {
+            lastDoubanType = type
+            lastDoubanTag = tag
+            lastDoubanPageStart = pageStart
+            lastDoubanPageSize = pageSize
+            return doubanResult
+        }
 
         override suspend fun bangumiCalendar(): ApiResult<List<BangumiCalendarDay>> =
-            ApiResult.NetworkFailure("unused")
+            bangumiResult
 
-        override suspend fun hotList(id: String): ApiResult<List<RecommendItem>> =
-            ApiResult.NetworkFailure("unused")
+        override suspend fun hotList(id: String): ApiResult<List<RecommendItem>> {
+            lastHotListId = id
+            return hotListResult
+        }
 
         override suspend fun livePlaylist(url: String, force: Boolean): ApiResult<LivePlaylist> =
             ApiResult.NetworkFailure("unused")

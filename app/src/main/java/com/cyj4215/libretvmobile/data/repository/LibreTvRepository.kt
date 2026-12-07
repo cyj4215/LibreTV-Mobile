@@ -3,6 +3,9 @@ package com.cyj4215.libretvmobile.data.repository
 import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.AppStatus
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
+import com.cyj4215.libretvmobile.data.api.RecommendItem
+import com.cyj4215.libretvmobile.data.api.RecommendPreference
+import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SearchResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
@@ -69,7 +72,7 @@ class LibreTvRepository(
     private val preferences: AppPreferences,
     private val sessionStore: SecureSessionStore,
     private val onSessionExpired: () -> Unit = {},
-) : ConnectionRepository, DetailRepository, SourcesRepository, SettingsRepository {
+) : ConnectionRepository, DetailRepository, SourcesRepository, SettingsRepository, DiscoverRepository {
     @Volatile
     private var cachedSources: List<SourceConfig> = emptyList()
 
@@ -202,6 +205,44 @@ class LibreTvRepository(
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         preferences.setThemeMode(mode)
+    }
+
+    override suspend fun currentPreference(): RecommendPreference {
+        preferences.recommendPreference.first()?.let { return it }
+        val serverSource = preferences.serverDiscoveryDefaults.first()?.recommendSource
+        return RecommendPreference(source = serverSource ?: RecommendSource.HOT_LIST)
+    }
+
+    override suspend fun setPreference(preference: RecommendPreference) {
+        preferences.setRecommendPreference(preference)
+    }
+
+    override suspend fun load(
+        preference: RecommendPreference,
+        pageStart: Int,
+    ): ApiResult<List<RecommendItem>> {
+        val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
+        val result = when (preference.source) {
+            RecommendSource.DOUBAN -> api.douban(
+                type = preference.doubanType,
+                tag = preference.doubanTag,
+                pageStart = pageStart,
+                pageSize = 25,
+            )
+            RecommendSource.BANGUMI -> when (val loaded = api.bangumiCalendar()) {
+                is ApiResult.Success -> ApiResult.Success(
+                    loaded.value
+                        .filter { day -> preference.bangumiWeekday == null || day.weekday == preference.bangumiWeekday }
+                        .flatMap { it.items },
+                )
+                is ApiResult.HttpFailure -> loaded
+                is ApiResult.NetworkFailure -> loaded
+                is ApiResult.ParseFailure -> loaded
+            }
+            RecommendSource.HOT_LIST -> api.hotList(preference.hotListId)
+        }
+        handleUnauthorized(result)
+        return result
     }
 
     override suspend fun search(keyword: String): ApiResult<SearchResult> {
