@@ -175,21 +175,22 @@ class HomeViewModel(
 
     private fun applyFirstPage(preference: RecommendPreference, items: List<RecommendItem>) {
         if (_state.value.preference != preference) return
+        val uniqueItems = items.distinctBy(::keyOf)
         loadedKeys.clear()
-        items.forEach { loadedKeys += keyOf(it) }
+        uniqueItems.forEach { loadedKeys += keyOf(it) }
         val paged = preference.source == RecommendSource.DOUBAN
-        val hasMore = paged && items.isNotEmpty()
+        val hasMore = paged && uniqueItems.isNotEmpty()
         nextPageStart = if (paged) DiscoverCatalog.DOUBAN_PAGE_SIZE else 0
         _state.update {
             it.copy(
-                items = items,
+                items = uniqueItems,
                 loading = false,
                 loadingMore = false,
                 error = null,
                 loadMoreError = null,
-                empty = items.isEmpty(),
+                empty = uniqueItems.isEmpty(),
                 hasMore = hasMore,
-                endReached = paged && items.isEmpty(),
+                endReached = paged && uniqueItems.isEmpty(),
             )
         }
     }

@@ -136,6 +136,19 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun firstPage_deduplicatesRepeatedItems() = homeTest {
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("A"), item("A")))
+        }
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        assertEquals(listOf("A"), viewModel.state.value.items.map { it.title })
+    }
+
+    @Test
     fun loadMore_appendsUniqueItemsAndRequestsNextFifty() = homeTest {
         val repo = FakeDiscoverRepository().apply {
             pageResults[0] = ApiResult.Success(listOf(item("A"), item("B")))
