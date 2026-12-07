@@ -53,10 +53,29 @@ object LibreTvJson {
                 )
             }
         }
+        val failures = parseFailures(root.optJSONArray("failures"))
         SearchResult(
             items = items,
-            failedSources = root.optJSONArray("failures")?.length() ?: 0,
+            failedSources = failures.size,
+            failures = failures,
         )
+    }
+
+    private fun parseFailures(array: JSONArray?): List<SearchFailure> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val sourceKey = item.optStringOrEmpty("sourceKey")
+                val sourceName = item.optStringOrEmpty("sourceName")
+                    .ifEmpty { item.optStringOrEmpty("name") }
+                    .ifEmpty { sourceKey }
+                    .ifEmpty { "未知来源" }
+                val message = item.optStringOrEmpty("error")
+                    .ifEmpty { item.optStringOrEmpty("message") }
+                add(SearchFailure(sourceKey = sourceKey, sourceName = sourceName, message = message))
+            }
+        }
     }
 
     fun parseDetail(body: String): VideoDetail = parseObject(body) { root ->

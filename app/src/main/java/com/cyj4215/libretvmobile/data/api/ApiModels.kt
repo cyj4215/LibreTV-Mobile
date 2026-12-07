@@ -62,7 +62,14 @@ data class VideoDetail(
     val info: VideoInfo,
 )
 
+data class SearchFailure(
+    val sourceKey: String = "",
+    val sourceName: String,
+    val message: String = "",
+)
+
 data class SearchResult(
     val items: List<SearchItem>,
     val failedSources: Int,
+    val failures: List<SearchFailure> = emptyList(),
 )

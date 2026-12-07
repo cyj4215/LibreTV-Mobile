@@ -125,6 +125,61 @@ class LibreTvJsonTest {
     }
 
     @Test
+    fun parseSearch_readsFailureDetails() {
+        val result = LibreTvJson.parseSearch(
+            """
+            {
+              "list": [],
+              "failures": [
+                {"sourceKey": "broken", "sourceName": "坏源", "error": "timeout"}
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("坏源", result.failures.single().sourceName)
+        assertEquals("broken", result.failures.single().sourceKey)
+        assertEquals("timeout", result.failures.single().message)
+        assertEquals(1, result.failedSources)
+    }
+
+    @Test
+    fun parseSearch_failureWithoutName_usesSourceKeyFallback() {
+        val result = LibreTvJson.parseSearch(
+            """
+            {
+              "list": [],
+              "failures": [
+                {"sourceKey": "custom_2", "message": "500"}
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("custom_2", result.failures.single().sourceName)
+        assertEquals("500", result.failures.single().message)
+    }
+
+    @Test
+    fun parseSearch_failureWithoutDetails_keepsCountOnly() {
+        val result = LibreTvJson.parseSearch(
+            """
+            {
+              "list": [],
+              "failures": [
+                {"sourceKey": "broken"}
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(1, result.failures.size)
+        assertEquals("broken", result.failures.single().sourceName)
+        assertEquals("", result.failures.single().message)
+        assertEquals(result.failures.size, result.failedSources)
+    }
+
+    @Test
     fun parseSearch_missingSourceUrlUsesEmptyString() {
         val result = LibreTvJson.parseSearch(
             """
