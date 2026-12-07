@@ -43,6 +43,8 @@ fun SettingsRoute(
     repository: SettingsRepository,
     historyStore: HistoryActions,
     onBack: () -> Unit,
+    onOpenSources: () -> Unit,
+    onOpenLiveSources: () -> Unit,
     onLoggedOut: () -> Unit,
 ) {
     val factory = viewModelFactory {
@@ -63,6 +65,8 @@ fun SettingsRoute(
         onAutoplayNextChanged = viewModel::setAutoplayNext,
         onResumeEnabledChanged = viewModel::setResumeEnabled,
         onThemeModeChanged = viewModel::setThemeMode,
+        onOpenSources = onOpenSources,
+        onOpenLiveSources = onOpenLiveSources,
         onClearHistory = viewModel::clearHistory,
         onLogout = {
             logoutRequested = true
@@ -78,6 +82,8 @@ fun SettingsScreen(
     onAutoplayNextChanged: (Boolean) -> Unit = {},
     onResumeEnabledChanged: (Boolean) -> Unit = {},
     onThemeModeChanged: (ThemeMode) -> Unit = {},
+    onOpenSources: () -> Unit = {},
+    onOpenLiveSources: () -> Unit = {},
     onClearHistory: () -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
@@ -136,6 +142,19 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
+                            }
+                        }
+                    }
+
+                    Card {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("数据源", style = MaterialTheme.typography.titleMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = onOpenSources) { Text("点播片源") }
+                                OutlinedButton(onClick = onOpenLiveSources) { Text("直播源") }
                             }
                         }
                     }

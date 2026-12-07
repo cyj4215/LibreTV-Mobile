@@ -32,6 +32,7 @@ import com.cyj4215.libretvmobile.ui.screens.settings.SettingsRoute
 import com.cyj4215.libretvmobile.ui.screens.sources.SourcesRoute
 import com.cyj4215.libretvmobile.ui.screens.home.HomeRoute
 import com.cyj4215.libretvmobile.ui.screens.live.LiveRoute
+import com.cyj4215.libretvmobile.ui.screens.live.LiveSourcesRoute
 import com.cyj4215.libretvmobile.ui.screens.search.SearchRoute
 import com.cyj4215.libretvmobile.ui.screens.setup.SetupRoute
 
@@ -42,6 +43,7 @@ private object Routes {
     const val LIVE = "live"
     const val DETAIL = "detail/{item}"
     const val SOURCES = "sources"
+    const val LIVE_SOURCES = "live_sources"
     const val SETTINGS = "settings"
 
     fun search(query: String): String = "search?query=${Uri.encode(query)}"
@@ -175,11 +177,20 @@ fun AppNavHost(container: AppContainer) {
                 repository = container.repository,
                 historyStore = container.historyStore,
                 onBack = { navController.popBackStack() },
+                onOpenSources = { navController.navigate(Routes.SOURCES) },
+                onOpenLiveSources = { navController.navigate(Routes.LIVE_SOURCES) },
                 onLoggedOut = {
                     navController.navigate(Routes.SETUP) {
                         popUpTo(0) { inclusive = true }
                     }
                 },
+            )
+        }
+
+        composable(Routes.LIVE_SOURCES) {
+            LiveSourcesRoute(
+                repository = container.liveRepository,
+                onBack = { navController.popBackStack() },
             )
         }
     }
