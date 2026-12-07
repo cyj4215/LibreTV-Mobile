@@ -11,6 +11,7 @@ import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.repository.DetailRepository
 import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.ui.screens.search.SearchGrouping
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,10 @@ sealed interface DetailUiState {
         val detail: VideoDetail,
         val currentItem: SearchItem,
         val alternatives: List<SearchItem>,
+        val switchingSource: Boolean = false,
+        val sourceError: String? = null,
+        val alternativesLoading: Boolean = false,
+        val alternativesError: String? = null,
     ) : DetailUiState
     data class Error(val message: String) : DetailUiState
 }
@@ -33,28 +38,69 @@ class DetailViewModel(
     private val _state = MutableStateFlow<DetailUiState>(DetailUiState.Loading)
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
 
-    private var alternatives: List<SearchItem> = emptyList()
     private var activeItem: SearchItem = initialItem
+    private var alternativesJob: Job? = null
+    private var failedSourceItem: SearchItem? = null
 
     init {
         load(initialItem, refreshAlternatives = true)
     }
 
     fun switchSource(item: SearchItem) {
-        load(item, refreshAlternatives = false)
+        val current = _state.value as? DetailUiState.Success
+        if (current == null) {
+            load(item, refreshAlternatives = true)
+            return
+        }
+        if (current.switchingSource) return
+
+        val previousItem = current.currentItem
+        _state.value = current.copy(switchingSource = true, sourceError = null)
+        viewModelScope.launch {
+            when (val result = repository.detail(item)) {
+                is ApiResult.Success -> {
+                    if (result.value.episodes.isEmpty()) {
+                        restoreFailedSwitch(previousItem, item, "该来源没有可播放剧集")
+                        return@launch
+                    }
+
+                    activeItem = item
+                    failedSourceItem = null
+                    _state.value = DetailUiState.Success(
+                        detail = result.value,
+                        currentItem = item,
+                        alternatives = current.alternatives.filterNot { sameSource(it, item) },
+                        alternativesLoading = true,
+                    )
+                    startAlternativesLoad(item)
+                }
+                is ApiResult.HttpFailure -> restoreFailedSwitch(previousItem, item, result.message)
+                is ApiResult.NetworkFailure -> restoreFailedSwitch(previousItem, item, result.message)
+                is ApiResult.ParseFailure -> restoreFailedSwitch(previousItem, item, result.message)
+            }
+        }
     }
 
     fun findAlternatives() {
-        val current = (_state.value as? DetailUiState.Success)?.currentItem ?: activeItem
-        viewModelScope.launch {
-            alternatives = loadAlternatives(current)
-            val success = _state.value as? DetailUiState.Success ?: return@launch
-            _state.value = success.copy(alternatives = alternatives)
-        }
+        val success = _state.value as? DetailUiState.Success ?: return
+        _state.value = success.copy(alternativesLoading = true, alternativesError = null)
+        startAlternativesLoad(success.currentItem)
+    }
+
+    fun retrySourceSwitch() {
+        val failedItem = failedSourceItem ?: return
+        switchSource(failedItem)
+    }
+
+    fun dismissSourceError() {
+        val success = _state.value as? DetailUiState.Success ?: return
+        failedSourceItem = null
+        _state.value = success.copy(sourceError = null)
     }
 
     fun retry() {
         val current = (_state.value as? DetailUiState.Success)?.currentItem ?: activeItem
+        failedSourceItem = null
         load(current, refreshAlternatives = true)
     }
 
@@ -81,6 +127,7 @@ class DetailViewModel(
 
     private fun load(item: SearchItem, refreshAlternatives: Boolean) {
         activeItem = item
+        alternativesJob?.cancel()
         viewModelScope.launch {
             _state.value = DetailUiState.Loading
             when (val result = repository.detail(item)) {
@@ -89,12 +136,13 @@ class DetailViewModel(
                         _state.value = DetailUiState.Error("该资源没有可播放剧集")
                         return@launch
                     }
-                    if (refreshAlternatives) alternatives = loadAlternatives(item)
                     _state.value = DetailUiState.Success(
                         detail = result.value,
                         currentItem = item,
-                        alternatives = alternatives.filter { it.sourceKey != item.sourceKey || it.vodId != item.vodId },
+                        alternatives = emptyList(),
+                        alternativesLoading = refreshAlternatives,
                     )
+                    if (refreshAlternatives) startAlternativesLoad(item)
                 }
                 is ApiResult.HttpFailure -> _state.value = DetailUiState.Error(result.message)
                 is ApiResult.NetworkFailure -> _state.value = DetailUiState.Error(result.message)
@@ -103,9 +151,44 @@ class DetailViewModel(
         }
     }
 
-    private suspend fun loadAlternatives(item: SearchItem): List<SearchItem> {
+    private fun restoreFailedSwitch(previousItem: SearchItem, failedItem: SearchItem, message: String) {
+        failedSourceItem = failedItem
+        val success = _state.value as? DetailUiState.Success ?: return
+        if (success.currentItem != previousItem) return
+        _state.value = success.copy(switchingSource = false, sourceError = message)
+    }
+
+    private fun startAlternativesLoad(item: SearchItem) {
+        alternativesJob?.cancel()
+        alternativesJob = viewModelScope.launch {
+            val result = loadAlternatives(item)
+            val success = _state.value as? DetailUiState.Success ?: return@launch
+            if (success.currentItem != item) return@launch
+            _state.value = when (result) {
+                is ApiResult.Success -> success.copy(
+                    alternatives = result.value,
+                    alternativesLoading = false,
+                    alternativesError = null,
+                )
+                is ApiResult.HttpFailure -> success.copy(
+                    alternativesLoading = false,
+                    alternativesError = result.message,
+                )
+                is ApiResult.NetworkFailure -> success.copy(
+                    alternativesLoading = false,
+                    alternativesError = result.message,
+                )
+                is ApiResult.ParseFailure -> success.copy(
+                    alternativesLoading = false,
+                    alternativesError = result.message,
+                )
+            }
+        }
+    }
+
+    private suspend fun loadAlternatives(item: SearchItem): ApiResult<List<SearchItem>> {
         return when (val search = repository.search(item.name)) {
-            is ApiResult.Success -> SearchGrouping.group(search.value.items)
+            is ApiResult.Success -> ApiResult.Success(SearchGrouping.group(search.value.items)
                 .firstOrNull { group ->
                     group.sources.any {
                         it.sourceKey == item.sourceKey && it.vodId == item.vodId
@@ -113,8 +196,13 @@ class DetailViewModel(
                 }
                 ?.sources
                 ?.filterNot { it.sourceKey == item.sourceKey && it.vodId == item.vodId }
-                .orEmpty()
-            else -> emptyList()
+                .orEmpty())
+            is ApiResult.HttpFailure -> ApiResult.HttpFailure(search.code, search.message)
+            is ApiResult.NetworkFailure -> ApiResult.NetworkFailure(search.message)
+            is ApiResult.ParseFailure -> ApiResult.ParseFailure(search.message)
         }
     }
+
+    private fun sameSource(first: SearchItem, second: SearchItem): Boolean =
+        first.sourceKey == second.sourceKey && first.vodId == second.vodId
 }

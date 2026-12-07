@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -63,6 +64,9 @@ fun DetailRoute(
         onBack = onBack,
         onRetry = viewModel::retry,
         onSwitchSource = viewModel::switchSource,
+        onRetrySource = viewModel::retrySourceSwitch,
+        onDismissSourceError = viewModel::dismissSourceError,
+        onRetryAlternatives = viewModel::findAlternatives,
         onPlayEpisode = { index -> onPlay(viewModel.buildPlaybackRequest(index)) },
     )
 }
@@ -73,6 +77,9 @@ fun DetailScreen(
     onBack: () -> Unit = {},
     onRetry: () -> Unit = {},
     onSwitchSource: (SearchItem) -> Unit = {},
+    onRetrySource: () -> Unit = {},
+    onDismissSourceError: () -> Unit = {},
+    onRetryAlternatives: () -> Unit = {},
     onPlayEpisode: (Int) -> Unit = {},
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -106,6 +113,9 @@ fun DetailScreen(
                 is DetailUiState.Success -> DetailContent(
                     state = state,
                     onSwitchSource = onSwitchSource,
+                    onRetrySource = onRetrySource,
+                    onDismissSourceError = onDismissSourceError,
+                    onRetryAlternatives = onRetryAlternatives,
                     onPlayEpisode = onPlayEpisode,
                 )
             }
@@ -118,6 +128,9 @@ fun DetailScreen(
 private fun DetailContent(
     state: DetailUiState.Success,
     onSwitchSource: (SearchItem) -> Unit,
+    onRetrySource: () -> Unit,
+    onDismissSourceError: () -> Unit,
+    onRetryAlternatives: () -> Unit,
     onPlayEpisode: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -173,9 +186,37 @@ private fun DetailContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (state.alternatives.isNotEmpty()) {
-                        TextButton(onClick = { sourceDialogVisible = true }) {
-                            Text("其他来源（${state.alternatives.size}）")
+                }
+            }
+        }
+
+        if (state.switchingSource) {
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(
+                        text = "正在切换来源…",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+
+        state.sourceError?.let { message ->
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(text = "换源失败", style = MaterialTheme.typography.titleSmall)
+                        Text(text = message, style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = onRetrySource) { Text("重试") }
+                            TextButton(onClick = onDismissSourceError) { Text("关闭") }
                         }
                     }
                 }
@@ -213,6 +254,37 @@ private fun DetailContent(
                     state.detail.episodes.forEachIndexed { index, _ ->
                         OutlinedButton(onClick = { onPlayEpisode(index) }) {
                             Text("${index + 1}")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.alternativesLoading || state.alternativesError != null || state.alternatives.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "其他来源",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    when {
+                        state.alternativesLoading -> Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text(text = "正在加载其他来源…", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        state.alternativesError != null -> {
+                            Text(
+                                text = "其他来源加载失败：${state.alternativesError}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            TextButton(onClick = onRetryAlternatives) { Text("重试") }
+                        }
+                        else -> TextButton(onClick = { sourceDialogVisible = true }) {
+                            Text("其他来源（${state.alternatives.size}）")
                         }
                     }
                 }

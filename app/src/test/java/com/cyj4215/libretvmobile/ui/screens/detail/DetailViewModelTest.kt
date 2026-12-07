@@ -9,6 +9,7 @@ import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.api.VideoInfo
 import com.cyj4215.libretvmobile.data.repository.DetailRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -17,6 +18,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -115,6 +119,122 @@ class DetailViewModelTest {
         }
     }
 
+    @Test
+    fun initialDetail_showsBeforeAlternativesFinish() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val alternative = item("源 B", "b", "2")
+            val pendingAlternatives = CompletableDeferred<ApiResult<SearchResult>>()
+            val repository = FakeDetailRepository().apply {
+                detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
+                searchDeferred = pendingAlternatives
+            }
+            val viewModel = DetailViewModel(initial, repository)
+
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as DetailUiState.Success
+            assertEquals(initial, state.currentItem)
+            assertEquals(1, state.detail.episodes.size)
+            assertTrue(state.alternativesLoading)
+
+            pendingAlternatives.complete(
+                ApiResult.Success(SearchResult(listOf(initial, alternative), 0)),
+            )
+            advanceUntilIdle()
+
+            val completed = viewModel.state.value as DetailUiState.Success
+            assertFalse(completed.alternativesLoading)
+            assertEquals(listOf(alternative), completed.alternatives)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun switchSourceFailure_keepsCurrentDetail() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val alternative = item("源 B", "b", "2")
+            val repository = FakeDetailRepository().apply {
+                searchResult = ApiResult.Success(SearchResult(listOf(initial, alternative), 0))
+                detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
+                detailResults["b|2"] = ApiResult.NetworkFailure("该来源暂不可用")
+            }
+            val viewModel = DetailViewModel(initial, repository)
+            advanceUntilIdle()
+
+            viewModel.switchSource(alternative)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as DetailUiState.Success
+            assertEquals(initial, state.currentItem)
+            assertEquals(detail("剧集 1"), state.detail)
+            assertNotNull(state.sourceError)
+            assertFalse(state.switchingSource)
+            assertEquals(listOf(alternative), state.alternatives)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun switchSourceSuccess_replacesCurrentItem() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val alternative = item("源 B", "b", "2")
+            val repository = FakeDetailRepository().apply {
+                searchResult = ApiResult.Success(SearchResult(listOf(initial, alternative), 0))
+                detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
+                detailResults["b|2"] = ApiResult.Success(detail("剧集 2"))
+            }
+            val viewModel = DetailViewModel(initial, repository)
+            advanceUntilIdle()
+
+            viewModel.switchSource(alternative)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as DetailUiState.Success
+            assertEquals(alternative, state.currentItem)
+            assertEquals(detail("剧集 2"), state.detail)
+            assertNull(state.sourceError)
+            assertFalse(state.switchingSource)
+            assertEquals(listOf(initial), state.alternatives)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun alternativesFailure_doesNotClearDetail() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val repository = FakeDetailRepository().apply {
+                searchResult = ApiResult.NetworkFailure("搜索失败")
+                detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
+            }
+            val viewModel = DetailViewModel(initial, repository)
+
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as DetailUiState.Success
+            assertEquals(initial, state.currentItem)
+            assertEquals(detail("剧集 1"), state.detail)
+            assertFalse(state.alternativesLoading)
+            assertNotNull(state.alternativesError)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun item(sourceName: String, sourceKey: String, vodId: String): SearchItem = SearchItem(
         sourceKey = sourceKey,
         sourceName = sourceName,
@@ -146,6 +266,7 @@ class DetailViewModelTest {
     private class FakeDetailRepository : DetailRepository {
         val detailResults = mutableMapOf<String, ApiResult<VideoDetail>>()
         var searchResult: ApiResult<SearchResult> = ApiResult.Success(SearchResult(emptyList(), 0))
+        var searchDeferred: CompletableDeferred<ApiResult<SearchResult>>? = null
         var lastDetailKey: String? = null
 
         override suspend fun hasEnabledSources(): Boolean = true
@@ -155,7 +276,8 @@ class DetailViewModelTest {
             return detailResults[lastDetailKey] ?: ApiResult.NetworkFailure("missing fixture")
         }
 
-        override suspend fun search(keyword: String): ApiResult<SearchResult> = searchResult
+        override suspend fun search(keyword: String): ApiResult<SearchResult> =
+            searchDeferred?.await() ?: searchResult
 
         override fun resolveSource(item: SearchItem): SourceConfig = SourceConfig(
             id = UrlNormalizer.sourceId(item.sourceUrl),
