@@ -6,6 +6,16 @@ enum class AspectMode {
     STRETCH,
 }
 
+enum class PlaybackErrorKind {
+    NETWORK,
+    HTTP,
+    MANIFEST,
+    CONTAINER,
+    CODEC,
+    LIVE_OFFLINE,
+    SESSION,
+}
+
 data class PlayerUiState(
     val title: String,
     val episodeIndex: Int,
@@ -19,6 +29,7 @@ data class PlayerUiState(
     val aspectMode: AspectMode,
     val controlsVisible: Boolean,
     val errorMessage: String?,
+    val errorKind: PlaybackErrorKind? = null,
     val message: String? = null,
 ) {
     val progressFraction: Float
