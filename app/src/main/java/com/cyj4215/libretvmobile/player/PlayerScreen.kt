@@ -211,9 +211,6 @@ fun PlayerScreen(
                     Text(text = message, color = MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = session::retryCurrent) { Text("重试") }
-                        if (state.webFallbackAvailable) {
-                            TextButton(onClick = onWebFallback) { Text("网页兼容播放") }
-                        }
                         if (session.isLive) {
                             TextButton(
                                 onClick = { channelSheetVisible = liveChannels.isNotEmpty() },
@@ -225,7 +222,9 @@ fun PlayerScreen(
                                 enabled = !state.nextEpisodeDisabled,
                             ) { Text("下一集") }
                         }
-                        TextButton(onClick = onBack) { Text("返回详情") }
+                        TextButton(onClick = onBack) {
+                            Text(if (session.isLive) "返回直播" else "返回详情")
+                        }
                     }
                 }
             }
