@@ -29,6 +29,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import com.cyj4215.libretvmobile.BuildConfig
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.ThemeMode
@@ -53,6 +57,7 @@ fun SettingsRoute(
     val viewModel: SettingsViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
     var logoutRequested by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     LaunchedEffect(state, logoutRequested) {
         val success = state as? SettingsUiState.Success
@@ -68,6 +73,16 @@ fun SettingsRoute(
         onOpenSources = onOpenSources,
         onOpenLiveSources = onOpenLiveSources,
         onClearHistory = viewModel::clearHistory,
+        onCopyDiagnostics = {
+            val text = viewModel.diagnosticsText()
+            if (text == null) {
+                Toast.makeText(context, "无法生成诊断信息", Toast.LENGTH_SHORT).show()
+            } else {
+                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(ClipData.newPlainText("LibreTV 诊断信息", text))
+                Toast.makeText(context, "诊断信息已复制", Toast.LENGTH_SHORT).show()
+            }
+        },
         onLogout = {
             logoutRequested = true
             viewModel.logout()
@@ -85,6 +100,7 @@ fun SettingsScreen(
     onOpenSources: () -> Unit = {},
     onOpenLiveSources: () -> Unit = {},
     onClearHistory: () -> Unit = {},
+    onCopyDiagnostics: () -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
     var confirmClearHistory by remember { mutableStateOf(false) }
@@ -207,6 +223,21 @@ fun SettingsScreen(
                                 onClick = { confirmClearHistory = true },
                                 enabled = state.historyCount > 0,
                             ) { Text("清空观看记录") }
+                        }
+                    }
+
+                    Card {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("诊断与更新", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "诊断信息已脱敏，不包含密码、Cookie、播放地址或片名。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedButton(onClick = onCopyDiagnostics) { Text("复制诊断信息") }
                         }
                     }
 

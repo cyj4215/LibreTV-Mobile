@@ -132,6 +132,35 @@ class SettingsViewModelTest {
         }
     }
 
+    @Test
+    fun diagnosticsText_excludesSensitiveValues() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSettingsRepository(
+                serverUrl = "https://user:pass@tv.example.com/api?token=secret",
+            )
+            repository.profile = ServerProfile(
+                version = "2.25.0",
+                capabilities = ServerCapabilities(true, true, false),
+                lastCheckedAt = 1_000L,
+            )
+            repository.sourceCount = 3
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()))
+            advanceUntilIdle()
+
+            val text = viewModel.diagnosticsText()
+
+            assertTrue(text != null)
+            assertFalse(text!!.contains("pass@"))
+            assertFalse(text.contains("token=secret"))
+            assertTrue(text.contains("2.25.0"))
+            assertTrue(text.contains("3"))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun history(): HistoryEntry = HistoryEntry(
         title = "测试历史",
         cover = "",
@@ -156,14 +185,16 @@ class SettingsViewModelTest {
         var cookieCleared = false
         var sourcesCleared = false
         var profile: ServerProfile? = null
+        var sourceCount = 0
+        var liveSourceCount = 0
 
         override suspend fun currentServerUrl(): String = serverUrl
 
         override suspend fun currentServerProfile(): ServerProfile? = profile
 
-        override suspend fun currentSourceCount(): Int = 0
+        override suspend fun currentSourceCount(): Int = sourceCount
 
-        override suspend fun currentLiveSourceCount(): Int = 0
+        override suspend fun currentLiveSourceCount(): Int = liveSourceCount
 
         override suspend fun currentPlaybackSettings(): PlaybackSettings = settings
 
