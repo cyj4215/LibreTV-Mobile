@@ -7,6 +7,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 class SessionCookieInterceptor(
@@ -49,4 +50,9 @@ object PlaybackHttp {
     fun dataSourceFactory(client: OkHttpClient): DataSource.Factory =
         OkHttpDataSource.Factory(client)
             .setUserAgent("LibreTV-Mobile/0.1")
+
+    fun proxyUrl(serverBaseUrl: String, originalUrl: String): String {
+        val encoded = URLEncoder.encode(originalUrl, Charsets.UTF_8.name())
+        return "${serverBaseUrl.trimEnd('/')}/api/proxy?url=$encoded"
+    }
 }

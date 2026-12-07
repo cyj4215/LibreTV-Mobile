@@ -10,6 +10,15 @@ class PlaybackRepository(
     private val historyStore: HistoryStore,
     private val preferences: AppPreferences,
 ) {
+    suspend fun ensureHistoryEntry(request: PlaybackRequest): HistoryEntry {
+        val existing = historyStore.history.first().firstOrNull {
+            it.source.id == request.source.id && it.vodId == request.vodId
+        }
+        return existing ?: createHistoryEntry(request)
+    }
+
+    suspend fun autoplayNextEnabled(): Boolean = preferences.settings.first().autoplayNext
+
     suspend fun createHistoryEntry(request: PlaybackRequest): HistoryEntry {
         val entry = HistoryEntry(
             title = request.title,

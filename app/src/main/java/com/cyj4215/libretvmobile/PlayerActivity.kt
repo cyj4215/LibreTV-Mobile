@@ -81,6 +81,7 @@ class PlayerActivity : ComponentActivity() {
                 request = request,
                 playbackRepository = container.playbackRepository,
                 dataSourceFactory = dataSourceFactory,
+                proxyUrlBuilder = { original -> PlaybackHttp.proxyUrl(baseUrl, original) },
             )
             controller = created
             setContent {
@@ -105,6 +106,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        saveProgress()
         if (!isInPictureInPictureMode) controller?.pause()
     }
 

@@ -893,6 +893,7 @@ class SessionCookieInterceptor(
 object PlaybackHttp {
     fun createClient(serverOrigin: String, cookieProvider: () -> String?): OkHttpClient
     fun dataSourceFactory(client: OkHttpClient): DataSource.Factory
+    fun proxyUrl(serverBaseUrl: String, originalUrl: String): String
 }
 
 object ProxyFallbackPolicy {
@@ -904,6 +905,8 @@ class PlaybackRepository(
     private val historyStore: HistoryStore,
     private val preferences: AppPreferences,
 ) {
+    suspend fun ensureHistoryEntry(request: PlaybackRequest): HistoryEntry
+    suspend fun autoplayNextEnabled(): Boolean
     suspend fun createHistoryEntry(request: PlaybackRequest): HistoryEntry
     suspend fun restorePosition(url: String): Long
     suspend fun savePosition(url: String, positionMs: Long, durationMs: Long)
@@ -987,6 +990,7 @@ data class PlayerUiState(
     val aspectMode: AspectMode,
     val controlsVisible: Boolean,
     val errorMessage: String?,
+    val message: String? = null,
 )
 
 enum class AspectMode { FIT, CROP, STRETCH }
@@ -996,6 +1000,7 @@ class PlayerController(
     private val request: PlaybackRequest,
     private val playbackRepository: PlaybackRepository,
     private val dataSourceFactory: DataSource.Factory,
+    private val proxyUrlBuilder: (String) -> String,
 ) {
     val player: ExoPlayer
     val state: StateFlow<PlayerUiState>
@@ -1004,7 +1009,7 @@ class PlayerController(
     fun seekBy(deltaMs: Long)
     fun setSpeed(speed: Float)
     fun setAspectMode(mode: AspectMode)
-    fun playIndex(index: Int)
+    fun playIndex(index: Int, saveCurrent: Boolean = true)
     fun release()
 }
 ```

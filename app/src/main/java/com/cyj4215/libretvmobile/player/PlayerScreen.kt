@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -123,6 +124,20 @@ fun PlayerScreen(
             )
         }
 
+        state.message?.let { message ->
+            Card(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 72.dp, start = 24.dp, end = 24.dp),
+            ) {
+                Text(
+                    text = message,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+
         state.errorMessage?.let { message ->
             Card(
                 modifier = Modifier
@@ -135,7 +150,14 @@ fun PlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(text = message, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = onBack) { Text("返回") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = controller::retryCurrent) { Text("重试") }
+                        TextButton(
+                            onClick = { controller.playIndex(state.episodeIndex + 1) },
+                            enabled = !state.nextEpisodeDisabled,
+                        ) { Text("下一集") }
+                        TextButton(onClick = onBack) { Text("返回详情") }
+                    }
                 }
             }
         }

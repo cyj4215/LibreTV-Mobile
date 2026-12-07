@@ -22,6 +22,7 @@ import androidx.navigation.navArgument
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.di.AppContainer
 import com.cyj4215.libretvmobile.player.PlaybackContract
+import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.ui.screens.detail.DetailRoute
 import com.cyj4215.libretvmobile.ui.screens.home.HomeRoute
 import com.cyj4215.libretvmobile.ui.screens.search.SearchRoute
@@ -58,23 +59,22 @@ fun AppNavHost(container: AppContainer) {
         }
 
         composable(Routes.HOME) {
+            val context = LocalContext.current
             HomeRoute(
                 historyStore = container.historyStore,
                 onSearch = { query -> navController.navigate(Routes.search(query)) },
                 onOpenHistory = { entry ->
-                    val item = SearchItem(
-                        sourceKey = entry.source.key,
-                        sourceName = entry.source.name,
-                        sourceUrl = entry.source.url,
-                        vodId = entry.vodId,
-                        name = entry.title,
-                        pic = entry.cover,
-                        typeName = "",
-                        year = "",
-                        area = "",
-                        remarks = "",
-                    )
-                    navController.navigate(Routes.detail(item))
+                    if (entry.episodes.isNotEmpty()) {
+                        val request = PlaybackRequest(
+                            title = entry.title,
+                            cover = entry.cover,
+                            source = entry.source,
+                            vodId = entry.vodId,
+                            episodes = entry.episodes,
+                            initialIndex = entry.episodeIndex.coerceIn(0, entry.episodes.lastIndex),
+                        )
+                        context.startActivity(PlaybackContract.toIntent(context, request))
+                    }
                 },
                 onSources = { navController.navigate(Routes.SOURCES) },
                 onSettings = { navController.navigate(Routes.SETTINGS) },

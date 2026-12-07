@@ -3,6 +3,7 @@ package com.cyj4215.libretvmobile.player
 import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
@@ -27,9 +28,14 @@ class PlayerController(
     private val request: PlaybackRequest,
     private val playbackRepository: PlaybackRepository,
     dataSourceFactory: DataSource.Factory,
+    private val proxyUrlBuilder: (String) -> String,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val appContext = context.applicationContext
+    private val sequence = PlaybackSequence(
+        episodeCount = request.episodes.size,
+        currentIndex = request.initialIndex,
+    )
     private val _state = MutableStateFlow(
         PlayerUiState(
             title = request.title,
@@ -61,6 +67,11 @@ class PlayerController(
     private var released = false
     private var selectedSpeed = 1f
     private var temporarySpeed = false
+    private var proxyAttempted = false
+    private var resumeApplied = false
+    private var pendingResumeMs: Long? = null
+    private var endedHandled = false
+    private var lastSaveAt = 0L
 
     init {
         player.addListener(object : Player.Listener {
@@ -75,30 +86,38 @@ class PlayerController(
                         isPlaying = player.isPlaying,
                     )
                 }
+                when (playbackState) {
+                    Player.STATE_READY -> applyResumeIfNeeded()
+                    Player.STATE_ENDED -> handleEnded()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                _state.update {
-                    it.copy(
-                        isPlaying = false,
-                        isBuffering = false,
-                        controlsVisible = true,
-                        errorMessage = playbackErrorMessage(error),
-                    )
-                }
+                handlePlaybackError(error)
             }
         })
         player.setHandleAudioBecomingNoisy(true)
-        load(request.initialIndex)
         scope.launch {
+            playbackRepository.ensureHistoryEntry(request)
             while (isActive) {
                 updateProgress()
+                val now = System.currentTimeMillis()
+                if (now - lastSaveAt >= SAVE_INTERVAL_MS) {
+                    saveCurrentProgress()
+                    lastSaveAt = now
+                }
                 delay(500)
             }
         }
+        loadIndex(request.initialIndex)
     }
 
     fun togglePlayPause() {
+        if (player.playbackState == Player.STATE_ENDED) {
+            player.seekToDefaultPosition()
+            player.play()
+            return
+        }
         if (player.isPlaying) {
             player.pause()
             _state.update { it.copy(controlsVisible = true) }
@@ -156,9 +175,18 @@ class PlayerController(
         _state.update { it.copy(controlsVisible = visible) }
     }
 
-    fun playIndex(index: Int) {
+    fun playIndex(index: Int, saveCurrent: Boolean = true) {
         if (index !in request.episodes.indices) return
+        if (saveCurrent) saveCurrentProgressAsync()
+        val sequenceIndex = sequence.currentIndex
+        if (sequenceIndex != index) {
+            sequence.currentIndex = index
+        }
         currentUrl = request.episodes[index]
+        proxyAttempted = false
+        resumeApplied = false
+        pendingResumeMs = null
+        endedHandled = false
         _state.update {
             it.copy(
                 episodeIndex = index,
@@ -168,11 +196,20 @@ class PlayerController(
                 isBuffering = true,
                 controlsVisible = false,
                 errorMessage = null,
+                message = null,
             )
         }
-        player.setMediaItem(MediaItem.fromUri(currentUrl))
-        player.prepare()
-        player.playWhenReady = true
+        prepareUrl(currentUrl)
+    }
+
+    fun retryCurrent() {
+        val savedPosition = _state.value.positionMs
+        proxyAttempted = false
+        resumeApplied = false
+        pendingResumeMs = savedPosition
+        endedHandled = false
+        _state.update { it.copy(errorMessage = null, isBuffering = true) }
+        prepareUrl(currentUrl)
     }
 
     fun release() {
@@ -182,11 +219,85 @@ class PlayerController(
         player.release()
     }
 
-    private fun load(index: Int) {
+    private fun loadIndex(index: Int) {
         currentUrl = request.episodes[index]
-        player.setMediaItem(MediaItem.fromUri(currentUrl))
+        prepareUrl(currentUrl)
+    }
+
+    private fun prepareUrl(url: String, proxied: Boolean = false) {
+        val mediaItem = if (proxied && currentUrl.substringBefore('?').endsWith(".m3u8", true)) {
+            MediaItem.Builder()
+                .setUri(url)
+                .setMimeType(MimeTypes.APPLICATION_M3U8)
+                .build()
+        } else {
+            MediaItem.fromUri(url)
+        }
+        player.setMediaItem(mediaItem)
         player.prepare()
         player.playWhenReady = true
+    }
+
+    private fun applyResumeIfNeeded() {
+        if (resumeApplied) return
+        resumeApplied = true
+        scope.launch {
+            val explicit = pendingResumeMs
+            pendingResumeMs = null
+            val target = explicit ?: playbackRepository.restorePosition(currentUrl)
+            if (target > 0 && target < player.duration - 2_000) {
+                player.seekTo(target)
+                showMessage("已从 ${formatClock(target)} 继续播放")
+            }
+        }
+    }
+
+    private fun handleEnded() {
+        if (endedHandled) return
+        endedHandled = true
+        scope.launch {
+            playbackRepository.markCompleted(currentUrl)
+            val next = if (playbackRepository.autoplayNextEnabled()) sequence.advance() else null
+            if (next != null) {
+                playIndex(next, saveCurrent = false)
+            } else {
+                _state.update { it.copy(isPlaying = false, controlsVisible = true) }
+            }
+        }
+    }
+
+    private fun handlePlaybackError(error: PlaybackException) {
+        when (PlayerErrorRecovery.decide(error, proxyAttempted)) {
+            RecoveryDecision.RetryProxy -> {
+                proxyAttempted = true
+                val savedPosition = player.currentPosition.coerceAtLeast(0)
+                pendingResumeMs = savedPosition
+                resumeApplied = false
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = true,
+                        errorMessage = null,
+                    )
+                }
+                showMessage("直连失败，正在切换服务端代理")
+                prepareUrl(proxyUrlBuilder(currentUrl), proxied = true)
+            }
+            RecoveryDecision.TryNextEpisode -> {
+                val next = sequence.advance()
+                if (next != null) playIndex(next)
+            }
+            RecoveryDecision.WaitForUser -> {
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        controlsVisible = true,
+                        errorMessage = playbackErrorMessage(error),
+                    )
+                }
+            }
+        }
     }
 
     private fun updateProgress() {
@@ -204,6 +315,36 @@ class PlayerController(
         }
     }
 
+    private suspend fun saveCurrentProgress() {
+        val current = _state.value
+        if (current.durationMs > 0) {
+            playbackRepository.savePosition(
+                url = currentUrl,
+                positionMs = current.positionMs,
+                durationMs = current.durationMs,
+            )
+        }
+    }
+
+    private fun saveCurrentProgressAsync() {
+        val position = _state.value.positionMs
+        val duration = _state.value.durationMs
+        val url = currentUrl
+        if (position > 0 && duration > 0) {
+            scope.launch {
+                playbackRepository.savePosition(url, position, duration)
+            }
+        }
+    }
+
+    private fun showMessage(value: String) {
+        _state.update { it.copy(message = value) }
+        scope.launch {
+            delay(2_500)
+            if (_state.value.message == value) _state.update { it.copy(message = null) }
+        }
+    }
+
     private fun playbackErrorMessage(error: PlaybackException): String = when (error.errorCode) {
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
         PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
@@ -213,5 +354,9 @@ class PlayerController(
         PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
         -> "解码失败，当前设备可能不支持这个视频编码"
         else -> "播放失败：${error.errorCodeName}"
+    }
+
+    private companion object {
+        const val SAVE_INTERVAL_MS = 5_000L
     }
 }

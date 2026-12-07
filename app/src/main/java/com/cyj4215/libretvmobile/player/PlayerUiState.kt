@@ -19,6 +19,7 @@ data class PlayerUiState(
     val aspectMode: AspectMode,
     val controlsVisible: Boolean,
     val errorMessage: String?,
+    val message: String? = null,
 ) {
     val progressFraction: Float
         get() {
