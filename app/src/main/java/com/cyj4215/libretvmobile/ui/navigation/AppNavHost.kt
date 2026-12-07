@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +20,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import kotlinx.coroutines.flow.collectLatest
 import androidx.navigation.navArgument
 import com.cyj4215.libretvmobile.data.api.SearchItem
@@ -34,8 +36,9 @@ import com.cyj4215.libretvmobile.ui.screens.setup.SetupRoute
 
 private object Routes {
     const val SETUP = "setup"
-    const val HOME = "home"
+    const val DISCOVER = "discover"
     const val SEARCH = "search?query={query}"
+    const val LIVE = "live"
     const val DETAIL = "detail/{item}"
     const val SOURCES = "sources"
     const val SETTINGS = "settings"
@@ -47,6 +50,7 @@ private object Routes {
 @Composable
 fun AppNavHost(container: AppContainer) {
     val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
     LaunchedEffect(container) {
         container.sessionExpired.collectLatest {
             navController.navigate(Routes.SETUP) {
@@ -55,22 +59,36 @@ fun AppNavHost(container: AppContainer) {
             }
         }
     }
-    NavHost(
-        navController = navController,
-        startDestination = Routes.SETUP,
+    MainAppShell(
+        currentRoute = backStackEntry?.destination?.route,
+        onNavigate = { destination ->
+            val route = when (destination) {
+                AppDestination.SEARCH -> Routes.search("")
+                else -> destination.route
+            }
+            navController.navigate(route) {
+                popUpTo(Routes.DISCOVER) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        },
     ) {
+        NavHost(
+            navController = navController,
+            startDestination = Routes.SETUP,
+        ) {
         composable(Routes.SETUP) {
             SetupRoute(
                 repository = container.repository,
                 onConnected = {
-                    navController.navigate(Routes.HOME) {
+                    navController.navigate(Routes.DISCOVER) {
                         popUpTo(Routes.SETUP) { inclusive = true }
                     }
                 },
             )
         }
 
-        composable(Routes.HOME) {
+        composable(Routes.DISCOVER) {
             val context = LocalContext.current
             HomeRoute(
                 historyStore = container.historyStore,
@@ -101,7 +119,7 @@ fun AppNavHost(container: AppContainer) {
             SearchRoute(
                 repository = container.repository,
                 initialQuery = query,
-                onBack = navController::popBackStack,
+                onBack = { navController.popBackStack() },
                 onOpenItem = { item -> navController.navigate(Routes.detail(item)) },
             )
         }
@@ -116,14 +134,14 @@ fun AppNavHost(container: AppContainer) {
                 PlaceholderPage(
                     title = "资源详情",
                     message = "无法读取影片信息，请返回重新搜索",
-                    onBack = navController::popBackStack,
+                    onBack = { navController.popBackStack() },
                 )
             } else {
                 val context = LocalContext.current
                 DetailRoute(
                     initialItem = item,
                     repository = container.repository,
-                    onBack = navController::popBackStack,
+                    onBack = { navController.popBackStack() },
                     onPlay = { request ->
                         context.startActivity(PlaybackContract.toIntent(context, request))
                     },
@@ -134,7 +152,19 @@ fun AppNavHost(container: AppContainer) {
         composable(Routes.SOURCES) {
             SourcesRoute(
                 repository = container.repository,
-                onBack = navController::popBackStack,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.LIVE) {
+            PlaceholderPage(
+                title = "直播",
+                message = "直播频道将在后续任务中接入",
+                onBack = {
+                    navController.navigate(Routes.DISCOVER) {
+                        popUpTo(Routes.DISCOVER) { inclusive = false }
+                    }
+                },
             )
         }
 
@@ -142,7 +172,7 @@ fun AppNavHost(container: AppContainer) {
             SettingsRoute(
                 repository = container.repository,
                 historyStore = container.historyStore,
-                onBack = navController::popBackStack,
+                onBack = { navController.popBackStack() },
                 onLoggedOut = {
                     navController.navigate(Routes.SETUP) {
                         popUpTo(0) { inclusive = true }
@@ -150,6 +180,7 @@ fun AppNavHost(container: AppContainer) {
                 },
             )
         }
+    }
     }
 }
 
