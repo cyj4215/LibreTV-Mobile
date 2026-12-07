@@ -6,7 +6,7 @@
 
 **Architecture:** Single-module Kotlin + Jetpack Compose app. A focused data layer talks to LibreTV HTTP APIs through OkHttp, stores only non-sensitive preferences and encrypted session cookies locally, and feeds screen-specific ViewModels. `MainActivity` hosts the Compose navigation flow; `PlayerActivity` owns a Media3 `ExoPlayer`, a disabled-controller `PlayerView`, and a Compose control/gesture overlay.
 
-**Tech Stack:** JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin/Compose compiler 2.2.10, compile/target SDK 36, min SDK 26, Compose BOM 2026.05.01, Navigation Compose 2.10.2, DataStore 1.3.0, Media3 1.11.1 including `media3-datasource-okhttp`, OkHttp 5.5.1, Coil 3.6.3, Coroutines 1.10.2, JUnit 4.13.2, MockWebServer 5.5.1, coroutines-test.
+**Tech Stack:** JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin/Compose compiler 2.2.10, compile/target SDK 36, min SDK 26, Compose BOM 2026.03.01, Navigation Compose 2.9.8, Lifecycle Compose 2.10.0, DataStore 1.3.0, Media3 1.11.1 including `media3-datasource-okhttp`, OkHttp 5.3.2, Coil 3.3.0, Coroutines 1.10.2, JUnit 4.13.2, MockWebServer 5.3.2, coroutines-test.
 
 **Spec:** `docs/superpowers/specs/2026-12-07-libretv-mobile-design.md`
 

@@ -1,0 +1,31 @@
+# LibreTV Android 项目规则
+
+本文件补充全局 Codex 规则，只写本项目不看就会做错的事。与全局规则冲突时，以本文件为准。
+
+## 事实源
+
+- 产品范围、接口、取舍：`docs/superpowers/specs/2026-12-07-libretv-mobile-design.md`。
+- 代码结构、构建命令以仓库实际文件为准；新增或变更命令后同步更新本文件。
+
+## 技术方向
+
+- 原生 Android 客户端：Kotlin + Jetpack Compose + Media3/ExoPlayer。
+- 播放器使用原生 Media3；WebView 只用于必要的网页兼容场景，不作为主播放器。
+- 数据仅保存在本机；第一版不引入多用户、云同步、离线下载、投屏、弹幕等非目标功能。
+
+## 接口与安全
+
+- 先核对 LibreTV API 的实际请求和响应，再实现 UI；重点覆盖 `/api/status`、`/api/auth`、`/api/search`、`/api/detail`、`/api/source-list`。
+- 密码、`ltv_session`、cookie、token 不写日志、不提交、不放进错误信息。
+- 网络错误、会话失效、空结果、片源失败都要有明确 UI 状态和重试路径。
+
+## 验证
+
+- 使用仓库的 Gradle wrapper；提交前至少运行：`./gradlew test`、`./gradlew lint`、`./gradlew assembleDebug`（以实际模块和脚本为准）。
+- 每个功能至少验证：正常路径、网络失败、会话失效、空结果或无片源。
+- 修改播放器后验证 HLS、MP4、续播、切集、全屏/PiP 和代理重试。
+- 不能本地运行时，说明原因并列出 CI 应执行的命令。
+
+## 许可
+
+- 仓库使用 GPL-3.0；复用第三方代码时保留版权、来源和许可证说明。

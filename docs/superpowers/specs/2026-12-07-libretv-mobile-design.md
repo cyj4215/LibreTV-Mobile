@@ -252,14 +252,15 @@ com.cyj4215.libretvmobile
 - `compileSdk = 36`
 - `targetSdk = 36`
 - `minSdk = 26`
-- Compose BOM：2026.05.01（Compose UI 1.11.2）
-- Navigation Compose：2.10.2
+- Compose BOM：2026.03.01（Compose UI 1.10.6）
+- Navigation Compose：2.9.8
+- Lifecycle Compose：2.10.0
 - DataStore Preferences：1.3.0
 - Media3：1.11.1（`media3-exoplayer`、`media3-exoplayer-hls`、`media3-ui`、`media3-datasource-okhttp`）
-- OkHttp：5.5.1
-- Coil Compose：3.6.3
+- OkHttp：5.3.2
+- Coil Compose：3.3.0
 - Kotlin Coroutines：1.10.2
-- 测试：JUnit 4.13.2、OkHttp MockWebServer 5.5.1、Compose UI Test
+- 测试：JUnit 4.13.2、OkHttp MockWebServer 5.3.2、Compose UI Test
 - 版本通过 `gradle/libs.versions.toml` 集中管理。
 
 选择较新的稳定依赖但避免 Compose 1.12+ 对 `compileSdk 37` 的新要求。
