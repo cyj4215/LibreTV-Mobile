@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
+import com.cyj4215.libretvmobile.data.api.LiveChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +28,7 @@ class LivePlayerController(
     dataSourceFactory: DataSource.Factory,
     private val proxyUrlBuilder: (String) -> String,
     private val mediaProbe: HttpMediaProbe? = null,
+    private val onChannelSelected: (LiveChannel) -> Unit = {},
 ) : PlaybackSession {
     override val mode: PlaybackMode = PlaybackMode.LIVE
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -178,6 +180,7 @@ class LivePlayerController(
         if (index !in request.channels.indices) return
         sequence.currentIndex = index
         currentUrl = request.channels[index].url
+        onChannelSelected(request.channels[index])
         proxyAttempted = false
         endedHandled = false
         progressiveFallbackTried = false

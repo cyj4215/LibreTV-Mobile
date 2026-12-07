@@ -31,6 +31,16 @@ object WebFallbackContract {
     fun isAllowedTarget(serverBaseUrl: String, targetUrl: String): Boolean =
         UrlNormalizer.isSameOrigin(serverBaseUrl, targetUrl)
 
+    fun isSupportedTarget(serverBaseUrl: String, targetUrl: String): Boolean {
+        if (!isAllowedTarget(serverBaseUrl, targetUrl)) return false
+        val base = UrlNormalizer.normalizeBaseUrl(serverBaseUrl).getOrNull()
+            ?.toHttpUrl()
+            ?: return false
+        val target = runCatching { targetUrl.toHttpUrl() }.getOrNull() ?: return false
+        val basePath = base.encodedPath.trimEnd('/')
+        return target.encodedPath == "$basePath/watch" || target.encodedPath == "$basePath/live"
+    }
+
     fun watchUrl(
         serverBaseUrl: String,
         request: PlaybackRequest.Vod,

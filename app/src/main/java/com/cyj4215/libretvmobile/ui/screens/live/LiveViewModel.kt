@@ -114,12 +114,13 @@ class LiveViewModel(
 
     fun buildPlaybackRequest(channel: LiveChannel): PlaybackRequest.Live {
         val content = _state.value as? LiveUiState.Content
-        val channels = content?.channels ?: listOf(channel)
-        val index = channels.indexOfFirst { it.url == channel.url }.coerceAtLeast(0)
+        val catalogChannels = content?.channels ?: listOf(channel)
+        val catalogIndex = catalogChannels.indexOfFirst { it.url == channel.url }
+        val channels = if (catalogIndex >= 0) catalogChannels else listOf(channel)
         return PlaybackRequest.Live(
             title = channel.name,
             channels = channels,
-            initialIndex = index,
+            initialIndex = catalogIndex.coerceAtLeast(0),
             epg = content?.epgByChannel?.get(channel.url),
         )
     }

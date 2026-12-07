@@ -73,6 +73,20 @@ class LiveRepositoryTest {
     }
 
     @Test
+    fun loadCatalog_allSourcesFail_returnsFailureInsteadOfEmptyChannelList() = runTest {
+        val support = support()
+        val source = liveSource("bad", "https://live.example/bad.m3u")
+        support.preferences.setLiveSources(listOf(source))
+        val api = FakeApi()
+        api.livePlaylists[source.url] = ApiResult.NetworkFailure("bad source")
+        val repository = support.repository(api)
+
+        val result = repository.loadCatalog()
+
+        assertTrue(result is ApiResult.NetworkFailure)
+    }
+
+    @Test
     fun loadEpg_usesSourceEpgAndTvgId() = runTest {
         val support = support()
         val api = FakeApi()

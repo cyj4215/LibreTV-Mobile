@@ -26,5 +26,7 @@ class FallbackAsyncImageTest {
         composeRule.onNodeWithText("封").assertIsDisplayed()
         assertEquals(1, nextFallbackIndex(0, 2))
         assertEquals(1, nextFallbackIndex(1, 2))
+        assertEquals(true, hasMoreFallbackCandidates(0, 2))
+        assertEquals(false, hasMoreFallbackCandidates(1, 2))
     }
 }

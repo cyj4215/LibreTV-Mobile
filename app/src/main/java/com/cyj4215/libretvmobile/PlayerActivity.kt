@@ -113,6 +113,11 @@ class PlayerActivity : ComponentActivity() {
                     dataSourceFactory = PlaybackHttp.liveDataSourceFactory(client),
                     proxyUrlBuilder = { original -> PlaybackHttp.liveProxyUrl(baseUrl, original) },
                     mediaProbe = mediaProbe,
+                    onChannelSelected = { channel ->
+                        lifecycleScope.launch {
+                            container.liveRepository.rememberChannel(channel)
+                        }
+                    },
                 )
             }
             if (PlayerLifecyclePolicy.shouldPauseOnCreation(lifecycle.currentState)) {
@@ -235,7 +240,7 @@ class PlayerActivity : ComponentActivity() {
         }
         runCatching {
             val target = WebFallbackContract.fallbackUrl(baseUrl, request, index)
-            require(WebFallbackContract.isAllowedTarget(baseUrl, target)) { "网页兜底地址不在服务器同源范围" }
+            require(WebFallbackContract.isSupportedTarget(baseUrl, target)) { "网页兜底地址不是受支持的播放页面" }
             startActivity(
                 Intent(this, WebFallbackActivity::class.java)
                     .putExtra(WebFallbackContract.EXTRA_URL, target)

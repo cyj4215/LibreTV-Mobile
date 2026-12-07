@@ -22,9 +22,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +77,6 @@ fun LiveScreen(
     onLoadEpg: (LiveChannel) -> Unit = {},
     onOpenChannel: (LiveChannel) -> Unit = {},
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
     PaperScaffold(
         title = "直播",
         subtitle = "频道与节目单",
@@ -114,11 +110,8 @@ fun LiveScreen(
                 ) {
                     item {
                         OutlinedTextField(
-                            value = query,
-                            onValueChange = {
-                                query = it
-                                onQueryChanged(it)
-                            },
+                            value = state.query,
+                            onValueChange = onQueryChanged,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("搜索频道或节目") },

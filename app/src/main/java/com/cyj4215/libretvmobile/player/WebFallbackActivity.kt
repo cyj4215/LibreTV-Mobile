@@ -100,9 +100,12 @@ class WebFallbackActivity : ComponentActivity() {
                 return@launch
             }
             val configuredOrigin = WebFallbackContract.serverOrigin(baseUrl)
-            if (configuredOrigin != origin || !WebFallbackContract.isAllowedTarget(baseUrl, target)) {
+            if (
+                configuredOrigin != origin ||
+                !WebFallbackContract.isSupportedTarget(baseUrl, target)
+            ) {
                 loading = false
-                errorMessage = "网页兼容播放仅允许打开当前 LibreTV 服务器"
+                errorMessage = "网页兼容播放仅允许打开当前 LibreTV 服务器的 /watch 或 /live 页面"
                 return@launch
             }
             val cookie = container.sessionStore.readCookie()

@@ -112,6 +112,30 @@ class LiveViewModelTest {
         }
     }
 
+    @Test
+    fun staleLastChannel_isPlayedAsSingleChannelInsteadOfFirstChannel() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = repository()
+            val stale = LiveChannel(
+                id = "removed",
+                name = "已移除频道",
+                url = "https://stream.example/removed.m3u8",
+            )
+            repo.lastChannel = stale
+            val viewModel = LiveViewModel(repo)
+            advanceUntilIdle()
+
+            val request = viewModel.buildPlaybackRequest(stale) as PlaybackRequest.Live
+
+            assertEquals(listOf(stale.url), request.channels.map { it.url })
+            assertEquals(0, request.initialIndex)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun repository(
         epgResult: ApiResult<LiveEpg> = ApiResult.Success(
             LiveEpg(

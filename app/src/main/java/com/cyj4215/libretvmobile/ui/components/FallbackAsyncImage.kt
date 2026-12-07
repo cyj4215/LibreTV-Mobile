@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -23,7 +24,8 @@ fun FallbackAsyncImage(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     var index by remember(candidates) { mutableIntStateOf(0) }
-    val model = candidates.getOrNull(index)
+    var exhausted by remember(candidates) { mutableStateOf(false) }
+    val model = if (exhausted) null else candidates.getOrNull(index)
     if (model == null) {
         Box(
             modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
@@ -43,10 +45,17 @@ fun FallbackAsyncImage(
         modifier = modifier,
         contentScale = contentScale,
         onError = {
-            index = nextFallbackIndex(index, candidates.size)
+            if (hasMoreFallbackCandidates(index, candidates.size)) {
+                index = nextFallbackIndex(index, candidates.size)
+            } else {
+                exhausted = true
+            }
         },
     )
 }
 
 fun nextFallbackIndex(current: Int, size: Int): Int =
-    if (current < size - 1) current + 1 else current
+    if (hasMoreFallbackCandidates(current, size)) current + 1 else current
+
+fun hasMoreFallbackCandidates(current: Int, size: Int): Boolean =
+    current >= 0 && current < size - 1

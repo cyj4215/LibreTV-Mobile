@@ -135,9 +135,11 @@ class LiveRepositoryImpl(
         val groups = mutableSetOf<String>()
         val seen = mutableSetOf<String>()
         var failures = 0
+        var successfulSources = 0
         sources.forEach { source ->
             when (val loaded = api.livePlaylist(source.url, force)) {
                 is ApiResult.Success -> {
+                    successfulSources++
                     groups += loaded.value.groups
                     loaded.value.channels.forEach { channel ->
                         val key = canonicalChannelUrl(channel.url)
@@ -157,6 +159,9 @@ class LiveRepositoryImpl(
                 is ApiResult.NetworkFailure -> failures++
                 is ApiResult.ParseFailure -> failures++
             }
+        }
+        if (sources.isNotEmpty() && successfulSources == 0 && failures > 0) {
+            return ApiResult.NetworkFailure("直播源加载失败，请检查网络或源地址后重试")
         }
         return ApiResult.Success(
             LiveCatalog(

@@ -83,7 +83,9 @@ class WebFallbackContractTest {
         val target = WebFallbackContract.fallbackUrl(base, request, 0)
 
         assertTrue(WebFallbackContract.isAllowedTarget(base, target))
+        assertTrue(WebFallbackContract.isSupportedTarget(base, target))
         assertFalse(WebFallbackContract.isAllowedTarget(base, "https://evil.example.com/watch"))
+        assertFalse(WebFallbackContract.isSupportedTarget(base, "https://tv.example.com/admin"))
         assertEquals("https://tv.example.com", WebFallbackContract.serverOrigin(base))
     }
 
