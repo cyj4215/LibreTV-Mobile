@@ -21,7 +21,11 @@ fun LoadingState(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CircularProgressIndicator()
-        Text(text = message, style = MaterialTheme.typography.bodyMedium)
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

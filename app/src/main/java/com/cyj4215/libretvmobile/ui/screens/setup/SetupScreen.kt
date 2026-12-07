@@ -11,10 +11,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +29,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.data.repository.ConnectionRepository
 import com.cyj4215.libretvmobile.ui.components.ErrorState
 import com.cyj4215.libretvmobile.ui.components.LoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 
 @Composable
 fun SetupRoute(
@@ -79,26 +78,18 @@ fun SetupScreen(
     onRetry: () -> Unit = {},
 ) {
     val busy = state is SetupUiState.Probing || state is SetupUiState.LoggingIn
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+    PaperScaffold(
+        title = "连接 LibreTV",
+        subtitle = "连接你自己的 VPS 服务，在原生播放器中观看资源。",
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Text(
-                text = "连接 LibreTV",
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            Text(
-                text = "连接你自己的 VPS 服务，在原生播放器中观看资源。",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
             OutlinedTextField(
                 value = serverUrl,
                 onValueChange = onServerChanged,
@@ -113,18 +104,16 @@ fun SetupScreen(
                 ),
             )
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "公网访问请使用 HTTPS。HTTP 仅适合可信局域网；密码和会话可能被同一网络中的其他人窃听。",
-                    modifier = Modifier.padding(14.dp),
-                    color = if (serverUrl.startsWith("http://", ignoreCase = true)) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            Text(
+                text = "公网访问请使用 HTTPS。HTTP 仅适合可信局域网；密码和会话可能被同一网络中的其他人窃听。",
+                modifier = Modifier.fillMaxWidth(),
+                color = if (serverUrl.startsWith("http://", ignoreCase = true)) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
 
             if (passwordRequired) {
                 OutlinedTextField(

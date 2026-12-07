@@ -31,10 +31,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.BuildConfig
 import com.cyj4215.libretvmobile.data.local.HistoryActions
+import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
 import com.cyj4215.libretvmobile.ui.components.ErrorState
 import com.cyj4215.libretvmobile.ui.components.LoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperTabs
 
 @Composable
 fun SettingsRoute(
@@ -60,6 +62,7 @@ fun SettingsRoute(
         onBack = onBack,
         onAutoplayNextChanged = viewModel::setAutoplayNext,
         onResumeEnabledChanged = viewModel::setResumeEnabled,
+        onThemeModeChanged = viewModel::setThemeMode,
         onClearHistory = viewModel::clearHistory,
         onLogout = {
             logoutRequested = true
@@ -74,6 +77,7 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
     onAutoplayNextChanged: (Boolean) -> Unit = {},
     onResumeEnabledChanged: (Boolean) -> Unit = {},
+    onThemeModeChanged: (ThemeMode) -> Unit = {},
     onClearHistory: () -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
@@ -133,6 +137,22 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
+                        }
+                    }
+
+                    Card {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("主题", style = MaterialTheme.typography.titleMedium)
+                            PaperTabs(
+                                labels = listOf("纸上影单", "墨黑", "跟随系统"),
+                                selectedIndex = state.themeMode.ordinal,
+                                onSelect = { index ->
+                                    ThemeMode.entries.getOrNull(index)?.let(onThemeModeChanged)
+                                },
+                            )
                         }
                     }
 
