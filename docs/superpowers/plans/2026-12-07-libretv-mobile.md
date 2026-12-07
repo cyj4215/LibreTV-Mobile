@@ -714,7 +714,11 @@ sealed interface SearchUiState {
     data class Error(val message: String) : SearchUiState
 }
 
-class SearchViewModel(repository: LibreTvRepository) : ViewModel() {
+interface SearchRepository {
+    suspend fun search(keyword: String): ApiResult<SearchResult>
+}
+
+class SearchViewModel(repository: SearchRepository) : ViewModel() {
     val state: StateFlow<SearchUiState>
     fun search(query: String)
     fun retry()

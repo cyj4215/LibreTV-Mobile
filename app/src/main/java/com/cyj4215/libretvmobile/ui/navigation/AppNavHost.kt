@@ -1,5 +1,6 @@
 package com.cyj4215.libretvmobile.ui.navigation
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,19 +8,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.di.AppContainer
+import com.cyj4215.libretvmobile.ui.screens.home.HomeRoute
+import com.cyj4215.libretvmobile.ui.screens.search.SearchRoute
 import com.cyj4215.libretvmobile.ui.screens.setup.SetupRoute
 
 private object Routes {
     const val SETUP = "setup"
     const val HOME = "home"
+    const val SEARCH = "search?query={query}"
+    const val DETAIL = "detail/{item}"
+    const val SOURCES = "sources"
+    const val SETTINGS = "settings"
+
+    fun search(query: String): String = "search?query=${Uri.encode(query)}"
+    fun detail(item: SearchItem): String = "detail/${SearchItemRouteCodec.encode(item)}"
 }
 
 @Composable
@@ -39,29 +53,89 @@ fun AppNavHost(container: AppContainer) {
                 },
             )
         }
+
         composable(Routes.HOME) {
-            PlaceholderHomeScreen()
+            HomeRoute(
+                historyStore = container.historyStore,
+                onSearch = { query -> navController.navigate(Routes.search(query)) },
+                onOpenHistory = { entry ->
+                    val item = SearchItem(
+                        sourceKey = entry.source.key,
+                        sourceName = entry.source.name,
+                        sourceUrl = entry.source.url,
+                        vodId = entry.vodId,
+                        name = entry.title,
+                        pic = entry.cover,
+                        typeName = "",
+                        year = "",
+                        area = "",
+                        remarks = "",
+                    )
+                    navController.navigate(Routes.detail(item))
+                },
+                onSources = { navController.navigate(Routes.SOURCES) },
+                onSettings = { navController.navigate(Routes.SETTINGS) },
+            )
+        }
+
+        composable(
+            route = Routes.SEARCH,
+            arguments = listOf(navArgument("query") { type = NavType.StringType; defaultValue = "" }),
+        ) { entry ->
+            val query = entry.arguments?.getString("query").orEmpty()
+            SearchRoute(
+                repository = container.repository,
+                initialQuery = query,
+                onBack = navController::popBackStack,
+                onOpenItem = { item -> navController.navigate(Routes.detail(item)) },
+            )
+        }
+
+        composable(
+            route = Routes.DETAIL,
+            arguments = listOf(navArgument("item") { type = NavType.StringType }),
+        ) { entry ->
+            val encoded = entry.arguments?.getString("item").orEmpty()
+            val item = SearchItemRouteCodec.decode(encoded)
+            PlaceholderPage(
+                title = item?.name ?: "资源详情",
+                message = item?.sourceName ?: "详情页将在下一阶段接入",
+                onBack = navController::popBackStack,
+            )
+        }
+
+        composable(Routes.SOURCES) {
+            PlaceholderPage("片源管理", "片源管理将在后续任务接入", navController::popBackStack)
+        }
+
+        composable(Routes.SETTINGS) {
+            PlaceholderPage("设置", "设置将在后续任务接入", navController::popBackStack)
         }
     }
 }
 
 @Composable
-private fun PlaceholderHomeScreen() {
+private fun PlaceholderPage(
+    title: String,
+    message: String,
+    onBack: () -> Unit,
+) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(text = "LibreTV Mobile", style = MaterialTheme.typography.headlineMedium)
+            Text(text = title, style = MaterialTheme.typography.headlineMedium)
             Text(
-                text = "服务器已连接",
-                modifier = Modifier.padding(top = 12.dp),
+                text = message,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge,
             )
+            TextButton(onClick = onBack) { Text("返回") }
         }
     }
 }

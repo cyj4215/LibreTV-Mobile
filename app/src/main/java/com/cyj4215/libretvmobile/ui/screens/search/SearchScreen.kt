@@ -1,0 +1,227 @@
+package com.cyj4215.libretvmobile.ui.screens.search
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import coil3.compose.AsyncImage
+import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.data.repository.SearchRepository
+import com.cyj4215.libretvmobile.ui.components.ErrorState
+import com.cyj4215.libretvmobile.ui.components.LoadingState
+
+@Composable
+fun SearchRoute(
+    repository: SearchRepository,
+    initialQuery: String,
+    onBack: () -> Unit,
+    onOpenItem: (SearchItem) -> Unit,
+) {
+    val factory = viewModelFactory {
+        initializer { SearchViewModel(repository) }
+    }
+    val viewModel: SearchViewModel = viewModel(factory = factory)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+
+    LaunchedEffect(initialQuery) {
+        if (initialQuery.isNotBlank()) viewModel.search(initialQuery)
+    }
+
+    SearchScreen(
+        query = query,
+        state = state,
+        onQueryChanged = { query = it },
+        onSearch = { viewModel.search(query) },
+        onRetry = viewModel::retry,
+        onBack = onBack,
+        onOpenItem = onOpenItem,
+    )
+}
+
+@Composable
+fun SearchScreen(
+    query: String,
+    state: SearchUiState,
+    onQueryChanged: (String) -> Unit = {},
+    onSearch: () -> Unit = {},
+    onRetry: () -> Unit = {},
+    onBack: () -> Unit = {},
+    onOpenItem: (SearchItem) -> Unit = {},
+) {
+    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onBack) { Text("返回") }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChanged,
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text("搜索") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                )
+            }
+
+            when (state) {
+                is SearchUiState.Idle -> Text(
+                    text = "输入关键词开始搜索",
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                is SearchUiState.Loading -> LoadingState(
+                    message = "正在搜索多个片源…",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                is SearchUiState.Error -> ErrorState(
+                    message = state.message,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    onAction = onRetry,
+                )
+                is SearchUiState.Success -> {
+                    if (state.failedSources > 0) {
+                        Text(
+                            text = "有 ${state.failedSources} 个片源暂时不可用",
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (state.groups.isEmpty()) {
+                        Text(
+                            text = "没有找到相关影片",
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(state.groups, key = { "${it.title}|${it.preferredItem.year}" }) { group ->
+                                SearchGroupRow(group = group, onClick = { onOpenItem(group.preferredItem) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchGroupRow(
+    group: SearchGroup,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val posterModifier = Modifier
+                .size(width = 76.dp, height = 108.dp)
+                .clip(RoundedCornerShape(8.dp))
+            if (group.preferredItem.pic.isBlank()) {
+                Text(
+                    text = group.title.take(1),
+                    modifier = posterModifier,
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+            } else {
+                AsyncImage(
+                    model = group.preferredItem.pic,
+                    contentDescription = group.title,
+                    modifier = posterModifier,
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = group.title,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                val meta = listOf(group.preferredItem.year, group.preferredItem.typeName)
+                    .filter(String::isNotBlank)
+                    .joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = "${group.sources.size} 个来源",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (group.preferredItem.remarks.isNotBlank()) {
+                    Text(
+                        text = group.preferredItem.remarks,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}

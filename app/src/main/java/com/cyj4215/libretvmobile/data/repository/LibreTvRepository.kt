@@ -30,6 +30,10 @@ interface ConnectionRepository {
     suspend fun connect(baseUrl: String, password: String?): ConnectResult
 }
 
+interface SearchRepository {
+    suspend fun search(keyword: String): ApiResult<SearchResult>
+}
+
 typealias ApiFactory = (
     baseUrl: String,
     cookieProvider: () -> String?,
@@ -40,7 +44,7 @@ class LibreTvRepository(
     private val apiFactory: ApiFactory,
     private val preferences: AppPreferences,
     private val sessionStore: SecureSessionStore,
-) : ConnectionRepository {
+) : ConnectionRepository, SearchRepository {
     @Volatile
     private var cachedSources: List<SourceConfig> = emptyList()
 
@@ -119,7 +123,7 @@ class LibreTvRepository(
         return refreshSourcesInternal(api, status)
     }
 
-    suspend fun search(keyword: String): ApiResult<SearchResult> {
+    override suspend fun search(keyword: String): ApiResult<SearchResult> {
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
         val sources = preferences.sources.first().filter(SourceConfig::enabled)
         if (sources.isEmpty()) return ApiResult.ParseFailure("尚未配置可用片源")
