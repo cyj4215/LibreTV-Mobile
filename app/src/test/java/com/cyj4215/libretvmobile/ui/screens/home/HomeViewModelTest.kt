@@ -2,6 +2,7 @@ package com.cyj4215.libretvmobile.ui.screens.home
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.DiscoverCatalog
 import com.cyj4215.libretvmobile.data.api.ImageMode
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
@@ -11,6 +12,7 @@ import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.ServerDiscoveryDefaults
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -19,9 +21,11 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,105 +34,300 @@ import java.io.File
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest {
     @Test
-    fun home_loadsRecommendationsAndRecentHistory() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        Dispatchers.setMain(dispatcher)
-        try {
-            val preferences = preferences()
-            preferences.setServerUrl("https://tv.example.com")
-            preferences.setServerDiscoveryDefaults(ServerDiscoveryDefaults(imageMode = ImageMode.PROXY))
-            val history = history(entry())
-            val repo = FakeDiscoverRepository(
-                result = ApiResult.Success(listOf(item("繁花"))),
-            )
-
-            val viewModel = HomeViewModel(repo, history, preferences)
-            advanceUntilIdle()
-
-            val state = viewModel.state.value
-            assertEquals("繁花", state.items.single().title)
-            assertEquals(1, state.recentHistory.size)
-            assertEquals(ImageMode.PROXY, state.imageMode)
-            assertEquals("https://tv.example.com", state.serverBaseUrl)
-        } finally {
-            Dispatchers.resetMain()
+    fun home_loadsRecommendationsAndRecentHistory() = homeTest {
+        val preferences = preferences()
+        preferences.setServerUrl("https://tv.example.com")
+        preferences.setServerDiscoveryDefaults(ServerDiscoveryDefaults(imageMode = ImageMode.PROXY))
+        val history = history(entry())
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("繁花")))
         }
+
+        val viewModel = HomeViewModel(repo, history, preferences)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals("繁花", state.items.single().title)
+        assertEquals(1, state.recentHistory.size)
+        assertEquals(ImageMode.PROXY, state.imageMode)
+        assertEquals("https://tv.example.com", state.serverBaseUrl)
+        assertTrue(state.hasMore)
+        assertFalse(state.endReached)
     }
 
     @Test
-    fun home_recommendationFailure_keepsHistoryAndSearchState() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        Dispatchers.setMain(dispatcher)
-        try {
-            val preferences = preferences()
-            preferences.setServerUrl("https://tv.example.com")
-            val history = history(entry())
-            val repo = FakeDiscoverRepository(result = ApiResult.NetworkFailure("网络失败"))
-
-            val viewModel = HomeViewModel(repo, history, preferences)
-            advanceUntilIdle()
-
-            val state = viewModel.state.value
-            assertNotNull(state.error)
-            assertEquals(1, state.recentHistory.size)
-            assertEquals("https://tv.example.com", state.serverBaseUrl)
-        } finally {
-            Dispatchers.resetMain()
+    fun home_recommendationFailure_keepsHistoryAndSearchState() = homeTest {
+        val preferences = preferences()
+        preferences.setServerUrl("https://tv.example.com")
+        val history = history(entry())
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.NetworkFailure("网络失败")
         }
+
+        val viewModel = HomeViewModel(repo, history, preferences)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertNotNull(state.error)
+        assertEquals(1, state.recentHistory.size)
+        assertEquals("https://tv.example.com", state.serverBaseUrl)
+        assertFalse(state.hasMore)
     }
 
     @Test
-    fun selectPreference_reloadsFeed() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        Dispatchers.setMain(dispatcher)
-        try {
-            val repo = FakeDiscoverRepository(result = ApiResult.Success(emptyList()))
-            val preferences = preferences()
-            preferences.setServerUrl("https://tv.example.com")
-            val viewModel = HomeViewModel(repo, history(), preferences)
-            advanceUntilIdle()
+    fun selectPreference_reloadsFeed() = homeTest {
+        val repo = FakeDiscoverRepository()
+        val preferences = preferences()
+        preferences.setServerUrl("https://tv.example.com")
+        val viewModel = HomeViewModel(repo, history(), preferences)
+        advanceUntilIdle()
 
-            viewModel.selectPreference(
-                RecommendPreference(
-                    source = RecommendSource.DOUBAN,
-                    doubanType = "tv",
-                    doubanTag = "国产剧",
-                ),
-            )
-            advanceUntilIdle()
+        viewModel.selectPreference(
+            RecommendPreference(
+                source = RecommendSource.DOUBAN,
+                doubanType = "tv",
+                doubanTag = "国产剧",
+            ),
+        )
+        advanceUntilIdle()
 
-            assertEquals(2, repo.loadCalls)
-            assertEquals("tv", repo.lastPreference?.doubanType)
-            assertEquals("国产剧", repo.lastPreference?.doubanTag)
-        } finally {
-            Dispatchers.resetMain()
-        }
+        assertEquals(listOf(0, 0), repo.requestedPageStarts)
+        assertEquals("tv", repo.lastPreference?.doubanType)
+        assertEquals("国产剧", repo.lastPreference?.doubanTag)
     }
 
     @Test
-    fun nestedSelectionsUpdatePreferenceAndReload() = runTest {
+    fun nestedSelectionsUpdatePreferenceAndReload() = homeTest {
+        val repo = FakeDiscoverRepository()
+        val preferences = preferences()
+        preferences.setServerUrl("https://tv.example.com")
+        val viewModel = HomeViewModel(repo, history(), preferences)
+        advanceUntilIdle()
+
+        viewModel.setDoubanType("tv")
+        advanceUntilIdle()
+        viewModel.setDoubanTag("国产剧")
+        advanceUntilIdle()
+        viewModel.setBangumiWeekday(3)
+        advanceUntilIdle()
+        viewModel.setHotListId("baidu_teleplay")
+        advanceUntilIdle()
+
+        assertEquals("tv", repo.lastPreference?.doubanType)
+        assertEquals("国产剧", repo.lastPreference?.doubanTag)
+        assertEquals(3, repo.lastPreference?.bangumiWeekday)
+        assertEquals("douban_movie_weekly", repo.lastPreference?.hotListId)
+    }
+
+    @Test
+    fun firstPage_reportsHasMoreForNonEmptyDoubanPage() = homeTest {
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("A")))
+        }
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertTrue(state.hasMore)
+        assertFalse(state.endReached)
+        assertEquals(listOf(0), repo.requestedPageStarts)
+    }
+
+    @Test
+    fun loadMore_appendsUniqueItemsAndRequestsNextFifty() = homeTest {
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("A"), item("B")))
+            pageResults[DiscoverCatalog.DOUBAN_PAGE_SIZE] = ApiResult.Success(listOf(item("B"), item("C")))
+        }
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf(0, 50), repo.requestedPageStarts)
+        assertEquals(listOf("A", "B", "C"), state.items.map { it.title })
+        assertTrue(state.hasMore)
+    }
+
+    @Test
+    fun shortPage_advancesByConfiguredPageSize() = homeTest {
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("A")))
+            pageResults[50] = ApiResult.Success(listOf(item("B")))
+            pageResults[100] = ApiResult.Success(emptyList())
+        }
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf(0, 50, 100), repo.requestedPageStarts)
+        assertEquals(listOf("A", "B"), viewModel.state.value.items.map { it.title })
+    }
+
+    @Test
+    fun emptyPage_finishesPagination() = homeTest {
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("A")))
+            pageResults[50] = ApiResult.Success(emptyList())
+        }
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("A"), state.items.map { it.title })
+        assertFalse(state.hasMore)
+        assertTrue(state.endReached)
+    }
+
+    @Test
+    fun repeatedPage_finishesPagination() = homeTest {
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("A")))
+            pageResults[50] = ApiResult.Success(listOf(item("A")))
+        }
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("A"), state.items.map { it.title })
+        assertFalse(state.hasMore)
+        assertTrue(state.endReached)
+    }
+
+    @Test
+    fun loadMoreFailure_keepsItemsAndRetriesSameOffset() = homeTest {
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("A")))
+            pageResults[50] = ApiResult.NetworkFailure("网络失败")
+        }
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        var state = viewModel.state.value
+        assertEquals(listOf("A"), state.items.map { it.title })
+        assertEquals("网络失败", state.loadMoreError)
+        assertTrue(state.hasMore)
+
+        repo.pageResults[50] = ApiResult.Success(listOf(item("B")))
+        viewModel.retryLoadMore()
+        advanceUntilIdle()
+
+        state = viewModel.state.value
+        assertEquals(listOf(0, 50, 50), repo.requestedPageStarts)
+        assertEquals(listOf("A", "B"), state.items.map { it.title })
+        assertEquals(null, state.loadMoreError)
+    }
+
+    @Test
+    fun switchFilter_resetsPagination() = homeTest {
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("A")))
+        }
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        viewModel.setDoubanType("tv")
+        advanceUntilIdle()
+
+        assertEquals(listOf(0, 0), repo.requestedPageStarts)
+        assertEquals("tv", repo.lastPreference?.doubanType)
+        assertEquals("热门", repo.lastPreference?.doubanTag)
+    }
+
+    @Test
+    fun setDoubanType_resetsInvalidTagToHot() = homeTest {
+        val repo = FakeDiscoverRepository(
+            preference = RecommendPreference(
+                source = RecommendSource.DOUBAN,
+                doubanType = "movie",
+                doubanTag = "欧美",
+            ),
+        )
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        viewModel.setDoubanType("tv")
+        advanceUntilIdle()
+
+        assertEquals("热门", repo.lastPreference?.doubanTag)
+    }
+
+    @Test
+    fun setHotListId_normalizesLegacyBaidu() = homeTest {
+        val repo = FakeDiscoverRepository()
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        advanceUntilIdle()
+
+        viewModel.setHotListId("baidu_teleplay")
+        advanceUntilIdle()
+
+        assertEquals(RecommendSource.HOT_LIST, repo.lastPreference?.source)
+        assertEquals("douban_movie_weekly", repo.lastPreference?.hotListId)
+    }
+
+    @Test
+    fun staleLoadResult_isIgnoredAfterPreferenceSwitch() = homeTest {
+        val oldRequest = CompletableDeferred<ApiResult<List<RecommendItem>>>()
+        val repo = FakeDiscoverRepository().apply {
+            loadHandler = { preference, pageStart ->
+                if (preference.doubanType == "movie" && pageStart == 0) {
+                    oldRequest.await()
+                } else {
+                    ApiResult.Success(listOf(item("新剧")))
+                }
+            }
+        }
+        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+            setServerUrl("https://tv.example.com")
+        })
+        runCurrent()
+
+        viewModel.setDoubanType("tv")
+        advanceUntilIdle()
+        oldRequest.complete(ApiResult.Success(listOf(item("旧电影"))))
+        advanceUntilIdle()
+
+        assertEquals(listOf("新剧"), viewModel.state.value.items.map { it.title })
+    }
+
+    private fun homeTest(block: suspend TestScope.() -> Unit) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
-            val repo = FakeDiscoverRepository(result = ApiResult.Success(emptyList()))
-            val preferences = preferences()
-            preferences.setServerUrl("https://tv.example.com")
-            val viewModel = HomeViewModel(repo, history(), preferences)
-            advanceUntilIdle()
-
-            viewModel.setDoubanType("tv")
-            advanceUntilIdle()
-            viewModel.setDoubanTag("国产剧")
-            advanceUntilIdle()
-            viewModel.setBangumiWeekday(3)
-            advanceUntilIdle()
-            viewModel.setHotListId("baidu_teleplay")
-            advanceUntilIdle()
-
-            assertEquals("tv", repo.lastPreference?.doubanType)
-            assertEquals("国产剧", repo.lastPreference?.doubanTag)
-            assertEquals(3, repo.lastPreference?.bangumiWeekday)
-            assertEquals("baidu_teleplay", repo.lastPreference?.hotListId)
+            block()
         } finally {
             Dispatchers.resetMain()
         }
@@ -167,15 +366,16 @@ class HomeViewModelTest {
         title = title,
         cover = "",
         rating = "8.7",
-        isTv = true,
+        isTv = false,
     )
 
     private class FakeDiscoverRepository(
-        var result: ApiResult<List<RecommendItem>>,
+        var preference: RecommendPreference = RecommendPreference(RecommendSource.DOUBAN),
     ) : DiscoverRepository {
-        var preference = RecommendPreference(RecommendSource.HOT_LIST)
-        var loadCalls = 0
+        val pageResults = mutableMapOf<Int, ApiResult<List<RecommendItem>>>()
+        val requestedPageStarts = mutableListOf<Int>()
         var lastPreference: RecommendPreference? = null
+        var loadHandler: (suspend (RecommendPreference, Int) -> ApiResult<List<RecommendItem>>)? = null
 
         override suspend fun currentPreference(): RecommendPreference = preference
 
@@ -187,9 +387,11 @@ class HomeViewModelTest {
             preference: RecommendPreference,
             pageStart: Int,
         ): ApiResult<List<RecommendItem>> {
-            loadCalls++
+            requestedPageStarts += pageStart
             lastPreference = preference
-            return result
+            return loadHandler?.invoke(preference, pageStart)
+                ?: pageResults[pageStart]
+                ?: ApiResult.Success(emptyList())
         }
     }
 

@@ -3,6 +3,7 @@ package com.cyj4215.libretvmobile.ui.screens.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.DiscoverCatalog
 import com.cyj4215.libretvmobile.data.api.ImageMode
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
@@ -11,6 +12,7 @@ import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,8 +27,12 @@ data class HomeUiState(
     val recentHistory: List<HistoryEntry> = emptyList(),
     val items: List<RecommendItem> = emptyList(),
     val loading: Boolean = true,
+    val loadingMore: Boolean = false,
     val error: String? = null,
+    val loadMoreError: String? = null,
     val empty: Boolean = false,
+    val hasMore: Boolean = false,
+    val endReached: Boolean = false,
     val serverBaseUrl: String = "",
     val imageMode: ImageMode = ImageMode.DIRECT,
 )
@@ -39,6 +45,10 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
+    private val loadedKeys = linkedSetOf<String>()
+    private var nextPageStart = 0
+    private var loadJob: Job? = null
+
     init {
         historyStore.history
             .onEach { history -> _state.update { it.copy(recentHistory = history) } }
@@ -47,24 +57,27 @@ class HomeViewModel(
     }
 
     fun refresh() {
-        val preference = _state.value.preference
-        viewModelScope.launch { load(preference) }
+        reload(_state.value.preference, persist = false)
     }
 
     fun selectPreference(preference: RecommendPreference) {
-        viewModelScope.launch {
-            discoverRepository.setPreference(preference)
-            _state.update { it.copy(preference = preference) }
-            load(preference)
-        }
+        reload(DiscoverCatalog.normalize(preference), persist = true)
     }
 
     fun setDoubanType(type: String) {
-        selectPreference(_state.value.preference.copy(source = RecommendSource.DOUBAN, doubanType = type))
+        val preference = _state.value.preference.copy(
+            source = RecommendSource.DOUBAN,
+            doubanType = type,
+        )
+        selectPreference(preference)
     }
 
     fun setDoubanTag(tag: String) {
-        selectPreference(_state.value.preference.copy(source = RecommendSource.DOUBAN, doubanTag = tag))
+        val preference = _state.value.preference.copy(
+            source = RecommendSource.DOUBAN,
+            doubanTag = tag,
+        )
+        selectPreference(preference)
     }
 
     fun setBangumiWeekday(weekday: Int?) {
@@ -77,11 +90,48 @@ class HomeViewModel(
     }
 
     fun setHotListId(id: String) {
-        selectPreference(_state.value.preference.copy(source = RecommendSource.HOT_LIST, hotListId = id))
+        selectPreference(
+            _state.value.preference.copy(
+                source = RecommendSource.HOT_LIST,
+                hotListId = id,
+            ),
+        )
+    }
+
+    fun loadMore() {
+        val snapshot = _state.value
+        if (
+            snapshot.preference.source != RecommendSource.DOUBAN ||
+            snapshot.loading ||
+            snapshot.loadingMore ||
+            !snapshot.hasMore ||
+            snapshot.loadMoreError != null
+        ) {
+            return
+        }
+
+        val preference = snapshot.preference
+        val pageStart = nextPageStart
+        loadJob?.cancel()
+        _state.update { it.copy(loadingMore = true, loadMoreError = null) }
+        loadJob = viewModelScope.launch {
+            when (val result = discoverRepository.load(preference, pageStart)) {
+                is ApiResult.Success -> appendPage(preference, result.value)
+                is ApiResult.HttpFailure -> failLoadMore(preference, result.message)
+                is ApiResult.NetworkFailure -> failLoadMore(preference, result.message)
+                is ApiResult.ParseFailure -> failLoadMore(preference, result.message)
+            }
+        }
+    }
+
+    fun retryLoadMore() {
+        if (_state.value.loadMoreError == null) return
+        _state.update { it.copy(loadMoreError = null) }
+        loadMore()
     }
 
     private suspend fun loadInitial() {
-        val preference = discoverRepository.currentPreference()
+        val preference = DiscoverCatalog.normalize(discoverRepository.currentPreference())
         val baseUrl = preferences.serverUrl.first()
         val imageMode = preferences.serverDiscoveryDefaults.first()?.imageMode ?: ImageMode.DIRECT
         _state.update {
@@ -91,35 +141,113 @@ class HomeViewModel(
                 imageMode = imageMode,
             )
         }
-        load(preference)
+        reload(preference, persist = false)
     }
 
-    private suspend fun load(preference: RecommendPreference) {
-        _state.update { it.copy(loading = true, error = null) }
-        when (val result = discoverRepository.load(preference)) {
-            is ApiResult.Success -> {
-                _state.update {
-                    it.copy(
-                        items = result.value,
-                        loading = false,
-                        empty = result.value.isEmpty(),
-                        error = null,
-                    )
-                }
+    private fun reload(preference: RecommendPreference, persist: Boolean) {
+        val normalized = DiscoverCatalog.normalize(preference)
+        loadJob?.cancel()
+        loadedKeys.clear()
+        nextPageStart = 0
+        _state.update {
+            it.copy(
+                preference = normalized,
+                items = emptyList(),
+                loading = true,
+                loadingMore = false,
+                error = null,
+                loadMoreError = null,
+                empty = false,
+                hasMore = false,
+                endReached = false,
+            )
+        }
+        loadJob = viewModelScope.launch {
+            if (persist) discoverRepository.setPreference(normalized)
+            when (val result = discoverRepository.load(normalized, pageStart = 0)) {
+                is ApiResult.Success -> applyFirstPage(normalized, result.value)
+                is ApiResult.HttpFailure -> failFirstPage(normalized, result.message)
+                is ApiResult.NetworkFailure -> failFirstPage(normalized, result.message)
+                is ApiResult.ParseFailure -> failFirstPage(normalized, result.message)
             }
-            is ApiResult.HttpFailure -> fail(result.message)
-            is ApiResult.NetworkFailure -> fail(result.message)
-            is ApiResult.ParseFailure -> fail(result.message)
         }
     }
 
-    private fun fail(message: String) {
+    private fun applyFirstPage(preference: RecommendPreference, items: List<RecommendItem>) {
+        if (_state.value.preference != preference) return
+        loadedKeys.clear()
+        items.forEach { loadedKeys += keyOf(it) }
+        val paged = preference.source == RecommendSource.DOUBAN
+        val hasMore = paged && items.isNotEmpty()
+        nextPageStart = if (paged) DiscoverCatalog.DOUBAN_PAGE_SIZE else 0
         _state.update {
             it.copy(
+                items = items,
                 loading = false,
-                error = message,
-                empty = it.items.isEmpty(),
+                loadingMore = false,
+                error = null,
+                loadMoreError = null,
+                empty = items.isEmpty(),
+                hasMore = hasMore,
+                endReached = paged && items.isEmpty(),
             )
         }
     }
+
+    private fun failFirstPage(preference: RecommendPreference, message: String) {
+        if (_state.value.preference != preference) return
+        _state.update {
+            it.copy(
+                items = emptyList(),
+                loading = false,
+                loadingMore = false,
+                error = message,
+                loadMoreError = null,
+                empty = true,
+                hasMore = false,
+                endReached = false,
+            )
+        }
+    }
+
+    private fun appendPage(preference: RecommendPreference, pageItems: List<RecommendItem>) {
+        if (_state.value.preference != preference) return
+        val newItems = pageItems.filter { loadedKeys.add(keyOf(it)) }
+        val hasNewItems = newItems.isNotEmpty()
+        if (pageItems.isNotEmpty() && hasNewItems) {
+            nextPageStart += DiscoverCatalog.DOUBAN_PAGE_SIZE
+            _state.update {
+                it.copy(
+                    items = it.items + newItems,
+                    loadingMore = false,
+                    loadMoreError = null,
+                    hasMore = true,
+                    endReached = false,
+                )
+            }
+        } else {
+            _state.update {
+                it.copy(
+                    items = it.items + newItems,
+                    loadingMore = false,
+                    loadMoreError = null,
+                    hasMore = false,
+                    endReached = true,
+                )
+            }
+        }
+    }
+
+    private fun failLoadMore(preference: RecommendPreference, message: String) {
+        if (_state.value.preference != preference) return
+        _state.update {
+            it.copy(
+                loadingMore = false,
+                loadMoreError = message,
+            )
+        }
+    }
+
+    private fun keyOf(item: RecommendItem): String =
+        item.id.trim().ifBlank { item.title.trim() }
 }
