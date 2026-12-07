@@ -6,6 +6,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+@UnstableApi
 class PlayerController(
     context: Context,
     private val request: PlaybackRequest,
@@ -87,6 +89,7 @@ class PlayerController(
                     )
                 }
                 when (playbackState) {
+                    Player.STATE_IDLE, Player.STATE_BUFFERING -> Unit
                     Player.STATE_READY -> applyResumeIfNeeded()
                     Player.STATE_ENDED -> handleEnded()
                 }

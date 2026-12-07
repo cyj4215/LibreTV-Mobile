@@ -13,8 +13,8 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun LoadingState(
-    message: String = "正在加载…",
     modifier: Modifier = Modifier,
+    message: String = "正在加载…",
 ) {
     Column(
         modifier = modifier.padding(24.dp),

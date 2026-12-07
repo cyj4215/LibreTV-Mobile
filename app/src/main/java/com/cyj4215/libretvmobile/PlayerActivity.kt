@@ -5,8 +5,10 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.graphics.Rect
 import android.util.Rational
 import android.widget.Toast
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -31,6 +33,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.util.UnstableApi
 import kotlin.math.roundToInt
 import com.cyj4215.libretvmobile.player.PlaybackContract
 import com.cyj4215.libretvmobile.player.PlaybackHttp
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@UnstableApi
 class PlayerActivity : ComponentActivity() {
     private var controller: PlayerController? = null
     private var errorText by mutableStateOf<String?>(null)
@@ -157,9 +161,15 @@ class PlayerActivity : ComponentActivity() {
             Toast.makeText(this, "当前设备不支持画中画", Toast.LENGTH_SHORT).show()
             return
         }
-        val params = PictureInPictureParams.Builder()
+        val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational(16, 9))
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val sourceRect = Rect()
+            window.decorView.getGlobalVisibleRect(sourceRect)
+            builder.setAutoEnterEnabled(true)
+                .setSourceRectHint(sourceRect)
+        }
+        val params = builder.build()
         val entered = runCatching { enterPictureInPictureMode(params) }.getOrDefault(false)
         if (!entered) Toast.makeText(this, "无法进入画中画", Toast.LENGTH_SHORT).show()
     }
