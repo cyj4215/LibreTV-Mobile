@@ -30,7 +30,7 @@ object DiscoverCatalog {
     val tvTagGroups = listOf(
         DoubanTagGroup(
             label = "主题",
-            tags = listOf("热门", "最新", "经典", "豆瓣高分"),
+            tags = listOf("热门"),
         ),
         DoubanTagGroup(
             label = "地区 / 类型",

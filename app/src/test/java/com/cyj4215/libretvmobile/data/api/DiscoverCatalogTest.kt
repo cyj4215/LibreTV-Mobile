@@ -23,9 +23,12 @@ class DiscoverCatalogTest {
 
         assertTrue(
             tags.containsAll(
-                listOf("热门", "最新", "经典", "豆瓣高分", "国产剧", "日剧", "韩剧", "美剧", "英剧", "港剧", "日本动画", "综艺", "纪录片"),
+                listOf("热门", "国产剧", "日剧", "韩剧", "美剧", "英剧", "港剧", "日本动画", "综艺", "纪录片"),
             ),
         )
+        assertFalse(tags.contains("最新"))
+        assertFalse(tags.contains("经典"))
+        assertFalse(tags.contains("豆瓣高分"))
         assertFalse(tags.contains("欧美"))
         assertFalse(tags.contains("日本"))
     }
@@ -38,9 +41,9 @@ class DiscoverCatalogTest {
     }
 
     @Test
-    fun normalizeDoubanTag_mapsLegacyHighScoreAlias() {
+    fun normalizeDoubanTag_mapsLegacyHighScoreAliasForMoviesOnly() {
         assertEquals("豆瓣高分", DiscoverCatalog.normalizeDoubanTag("movie", "高分"))
-        assertEquals("豆瓣高分", DiscoverCatalog.normalizeDoubanTag("tv", "高分"))
+        assertEquals("热门", DiscoverCatalog.normalizeDoubanTag("tv", "高分"))
     }
 
     @Test
