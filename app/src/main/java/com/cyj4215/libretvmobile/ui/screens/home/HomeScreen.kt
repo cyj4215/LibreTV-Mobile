@@ -106,6 +106,9 @@ fun HomeScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    LaunchedEffect(state.preference) {
+        listState.scrollToItem(0)
+    }
     AutoLoadMoreEffect(
         state = state,
         listState = listState,
