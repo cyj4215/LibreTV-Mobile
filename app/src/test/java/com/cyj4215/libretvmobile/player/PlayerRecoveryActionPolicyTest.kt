@@ -1,0 +1,134 @@
+package com.cyj4215.libretvmobile.player
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlayerRecoveryActionPolicyTest {
+    @Test
+    fun networkError_retriesThenUsesProxy() {
+        val actions = policyActions(PlaybackErrorKind.NETWORK)
+
+        assertEquals(PlaybackRecoveryAction.RETRY, actions.primary)
+        assertEquals(PlaybackRecoveryAction.RETRY_PROXY, actions.secondary)
+        assertTrue(PlaybackRecoveryAction.SWITCH_SOURCE in actions.all)
+        assertTrue(PlaybackRecoveryAction.BACK in actions.all)
+    }
+
+    @Test
+    fun sessionError_reloginThenBack() {
+        val actions = policyActions(PlaybackErrorKind.SESSION)
+
+        assertEquals(PlaybackRecoveryAction.RELOGIN, actions.primary)
+        assertEquals(PlaybackRecoveryAction.BACK, actions.secondary)
+    }
+
+    @Test
+    fun httpError_switchesSourceThenEpisode() {
+        val actions = policyActions(PlaybackErrorKind.HTTP, hasNext = true)
+
+        assertEquals(PlaybackRecoveryAction.SWITCH_SOURCE, actions.primary)
+        assertEquals(PlaybackRecoveryAction.SWITCH_EPISODE, actions.secondary)
+        assertTrue(PlaybackRecoveryAction.BACK in actions.all)
+    }
+
+    @Test
+    fun containerError_prefersWebFallback() {
+        val actions = policyActions(
+            PlaybackErrorKind.CONTAINER,
+            hasNext = true,
+            webFallbackAvailable = true,
+        )
+
+        assertEquals(PlaybackRecoveryAction.WEB_FALLBACK, actions.primary)
+        assertEquals(PlaybackRecoveryAction.SWITCH_SOURCE, actions.secondary)
+        assertTrue(PlaybackRecoveryAction.SWITCH_EPISODE in actions.all)
+    }
+
+    @Test
+    fun codecError_prefersWebFallback() {
+        val actions = policyActions(
+            PlaybackErrorKind.CODEC,
+            hasNext = true,
+            webFallbackAvailable = true,
+        )
+
+        assertEquals(PlaybackRecoveryAction.WEB_FALLBACK, actions.primary)
+        assertEquals(PlaybackRecoveryAction.SWITCH_SOURCE, actions.secondary)
+        assertTrue(PlaybackRecoveryAction.SWITCH_EPISODE in actions.all)
+    }
+
+    @Test
+    fun manifestError_retriesProxyThenUsesWebFallback() {
+        val actions = policyActions(
+            PlaybackErrorKind.MANIFEST,
+            hasNext = true,
+            webFallbackAvailable = true,
+        )
+
+        assertEquals(PlaybackRecoveryAction.RETRY_PROXY, actions.primary)
+        assertEquals(PlaybackRecoveryAction.WEB_FALLBACK, actions.secondary)
+        assertTrue(PlaybackRecoveryAction.SWITCH_SOURCE in actions.all)
+        assertTrue(PlaybackRecoveryAction.BACK in actions.all)
+    }
+
+    @Test
+    fun liveOffline_retriesThenSwitchesChannel() {
+        val actions = policyActions(PlaybackErrorKind.LIVE_OFFLINE, isLive = true)
+
+        assertEquals(PlaybackRecoveryAction.RETRY, actions.primary)
+        assertEquals(PlaybackRecoveryAction.SWITCH_CHANNEL, actions.secondary)
+    }
+
+    @Test
+    fun liveHttpError_switchesChannelThenRetries() {
+        val actions = policyActions(PlaybackErrorKind.HTTP, isLive = true, hasNext = true)
+
+        assertEquals(PlaybackRecoveryAction.SWITCH_CHANNEL, actions.primary)
+        assertEquals(PlaybackRecoveryAction.RETRY, actions.secondary)
+        assertFalse(PlaybackRecoveryAction.SWITCH_SOURCE in actions.all)
+        assertFalse(PlaybackRecoveryAction.SWITCH_EPISODE in actions.all)
+    }
+
+    @Test
+    fun noNextEpisode_neverOffersSwitchEpisode() {
+        listOf(PlaybackErrorKind.HTTP, PlaybackErrorKind.CONTAINER, PlaybackErrorKind.CODEC).forEach { kind ->
+            val actions = policyActions(
+                errorKind = kind,
+                hasNext = false,
+                webFallbackAvailable = true,
+            )
+
+            assertFalse("$kind should not offer SWITCH_EPISODE", PlaybackRecoveryAction.SWITCH_EPISODE in actions.all)
+        }
+    }
+
+    @Test
+    fun unavailableWebFallback_isNeverOffered() {
+        listOf(PlaybackErrorKind.MANIFEST, PlaybackErrorKind.CONTAINER, PlaybackErrorKind.CODEC).forEach { kind ->
+            val actions = policyActions(
+                errorKind = kind,
+                hasNext = true,
+                webFallbackAvailable = false,
+            )
+
+            assertFalse("$kind should not offer WEB_FALLBACK", PlaybackRecoveryAction.WEB_FALLBACK in actions.all)
+        }
+    }
+
+    private fun policyActions(
+        errorKind: PlaybackErrorKind?,
+        isLive: Boolean = false,
+        hasNext: Boolean = true,
+        webFallbackAvailable: Boolean = false,
+    ): PlayerRecoveryActions = PlayerRecoveryActionPolicy.actions(
+        errorKind = errorKind,
+        isLive = isLive,
+        hasNext = hasNext,
+        webFallbackAvailable = webFallbackAvailable,
+    )
+
+    private val PlayerRecoveryActions.all: List<PlaybackRecoveryAction>
+        get() = listOfNotNull(primary, secondary) + more
+}

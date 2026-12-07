@@ -2,6 +2,7 @@ package com.cyj4215.libretvmobile.player
 
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.flow.StateFlow
 
@@ -73,7 +74,19 @@ object PlaybackSessionContract {
     }
 }
 
+@UnstableApi
 internal fun PlaybackException.toPlaybackErrorKind(mode: PlaybackMode): PlaybackErrorKind {
+    var cause: Throwable? = this
+    while (cause != null) {
+        if (cause is HttpDataSource.InvalidResponseCodeException) {
+            when (cause.responseCode) {
+                401 -> return PlaybackErrorKind.SESSION
+                403, 404 -> return PlaybackErrorKind.HTTP
+            }
+        }
+        cause = cause.cause
+    }
+
     if (errorCode == PlaybackException.ERROR_CODE_END_OF_PLAYLIST) {
         return if (mode == PlaybackMode.LIVE) PlaybackErrorKind.LIVE_OFFLINE else PlaybackErrorKind.NETWORK
     }
@@ -109,7 +122,7 @@ internal fun playbackErrorMessage(errorKind: PlaybackErrorKind): String = when (
     PlaybackErrorKind.MANIFEST -> "播放清单解析失败，可尝试网页兼容播放"
     PlaybackErrorKind.HTTP -> "播放请求被服务器拒绝，请检查会话或片源"
     PlaybackErrorKind.LIVE_OFFLINE -> "直播频道可能已失效，请重试或换台"
-    PlaybackErrorKind.SESSION -> "会话已失效，请返回重新登录"
+    PlaybackErrorKind.SESSION -> "登录已过期，请重新登录"
     PlaybackErrorKind.NETWORK -> "网络连接失败，已尝试服务端代理"
 }
 
