@@ -136,6 +136,9 @@ git commit -m "feat: add player gesture policy"
 - `doubleTapRight_forwardsTenSeconds`
   - 在右侧区域双击。
   - 断言 `seekCalls` 收到 `+10_000` 对应的目标位置。
+- `doubleTapWithUnknownDuration_doesNotSeekOrConsume`
+  - `durationMs = 0` 时在左右区域双击。
+  - 断言不调用 `onSeek`，且不消费 seek 手势。
 - `doubleTapTopGuard_doesNothing`
   - 在顶部 16dp 内双击。
   - 断言所有播放器回调为空。
@@ -145,6 +148,13 @@ git commit -m "feat: add player gesture policy"
 - `verticalDragRight_targetsVolume`
   - 从右侧向上滑动。
   - 断言收到 `VerticalGestureTarget.VOLUME`。
+- `horizontalDragWithUnknownDuration_doesNotSeekOrConsume`
+  - `durationMs = 0` 时水平拖动。
+  - 断言不调用 `onSeek`，且不消费 seek 手势。
+- `calculatePlayerGestureInsets_addsBottomPaddingToNavigationInset`
+  - 断言底部安全区为 `navigationBarsBottom + 16dp`。
+- `calculatePlayerGestureInsets_keepsSixteenDpBottomFloor`
+  - 断言导航栏 inset 为 0 时仍保留 16dp 底部安全区。
 
 - [ ] **Step 2: 运行测试确认失败**
 
@@ -167,16 +177,16 @@ Expected: FAIL，因为当前 overlay 仍使用左右半屏双击和两个检测
 - 没有第二次按下时执行单击 `onTap`。
 - 中间区长按触发 `onLongPressStart`，松开触发 `onLongPressEnd`。
 - 拖拽超过阈值后用 `PlayerGesturePolicy.dragAxis` 锁定方向。
-- 水平拖拽只在 `canSeek=true` 时更新预览并最终调用 `onSeek`。
+- 水平拖拽只在 `canSeek=true` 且 `durationMs > 0` 时更新预览并最终调用 `onSeek`；未知时长不调用回调、不消费 seek 手势。
 - 垂直拖拽只对左右区域调用 `onVerticalChange`；中间区不响应。
 - 垂直目标由按下时的区域决定，不能使用当前手指位置重新判断。
 - 只有识别为播放器手势后才调用 `change.consume()`。
 
 在 `PlayerScreen.kt` 中：
 
-- 使用 `WindowInsets.systemBars` 和 `LocalDensity` 计算 `PlayerGestureInsets`。
+- 使用 `WindowInsets.systemBars` 取顶部 inset、`WindowInsets.navigationBars` 取底部 inset，并通过 `LocalDensity` 计算 `PlayerGestureInsets`。
 - 顶部安全区至少为 `max(statusBarsTop, 24dp) + 8dp`。
-- 底部安全区至少为 `max(navigationBarsBottom, 16dp)`。
+- 底部安全区为 `navigationBarsBottom + 16dp`，并以 16dp 为最低值。
 - 左右安全区固定为 16dp。
 - 将 `session::togglePlayPause` 传给 `onPlayPause`。
 
@@ -209,6 +219,7 @@ git commit -m "feat: unify player gesture handling"
 - Create: `app/src/main/java/com/cyj4215/libretvmobile/player/PlayerRecoveryActionPolicy.kt`
 - Test: `app/src/test/java/com/cyj4215/libretvmobile/player/PlaybackErrorMappingTest.kt`
 - Test: `app/src/test/java/com/cyj4215/libretvmobile/player/PlayerRecoveryActionPolicyTest.kt`
+- Test: `app/src/test/java/com/cyj4215/libretvmobile/player/PlaybackRetryPreparationTest.kt`
 
 **Interfaces:**
 - Produces:
@@ -216,6 +227,7 @@ git commit -m "feat: unify player gesture handling"
   - `data class PlayerRecoveryActions(val primary: PlaybackRecoveryAction, val secondary: PlaybackRecoveryAction? = null, val more: List<PlaybackRecoveryAction> = emptyList())`
   - `object PlayerRecoveryActionPolicy { fun actions(errorKind: PlaybackErrorKind?, isLive: Boolean, hasNext: Boolean, webFallbackAvailable: Boolean): PlayerRecoveryActions }`
   - `PlaybackErrorKind.SESSION` 由 HTTP 401 映射产生。
+- `PlaybackSession` 增加真实的 `retryWithProxy()`；`RETRY_PROXY` 不得复用普通直连重试。
 
 - [ ] **Step 1: 写失败测试**
 
@@ -235,7 +247,7 @@ git commit -m "feat: unify player gesture handling"
 - 401：主操作为 `RELOGIN`，次操作为 `BACK`。
 - 403/404：主操作为 `SWITCH_SOURCE`，次操作为 `SWITCH_EPISODE`。
 - 容器/解码错误：主操作为 `WEB_FALLBACK`。
-- 直播断开：主操作为 `RETRY`，次操作为 `SWITCH_CHANNEL`。
+- 直播断开：主操作为 `SWITCH_CHANNEL`，次操作为 `RETRY`；直播网络错误仍以 `RETRY` 为主、`SWITCH_CHANNEL` 为次。
 - 无下一集时 `SWITCH_EPISODE` 不出现在动作中。
 
 - [ ] **Step 2: 运行测试确认失败**
@@ -256,6 +268,7 @@ Expected: FAIL，因为 401 映射和动作策略尚不存在。
 - `responseCode == 401` -> `PlaybackErrorKind.SESSION`。
 - `responseCode == 403 || responseCode == 404` -> `PlaybackErrorKind.HTTP`。
 - 更新 `PlaybackErrorKind.SESSION` 文案为“登录已过期，请重新登录”。
+- 在播放会话中实现强制代理重试准备：`RETRY_PROXY` 使用代理 URL，并将代理尝试状态置为已尝试。
 
 在 `PlayerRecoveryActionPolicy.kt` 中按设计文档 5.1 的错误矩阵返回动作。
 
@@ -338,7 +351,7 @@ Expected: FAIL，因为 `DetailViewModel` 仍先清空为 `Loading`，并同步�
 - 另起协程加载替代来源，更新 `alternativesLoading` 和 `alternativesError`。
 - `switchSource` 若当前为 `Success`，只设置 `switchingSource=true` 和 `sourceError=null`。
 - 新来源失败时恢复旧 `Success`，写入 `sourceError`。
-- 新来源成功时替换 `detail`、`currentItem` 和 `alternatives`。
+- 新来源成功时替换 `detail` 和 `currentItem`，并把旧来源重新加入 `alternatives`；去重且排除新来源。
 - 替代来源请求失败不改变主详情。
 
 在 `DetailScreen` 中：
@@ -346,7 +359,7 @@ Expected: FAIL，因为 `DetailViewModel` 仍先清空为 `Loading`，并同步�
 - 主详情始终渲染已有内容。
 - `switchingSource` 显示局部 loading。
 - `sourceError` 显示局部错误和“重试/关闭”。
-- `alternativesLoading` 和 `alternativesError` 只显示在“其他来源”区域。
+- `alternativesLoading` 和 `alternativesError` 只显示在“其他来源”区域；已有替代来源在这些状态下仍保持可见和可打开。
 
 - [ ] **Step 4: 运行测试确认通过**
 
@@ -387,7 +400,7 @@ git commit -m "fix: preserve detail state while switching sources"
 - `PlaybackContract` 新增 `EXTRA_ALTERNATIVES`，编码/解码 `SearchItem` 列表。
 - `DetailViewModel.buildPlaybackRequest` 把 `alternatives` 写入请求。
 - `PlayerScreen` 新增 `onSwitchSource: (SearchItem) -> Unit`。
-- `PlayerActivity` 新增 `switchSource(item)`：拉取新来源详情，保持当前剧集序号（越界时回到第 1 集），启动新的 `PlayerActivity` 并结束当前页面。
+- `PlayerActivity` 新增 `switchSource(item)`：拉取新来源详情，保持当前剧集序号（越界时回到第 1 集），启动新的 `PlayerActivity` 并结束当前页面；401 进入与“重新登录”相同的恢复目标保存路径。
 
 - [ ] **Step 1: 写失败测试**
 
@@ -433,7 +446,7 @@ Expected: FAIL，因为 `PlaybackRequest.Vod` 没有 `alternatives`。
 - 用 `container.repository.detail(item)` 拉取新详情。
 - 保持当前 `episodeIndex`，越界时 `coerceIn(0, episodes.lastIndex)`。
 - 启动新播放请求并 `finish()`。
-- 失败时用 Toast 提示“该来源暂不可用”，不结束当前播放器。
+- 非 401 失败时用 Toast 提示“该来源暂不可用”，不结束当前播放器；401 保存当前播放请求和索引，复用重新登录恢复路径，避免重复发送会话失效通知。
 
 - [ ] **Step 4: 运行测试确认通过**
 
@@ -510,6 +523,7 @@ Expected: JVM 测试 FAIL，因为恢复存储尚不存在；有设备/模拟器
   - 写入 `playbackRecoveryStore`。
   - 调用 `container.notifySessionExpired()`。
   - `finish()` 当前播放器。
+- `PlayerActivity.switchSource()` 收到 `HttpFailure(401)` 时复用上述恢复目标保存逻辑，但不再重复调用 `container.notifySessionExpired()`，因为仓库请求已经触发会话失效通知。
 - `AppNavHost` 在 `SetupRoute.onConnected` 中：
   - 先 `consume()` pending request。
   - 有 pending 时启动 `PlaybackContract.toIntent`。
@@ -556,7 +570,8 @@ git commit -m "feat: restore playback after session reauthentication"
   - `actions: PlayerRecoveryActions`
   - `onAction: (PlaybackRecoveryAction) -> Unit`
 - `PlayerScreen` 将动作映射到：
-  - `session::retryCurrent`
+  - `RETRY` -> `session::retryCurrent`
+  - `RETRY_PROXY` -> `session::retryWithProxy`
   - `onRelogin`
   - `onSwitchSource`
   - `onSwitchEpisode`

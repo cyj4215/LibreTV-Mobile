@@ -69,7 +69,11 @@ class DetailViewModel(
                     _state.value = DetailUiState.Success(
                         detail = result.value,
                         currentItem = item,
-                        alternatives = current.alternatives.filterNot { sameSource(it, item) },
+                        alternatives = mergeAlternatives(
+                            previousItem = previousItem,
+                            existing = current.alternatives,
+                            currentItem = item,
+                        ),
                         alternativesLoading = true,
                     )
                     startAlternativesLoad(item)
@@ -167,7 +171,12 @@ class DetailViewModel(
             if (success.currentItem != item) return@launch
             _state.value = when (result) {
                 is ApiResult.Success -> success.copy(
-                    alternatives = result.value,
+                    alternatives = mergeAlternatives(
+                        previousItem = null,
+                        existing = success.alternatives,
+                        currentItem = item,
+                        loaded = result.value,
+                    ),
                     alternativesLoading = false,
                     alternativesError = null,
                 )
@@ -206,4 +215,13 @@ class DetailViewModel(
 
     private fun sameSource(first: SearchItem, second: SearchItem): Boolean =
         first.sourceKey == second.sourceKey && first.vodId == second.vodId
+
+    private fun mergeAlternatives(
+        previousItem: SearchItem?,
+        existing: List<SearchItem>,
+        currentItem: SearchItem,
+        loaded: List<SearchItem> = emptyList(),
+    ): List<SearchItem> = (listOfNotNull(previousItem) + existing + loaded)
+        .filterNot { sameSource(it, currentItem) }
+        .distinctBy { it.sourceKey to it.vodId }
 }

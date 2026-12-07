@@ -79,6 +79,30 @@ class PlayerGesturePolicyTest {
         assertEquals(DragAxis.NONE, PlayerGesturePolicy.dragAxis(5f, 5f, 10f))
     }
 
+    @Test
+    fun calculatePlayerGestureInsets_addsBottomPaddingToNavigationInset() {
+        val insets = calculatePlayerGestureInsets(
+            topSystemBarsPx = 20f,
+            bottomNavigationBarsPx = 30f,
+            density = 2f,
+        )
+
+        assertEquals(64f, insets.topPx, 0.001f)
+        assertEquals(62f, insets.bottomPx, 0.001f)
+        assertEquals(32f, insets.sidePx, 0.001f)
+    }
+
+    @Test
+    fun calculatePlayerGestureInsets_keepsSixteenDpBottomFloor() {
+        val insets = calculatePlayerGestureInsets(
+            topSystemBarsPx = 0f,
+            bottomNavigationBarsPx = 0f,
+            density = 2f,
+        )
+
+        assertEquals(32f, insets.bottomPx, 0.001f)
+    }
+
     private fun insets(topPx: Float, bottomPx: Float, sidePx: Float): PlayerGestureInsets =
         PlayerGestureInsets(topPx = topPx, bottomPx = bottomPx, sidePx = sidePx)
 }

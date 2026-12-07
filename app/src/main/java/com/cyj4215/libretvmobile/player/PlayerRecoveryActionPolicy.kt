@@ -137,8 +137,8 @@ object PlayerRecoveryActionPolicy {
         }
 
         PlaybackErrorKind.LIVE_OFFLINE -> PlayerRecoveryActions(
-            primary = PlaybackRecoveryAction.RETRY,
-            secondary = PlaybackRecoveryAction.SWITCH_CHANNEL,
+            primary = PlaybackRecoveryAction.SWITCH_CHANNEL,
+            secondary = PlaybackRecoveryAction.RETRY,
             more = listOf(PlaybackRecoveryAction.BACK),
         )
     }.withAvailableActions(

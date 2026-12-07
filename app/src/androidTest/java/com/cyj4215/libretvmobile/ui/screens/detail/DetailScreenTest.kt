@@ -3,6 +3,7 @@ package com.cyj4215.libretvmobile.ui.screens.detail
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.api.VideoInfo
@@ -43,9 +44,46 @@ class DetailScreenTest {
         composeRule.onNodeWithText("剧集（2）").assertIsDisplayed()
     }
 
+    @Test
+    fun alternativesLoading_keepsExistingAlternativesVisible() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                DetailScreen(
+                    state = successState(
+                        alternatives = listOf(alternativeItem()),
+                        alternativesLoading = true,
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("其他来源（1）").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("源 B").assertIsDisplayed()
+    }
+
+    @Test
+    fun alternativesError_keepsExistingAlternativesVisible() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                DetailScreen(
+                    state = successState(
+                        alternatives = listOf(alternativeItem()),
+                        alternativesError = "搜索失败",
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("其他来源（1）").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("源 B").assertIsDisplayed()
+        composeRule.onNodeWithText("其他来源加载失败：搜索失败").assertIsDisplayed()
+    }
+
     private fun successState(
         sourceError: String? = null,
         alternativesLoading: Boolean = false,
+        alternatives: List<SearchItem> = emptyList(),
+        alternativesError: String? = null,
     ): DetailUiState.Success = DetailUiState.Success(
         detail = VideoDetail(
             episodes = listOf(
@@ -74,8 +112,22 @@ class DetailScreenTest {
             area = "中国大陆",
             remarks = "更新中",
         ),
-        alternatives = emptyList(),
+        alternatives = alternatives,
         sourceError = sourceError,
         alternativesLoading = alternativesLoading,
+        alternativesError = alternativesError,
+    )
+
+    private fun alternativeItem(): SearchItem = SearchItem(
+        sourceKey = "b",
+        sourceName = "源 B",
+        sourceUrl = "https://b.example.com/api.php/provide/vod",
+        vodId = "2",
+        name = "测试剧集",
+        pic = "",
+        typeName = "剧情",
+        year = "2026",
+        area = "中国大陆",
+        remarks = "更新中",
     )
 }

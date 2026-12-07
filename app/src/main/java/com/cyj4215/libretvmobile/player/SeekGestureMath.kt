@@ -10,14 +10,16 @@ class GestureSeekResolver(
 ) {
     fun currentPosition(): Long = stateProvider().positionMs
 
-    fun doubleTap(forward: Boolean): Long {
+    fun doubleTap(forward: Boolean): Long? {
         val current = stateProvider()
+        if (current.durationMs <= 0) return null
         val delta = if (forward) 10_000L else -10_000L
         return SeekGestureMath.doubleTapSeek(current.positionMs, delta, current.durationMs)
     }
 
-    fun dragSeek(startMs: Long, dragFraction: Float): DragResult {
+    fun dragSeek(startMs: Long, dragFraction: Float): DragResult? {
         val current = stateProvider()
+        if (current.durationMs <= 0) return null
         return SeekGestureMath.dragSeek(startMs, dragFraction, current.durationMs)
     }
 }

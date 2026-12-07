@@ -190,8 +190,17 @@ class VodPlayerController(
     }
 
     override fun retryCurrent() {
+        retryCurrent(forceProxy = false)
+    }
+
+    override fun retryWithProxy() {
+        retryCurrent(forceProxy = true)
+    }
+
+    private fun retryCurrent(forceProxy: Boolean) {
         val savedPosition = _state.value.positionMs
-        proxyAttempted = false
+        val preparation = preparePlaybackRetry(currentUrl, forceProxy, proxyUrlBuilder)
+        proxyAttempted = preparation.proxyAttempted
         resumeApplied = false
         pendingResumeMs = savedPosition
         endedHandled = false
@@ -204,7 +213,8 @@ class VodPlayerController(
                 isBuffering = true,
             )
         }
-        prepareUrl(currentUrl)
+        if (forceProxy) showMessage("正在切换服务端代理")
+        prepareUrl(preparation.url)
     }
 
     override fun release() {

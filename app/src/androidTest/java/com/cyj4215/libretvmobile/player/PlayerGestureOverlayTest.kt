@@ -76,6 +76,24 @@ class PlayerGestureOverlayTest {
     }
 
     @Test
+    fun doubleTapWithUnknownDuration_doesNotSeekOrConsume() {
+        val recorder = setOverlay(durationMs = 0)
+
+        composeRule.onNodeWithTag(OVERLAY_TAG).performTouchInput {
+            doubleClick(Offset(width * 0.15f, height * 0.5f))
+            doubleClick(Offset(width * 0.85f, height * 0.5f))
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertTrue(recorder.seekCalls.isEmpty())
+            assertTrue(recorder.consumedEvents.none { it })
+            assertEquals(0, recorder.playPauseCalls)
+            assertEquals(0, recorder.tapCalls)
+        }
+    }
+
+    @Test
     fun doubleTapTopGuard_doesNothingAndDoesNotConsume() {
         val recorder = setOverlay()
 
@@ -256,6 +274,26 @@ class PlayerGestureOverlayTest {
     }
 
     @Test
+    fun horizontalDragWithUnknownDuration_doesNotSeekOrConsume() {
+        val recorder = setOverlay(durationMs = 0)
+
+        composeRule.onNodeWithTag(OVERLAY_TAG).performTouchInput {
+            swipe(
+                start = Offset(width * 0.4f, height * 0.5f),
+                end = Offset(width * 0.6f, height * 0.5f),
+                durationMillis = 250,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertTrue(recorder.seekCalls.isEmpty())
+            assertTrue(recorder.verticalTargets.isEmpty())
+            assertTrue(recorder.consumedEvents.none { it })
+        }
+    }
+
+    @Test
     fun liveDoubleTap_seeksNothingAndCenterTogglesPlayPause() {
         val recorder = setOverlay(isLive = true)
 
@@ -345,6 +383,7 @@ class PlayerGestureOverlayTest {
         canSeek: Boolean = true,
         canChangeSpeed: Boolean = true,
         isLive: Boolean = false,
+        durationMs: Long = 120_000,
     ): Recorder {
         val recorder = Recorder()
         composeRule.setContent {
@@ -371,7 +410,7 @@ class PlayerGestureOverlayTest {
                         },
                 ) {
                     PlayerGestureOverlay(
-                        state = testState(),
+                        state = testState(durationMs = durationMs),
                         canSeek = canSeek,
                         canChangeSpeed = canChangeSpeed,
                         isLive = isLive,
@@ -389,14 +428,14 @@ class PlayerGestureOverlayTest {
         return recorder
     }
 
-    private fun testState(): PlayerUiState = PlayerUiState(
+    private fun testState(durationMs: Long): PlayerUiState = PlayerUiState(
         title = "测试视频",
         episodeIndex = 0,
         episodeCount = 1,
         isPlaying = true,
         isBuffering = false,
         positionMs = 30_000,
-        durationMs = 120_000,
+        durationMs = durationMs,
         bufferedMs = 60_000,
         speed = 1f,
         aspectMode = AspectMode.FIT,

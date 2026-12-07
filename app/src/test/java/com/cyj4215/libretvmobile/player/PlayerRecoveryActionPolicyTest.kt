@@ -75,8 +75,16 @@ class PlayerRecoveryActionPolicyTest {
     }
 
     @Test
-    fun liveOffline_retriesThenSwitchesChannel() {
+    fun liveOffline_switchesChannelThenRetries() {
         val actions = policyActions(PlaybackErrorKind.LIVE_OFFLINE, isLive = true)
+
+        assertEquals(PlaybackRecoveryAction.SWITCH_CHANNEL, actions.primary)
+        assertEquals(PlaybackRecoveryAction.RETRY, actions.secondary)
+    }
+
+    @Test
+    fun liveNetwork_retriesThenSwitchesChannel() {
+        val actions = policyActions(PlaybackErrorKind.NETWORK, isLive = true)
 
         assertEquals(PlaybackRecoveryAction.RETRY, actions.primary)
         assertEquals(PlaybackRecoveryAction.SWITCH_CHANNEL, actions.secondary)

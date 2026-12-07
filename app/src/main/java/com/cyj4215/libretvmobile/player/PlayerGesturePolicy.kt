@@ -9,6 +9,19 @@ data class PlayerGestureInsets(
     val sidePx: Float,
 )
 
+internal fun calculatePlayerGestureInsets(
+    topSystemBarsPx: Float,
+    bottomNavigationBarsPx: Float,
+    density: Float,
+): PlayerGestureInsets {
+    val dp = { value: Float -> value * density }
+    return PlayerGestureInsets(
+        topPx = maxOf(topSystemBarsPx, dp(24f)) + dp(8f),
+        bottomPx = maxOf(bottomNavigationBarsPx, 0f) + dp(16f),
+        sidePx = dp(16f),
+    )
+}
+
 enum class GestureZone {
     SYSTEM_GUARD,
     LEFT,

@@ -49,8 +49,24 @@ interface PlaybackSession {
 
     fun retryCurrent()
 
+    fun retryWithProxy()
+
     fun release()
 }
+
+internal data class PlaybackRetryPreparation(
+    val url: String,
+    val proxyAttempted: Boolean,
+)
+
+internal fun preparePlaybackRetry(
+    currentUrl: String,
+    forceProxy: Boolean,
+    proxyUrlBuilder: (String) -> String,
+): PlaybackRetryPreparation = PlaybackRetryPreparation(
+    url = if (forceProxy) proxyUrlBuilder(currentUrl) else currentUrl,
+    proxyAttempted = forceProxy,
+)
 
 fun PlaybackMode.supportsSeeking(): Boolean = this == PlaybackMode.VOD
 

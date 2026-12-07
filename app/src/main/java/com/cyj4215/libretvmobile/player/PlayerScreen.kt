@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -50,13 +51,12 @@ fun PlayerScreen(
     val state by session.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val systemBars = WindowInsets.systemBars
-    val gestureInsets = with(density) {
-        PlayerGestureInsets(
-            topPx = maxOf(systemBars.getTop(this), 24.dp.roundToPx()).toFloat() + 8.dp.toPx(),
-            bottomPx = maxOf(systemBars.getBottom(this), 16.dp.roundToPx()).toFloat(),
-            sidePx = 16.dp.toPx(),
-        )
-    }
+    val navigationBars = WindowInsets.navigationBars
+    val gestureInsets = calculatePlayerGestureInsets(
+        topSystemBarsPx = systemBars.getTop(density).toFloat(),
+        bottomNavigationBarsPx = navigationBars.getBottom(density).toFloat(),
+        density = density.density,
+    )
     var episodeSheetVisible by remember { mutableStateOf(false) }
     var channelSheetVisible by remember { mutableStateOf(false) }
     var sourceSheetVisible by remember { mutableStateOf(false) }
@@ -126,10 +126,10 @@ fun PlayerScreen(
             state = state,
             isLive = session.isLive,
             insets = gestureInsets,
-            canSeek = session.canSeek,
+            canSeek = session.canSeek && state.durationMs > 0,
             canChangeSpeed = session.canChangeSpeed,
             onTap = session::toggleControls,
-            onSeek = session::seekTo,
+            onSeek = { position -> if (state.durationMs > 0) session.seekTo(position) },
             onPlayPause = session::togglePlayPause,
             onVerticalChange = { target, delta ->
                 when (target) {
@@ -252,9 +252,8 @@ fun PlayerScreen(
                     actions = recoveryActions,
                     onAction = { action ->
                         when (action) {
-                            PlaybackRecoveryAction.RETRY,
-                            PlaybackRecoveryAction.RETRY_PROXY,
-                            -> session.retryCurrent()
+                            PlaybackRecoveryAction.RETRY -> session.retryCurrent()
+                            PlaybackRecoveryAction.RETRY_PROXY -> session.retryWithProxy()
 
                             PlaybackRecoveryAction.SWITCH_SOURCE -> {
                                 if (!session.isLive && alternatives.isNotEmpty()) {

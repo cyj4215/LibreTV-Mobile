@@ -154,7 +154,16 @@ class LivePlayerController(
     }
 
     override fun retryCurrent() {
-        proxyAttempted = false
+        retryCurrent(forceProxy = false)
+    }
+
+    override fun retryWithProxy() {
+        retryCurrent(forceProxy = true)
+    }
+
+    private fun retryCurrent(forceProxy: Boolean) {
+        val preparation = preparePlaybackRetry(currentUrl, forceProxy, proxyUrlBuilder)
+        proxyAttempted = preparation.proxyAttempted
         endedHandled = false
         progressiveFallbackTried = false
         _state.update {
@@ -165,7 +174,8 @@ class LivePlayerController(
                 isBuffering = true,
             )
         }
-        prepareUrl(currentUrl)
+        if (forceProxy) showMessage("正在切换直播代理")
+        prepareUrl(preparation.url)
     }
 
     override fun release() {

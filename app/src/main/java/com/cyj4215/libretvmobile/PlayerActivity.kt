@@ -154,7 +154,7 @@ class PlayerActivity : ComponentActivity() {
                         },
                         onSwitchSource = ::switchSource,
                         onSwitchEpisode = created::playIndex,
-                        onRelogin = ::relogin,
+                        onRelogin = { relogin() },
                     )
                 }
             }
@@ -302,7 +302,13 @@ class PlayerActivity : ComponentActivity() {
                     startActivity(PlaybackContract.toIntent(this@PlayerActivity, nextRequest))
                     finish()
                 }
-                is ApiResult.HttpFailure,
+                is ApiResult.HttpFailure -> {
+                    if (isSessionExpiredFailure(result)) {
+                        relogin(notifySessionExpired = false)
+                    } else {
+                        Toast.makeText(this@PlayerActivity, "该来源暂不可用", Toast.LENGTH_SHORT).show()
+                    }
+                }
                 is ApiResult.NetworkFailure,
                 is ApiResult.ParseFailure,
                 -> Toast.makeText(this@PlayerActivity, "该来源暂不可用", Toast.LENGTH_SHORT).show()
@@ -310,21 +316,13 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun relogin() {
+    private fun relogin(notifySessionExpired: Boolean = true) {
         val request = activeRequest ?: return
         val currentIndex = controller?.state?.value?.episodeIndex ?: request.initialIndex
-        val recoveryRequest = when (request) {
-            is PlaybackRequest.Vod -> request.copy(
-                initialIndex = currentIndex.coerceIn(request.episodes.indices),
-            )
-
-            is PlaybackRequest.Live -> request.copy(
-                initialIndex = currentIndex.coerceIn(request.channels.indices),
-            )
-        }
+        val recoveryRequest = request.withCurrentPlaybackIndex(currentIndex)
         val container = (application as LibreTvApplication).container
         container.playbackRecoveryStore.set(recoveryRequest)
-        container.notifySessionExpired()
+        if (notifySessionExpired) container.notifySessionExpired()
         finish()
     }
 

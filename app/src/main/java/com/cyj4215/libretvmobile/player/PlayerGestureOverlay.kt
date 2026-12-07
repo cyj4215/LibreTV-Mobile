@@ -46,6 +46,9 @@ fun PlayerGestureOverlay(
     val scope = rememberCoroutineScope()
     val latestState = rememberUpdatedState(state)
     val resolver = remember { GestureSeekResolver { latestState.value } }
+    val hasKnownDuration = state.durationMs > 0
+
+    fun canSeekNow(): Boolean = canSeek && latestState.value.durationMs > 0
 
     fun showTransientHint(value: String) {
         hint = value
@@ -58,7 +61,7 @@ fun PlayerGestureOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(canSeek, canChangeSpeed, isLive, insets) {
+            .pointerInput(canSeek, canChangeSpeed, isLive, insets, hasKnownDuration) {
                 coroutineScope {
                     var pendingTap: PendingTap? = null
                     var pendingTapJob: Job? = null
@@ -76,15 +79,19 @@ fun PlayerGestureOverlay(
                     }
 
                     fun dispatchDoubleTap(zone: GestureZone) {
-                        when (PlayerGesturePolicy.doubleTapAction(zone, canSeek, isLive)) {
+                        when (PlayerGesturePolicy.doubleTapAction(zone, canSeekNow(), isLive)) {
                             DoubleTapAction.SEEK_BACK -> {
-                                onSeek(resolver.doubleTap(forward = false))
-                                showTransientHint("快退 10 秒")
+                                resolver.doubleTap(forward = false)?.let { position ->
+                                    onSeek(position)
+                                    showTransientHint("快退 10 秒")
+                                }
                             }
 
                             DoubleTapAction.SEEK_FORWARD -> {
-                                onSeek(resolver.doubleTap(forward = true))
-                                showTransientHint("快进 10 秒")
+                                resolver.doubleTap(forward = true)?.let { position ->
+                                    onSeek(position)
+                                    showTransientHint("快进 10 秒")
+                                }
                             }
 
                             DoubleTapAction.TOGGLE_PLAY_PAUSE -> onPlayPause()
@@ -153,11 +160,13 @@ fun PlayerGestureOverlay(
                                         when {
                                             longPressActive -> change.consume()
 
-                                            axis == DragAxis.HORIZONTAL && canSeek -> {
-                                                previewPositionMs?.let(onSeek)
-                                                dragHintActive = false
-                                                hint = null
-                                                change.consume()
+                                            axis == DragAxis.HORIZONTAL && canSeekNow() -> {
+                                                previewPositionMs?.let { position ->
+                                                    onSeek(position)
+                                                    dragHintActive = false
+                                                    hint = null
+                                                    change.consume()
+                                                }
                                             }
 
                                             axis == DragAxis.VERTICAL && verticalTarget != null -> {
@@ -172,7 +181,9 @@ fun PlayerGestureOverlay(
                                             }
 
                                             !moved -> {
-                                                change.consume()
+                                                if (zone == GestureZone.CENTER || canSeekNow()) {
+                                                    change.consume()
+                                                }
                                                 if (isSecondTap) {
                                                     dispatchDoubleTap(zone)
                                                 } else {
@@ -220,15 +231,17 @@ fun PlayerGestureOverlay(
 
                                     when (axis) {
                                         DragAxis.HORIZONTAL -> {
-                                            if (canSeek) {
+                                            if (canSeekNow()) {
                                                 val result = resolver.dragSeek(
                                                     startMs = startPositionMs,
                                                     dragFraction = totalDrag.x / width,
                                                 )
-                                                previewPositionMs = result.finalPositionMs
-                                                dragHintActive = true
-                                                hint = "跳转 ${formatClock(result.finalPositionMs)}"
-                                                change.consume()
+                                                if (result != null) {
+                                                    previewPositionMs = result.finalPositionMs
+                                                    dragHintActive = true
+                                                    hint = "跳转 ${formatClock(result.finalPositionMs)}"
+                                                    change.consume()
+                                                }
                                             }
                                         }
 

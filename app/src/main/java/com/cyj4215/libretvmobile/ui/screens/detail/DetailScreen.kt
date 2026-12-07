@@ -267,25 +267,34 @@ private fun DetailContent(
                         text = "其他来源",
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    when {
-                        state.alternativesLoading -> Row(
+                    if (state.alternatives.isNotEmpty()) {
+                        TextButton(onClick = { sourceDialogVisible = true }) {
+                            Text("其他来源（${state.alternatives.size}）")
+                        }
+                    }
+                    if (state.alternativesLoading) {
+                        Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Text(text = "正在加载其他来源…", style = MaterialTheme.typography.bodyMedium)
                         }
-                        state.alternativesError != null -> {
-                            Text(
-                                text = "其他来源加载失败：${state.alternativesError}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            TextButton(onClick = onRetryAlternatives) { Text("重试") }
-                        }
-                        else -> TextButton(onClick = { sourceDialogVisible = true }) {
-                            Text("其他来源（${state.alternatives.size}）")
-                        }
+                    }
+                    state.alternativesError?.let { error ->
+                        Text(
+                            text = "其他来源加载失败：$error",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = onRetryAlternatives) { Text("重试") }
+                    }
+                    if (
+                        state.alternatives.isEmpty() &&
+                        !state.alternativesLoading &&
+                        state.alternativesError == null
+                    ) {
+                        Text(text = "暂无其他来源", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

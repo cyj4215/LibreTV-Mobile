@@ -1,6 +1,7 @@
 package com.cyj4215.libretvmobile.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SeekGestureMathTest {
@@ -47,8 +48,19 @@ class SeekGestureMathTest {
         val resolver = GestureSeekResolver { current }
         current = baseState(positionMs = 50_000, durationMs = 100_000)
 
-        assertEquals(60_000, resolver.doubleTap(forward = true))
-        assertEquals(75_000, resolver.dragSeek(startMs = resolver.currentPosition(), dragFraction = 0.25f).finalPositionMs)
+        assertEquals(60_000, resolver.doubleTap(forward = true)!!)
+        assertEquals(
+            75_000,
+            resolver.dragSeek(startMs = resolver.currentPosition(), dragFraction = 0.25f)!!.finalPositionMs,
+        )
+    }
+
+    @Test
+    fun gestureResolver_unknownDuration_returnsNoSeekTarget() {
+        val resolver = GestureSeekResolver { baseState(positionMs = 30_000, durationMs = 0) }
+
+        assertNull(resolver.doubleTap(forward = true))
+        assertNull(resolver.dragSeek(startMs = 30_000, dragFraction = 0.25f))
     }
 
     private fun baseState(positionMs: Long, durationMs: Long): PlayerUiState = PlayerUiState(
