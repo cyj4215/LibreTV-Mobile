@@ -1,0 +1,129 @@
+package com.cyj4215.libretvmobile.data.transfer
+
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.local.HistoryEntry
+import com.cyj4215.libretvmobile.data.local.PlaybackSettings
+import com.cyj4215.libretvmobile.data.local.ThemeMode
+import com.cyj4215.libretvmobile.data.local.WatchlistEntry
+import com.cyj4215.libretvmobile.data.local.WatchlistStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LocalDataTransferCodecTest {
+    @Test
+    fun encodeDecode_roundTripsSourcesHistoryWatchlistAndSettings() {
+        val snapshot = snapshot()
+
+        val decoded = LocalDataTransferCodec.decode(LocalDataTransferCodec.encode(snapshot))
+
+        assertTrue(decoded.isSuccess)
+        assertEquals(snapshot, decoded.getOrThrow())
+    }
+
+    @Test
+    fun decode_rejectsBlankInput() {
+        assertTrue(LocalDataTransferCodec.decode("   ").isFailure)
+    }
+
+    @Test
+    fun decode_rejectsUnsupportedVersion() {
+        val raw = LocalDataTransferCodec.encode(snapshot())
+            .replace("\"version\":1", "\"version\":99")
+
+        assertTrue(LocalDataTransferCodec.decode(raw).isFailure)
+    }
+
+    @Test
+    fun decode_rejectsMalformedJson() {
+        assertTrue(LocalDataTransferCodec.decode("{not-json").isFailure)
+    }
+
+    @Test
+    fun exportNeverContainsSessionCookieOrPassword() {
+        val raw = LocalDataTransferCodec.encode(snapshot())
+
+        assertFalse(raw.contains("ltv_session", ignoreCase = true))
+        assertFalse(raw.contains("cookie", ignoreCase = true))
+        assertFalse(raw.contains("password", ignoreCase = true))
+    }
+
+    @Test
+    fun exportKeepsSourceUrlsButWarnsThroughCaller() {
+        val sourceUrl = "https://source.example.com/api.php/provide/vod?token=third-party"
+        val snapshot = snapshot().copy(
+            sources = listOf(sourceConfig(url = sourceUrl)),
+        )
+
+        val raw = LocalDataTransferCodec.encode(
+            LocalDataTransferCodec.sanitizedForExport(snapshot),
+        )
+
+        assertTrue(raw.contains(sourceUrl))
+    }
+
+    private fun snapshot(): LocalDataSnapshot = LocalDataSnapshot(
+        sources = listOf(sourceConfig()),
+        liveSources = listOf(liveSource()),
+        history = listOf(historyEntry()),
+        watchlist = listOf(watchlistEntry()),
+        settings = PlaybackSettings(
+            autoplayNext = false,
+            resumeEnabled = true,
+            resumeThresholdMs = 8_000,
+        ),
+        themeMode = ThemeMode.INK,
+    )
+
+    private fun sourceConfig(
+        url: String = "https://source.example.com/api.php/provide/vod",
+    ): SourceConfig = SourceConfig(
+        id = "source-id",
+        key = "custom_0",
+        name = "测试源",
+        url = url,
+        detail = "https://source.example.com",
+        isAdult = false,
+        enabled = true,
+        origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.MANUAL),
+        sortOrder = 3,
+    )
+
+    private fun liveSource(): LiveSourceConfig = LiveSourceConfig(
+        id = "live-id",
+        key = "live_0",
+        name = "央视直播",
+        url = "https://live.example/list.m3u",
+        epg = "https://live.example/epg.xml",
+        enabled = false,
+        origins = setOf(SourceOrigin.SERVER_DEFAULT),
+        sortOrder = 2,
+    )
+
+    private fun historyEntry(): HistoryEntry = HistoryEntry(
+        title = "测试历史",
+        cover = "https://img.example.com/post.jpg",
+        source = sourceConfig(),
+        vodId = "vod-1",
+        episodes = listOf("https://cdn.example.com/1.m3u8"),
+        episodeIndex = 0,
+        positionMs = 30_000,
+        durationMs = 100_000,
+        updatedAt = 1_000L,
+    )
+
+    private fun watchlistEntry(): WatchlistEntry = WatchlistEntry(
+        id = "source-id|vod-1",
+        title = "片单剧集",
+        cover = "https://img.example.com/post.jpg",
+        year = "2026",
+        sourceId = "source-id",
+        vodId = "vod-1",
+        status = WatchlistStatus.WATCHING,
+        addedAt = 1_000L,
+        updatedAt = 2_000L,
+    )
+}
