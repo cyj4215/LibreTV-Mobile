@@ -130,3 +130,6 @@ internal fun sourceAlternativesAfterSwitch(
         .filterNot { it.sourceKey == selected.sourceKey && it.vodId == selected.vodId }
         .distinctBy { it.sourceKey to it.vodId }
 }
+
+internal fun sourceSwitchEpisodeIndex(currentIndex: Int, episodeCount: Int): Int =
+    if (currentIndex in 0 until episodeCount) currentIndex else 0

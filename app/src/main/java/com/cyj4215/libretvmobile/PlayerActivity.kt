@@ -53,6 +53,7 @@ import com.cyj4215.libretvmobile.player.VodPlayerController
 import com.cyj4215.libretvmobile.player.WebFallbackActivity
 import com.cyj4215.libretvmobile.player.WebFallbackContract
 import com.cyj4215.libretvmobile.player.sourceAlternativesAfterSwitch
+import com.cyj4215.libretvmobile.player.sourceSwitchEpisodeIndex
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import kotlinx.coroutines.Dispatchers
@@ -272,7 +273,7 @@ class PlayerActivity : ComponentActivity() {
                         Toast.makeText(this@PlayerActivity, "该来源暂不可用", Toast.LENGTH_SHORT).show()
                         return@launch
                     }
-                    val nextIndex = currentIndex.coerceIn(0, episodes.lastIndex)
+                    val nextIndex = sourceSwitchEpisodeIndex(currentIndex, episodes.size)
                     if (nextIndex != currentIndex) {
                         Toast.makeText(
                             this@PlayerActivity,

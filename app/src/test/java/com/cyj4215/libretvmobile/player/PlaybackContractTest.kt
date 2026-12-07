@@ -94,6 +94,17 @@ class PlaybackContractTest {
     }
 
     @Test
+    fun vodDecodeInvalidAlternatives_defaultsToEmptyList() {
+        val encoded = PlaybackContract.encode(request()).toMutableMap()
+        encoded["playback.alternatives"] = "{invalid-json"
+
+        val decoded = PlaybackContract.decodeFields(encoded) as PlaybackRequest.Vod
+
+        assertTrue(decoded.alternatives.isEmpty())
+        assertTrue(decoded.episodes.isNotEmpty())
+    }
+
+    @Test
     fun playbackContract_missingModeDefaultsToVod() {
         val encoded = PlaybackContract.encode(request()).toMutableMap()
         encoded.remove("playback.mode")

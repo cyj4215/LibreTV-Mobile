@@ -8,6 +8,17 @@ import org.junit.Test
 
 class PlayerSourceSwitchTest {
     @Test
+    fun sourceSwitchEpisodeIndex_keepsIndexWhenAvailable() {
+        assertEquals(1, sourceSwitchEpisodeIndex(currentIndex = 1, episodeCount = 2))
+    }
+
+    @Test
+    fun sourceSwitchEpisodeIndex_outOfRangeUsesFirstEpisode() {
+        assertEquals(0, sourceSwitchEpisodeIndex(currentIndex = 2, episodeCount = 2))
+        assertEquals(0, sourceSwitchEpisodeIndex(currentIndex = -1, episodeCount = 2))
+    }
+
+    @Test
     fun sourceAlternativesAfterSwitch_keepsPreviousSource() {
         val current = request(
             title = "测试剧集",
