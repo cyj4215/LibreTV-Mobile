@@ -100,9 +100,6 @@ fun LiveScreen(
                 onAction = onRefresh,
             )
             is LiveUiState.Content -> {
-                LaunchedEffect(state.channels) {
-                    state.channels.take(24).forEach(onLoadEpg)
-                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
@@ -131,6 +128,7 @@ fun LiveScreen(
                                 channel = channel,
                                 epg = state.epgByChannel[channel.url],
                                 favorite = channel.url in state.favorites,
+                                onVisible = { onLoadEpg(channel) },
                                 onFavorite = { onFavorite(channel) },
                                 onClick = { onOpenChannel(channel) },
                             )
@@ -146,6 +144,7 @@ fun LiveScreen(
                                 channel = channel,
                                 epg = state.epgByChannel[channel.url],
                                 favorite = true,
+                                onVisible = { onLoadEpg(channel) },
                                 onFavorite = { onFavorite(channel) },
                                 onClick = { onOpenChannel(channel) },
                             )
@@ -177,6 +176,7 @@ fun LiveScreen(
                                 epg = state.epgByChannel[channel.url],
                                 favorite = channel.url in state.favorites,
                                 epgError = channel.url in state.epgErrors,
+                                onVisible = { onLoadEpg(channel) },
                                 onFavorite = { onFavorite(channel) },
                                 onClick = { onOpenChannel(channel) },
                             )
@@ -195,8 +195,10 @@ private fun LiveChannelRow(
     favorite: Boolean,
     onClick: () -> Unit,
     onFavorite: () -> Unit,
+    onVisible: () -> Unit,
     epgError: Boolean = false,
 ) {
+    LaunchedEffect(channel.url) { onVisible() }
     Row(
         modifier = Modifier
             .fillMaxWidth()

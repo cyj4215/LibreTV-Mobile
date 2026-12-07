@@ -41,4 +41,85 @@ class LiveScreenTest {
 
         assertEquals(channel, opened)
     }
+
+    @Test
+    fun visibleChannel_requestsEpg() {
+        val channel = channel("CCTV-1")
+        val requested = mutableListOf<LiveChannel>()
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveScreen(
+                    state = LiveUiState.Content(
+                        channels = listOf(channel),
+                        groups = emptyList(),
+                        sources = emptyList(),
+                        failedSources = 0,
+                    ),
+                    visibleChannels = listOf(channel),
+                    onLoadEpg = { requested += it },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(channel), requested)
+    }
+
+    @Test
+    fun offscreenChannel_doesNotRequestEpg() {
+        val visible = channel("CCTV-1")
+        val offscreen = (2..30).map { index -> channel("CCTV-$index") }
+        val requested = mutableListOf<LiveChannel>()
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveScreen(
+                    state = LiveUiState.Content(
+                        channels = listOf(visible) + offscreen,
+                        groups = emptyList(),
+                        sources = emptyList(),
+                        failedSources = 0,
+                    ),
+                    visibleChannels = listOf(visible),
+                    onLoadEpg = { requested += it },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(visible), requested)
+    }
+
+    @Test
+    fun epgFailure_doesNotBlockChannelClick() {
+        val channel = channel("CCTV-1")
+        var opened: LiveChannel? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveScreen(
+                    state = LiveUiState.Content(
+                        channels = listOf(channel),
+                        groups = emptyList(),
+                        sources = emptyList(),
+                        failedSources = 0,
+                        epgErrors = setOf(channel.url),
+                    ),
+                    visibleChannels = listOf(channel),
+                    onOpenChannel = { opened = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("CCTV-1").performClick()
+
+        assertEquals(channel, opened)
+    }
+
+    private fun channel(name: String): LiveChannel = LiveChannel(
+        id = name,
+        name = name,
+        url = "https://stream.example/${name}.m3u8",
+        group = "央视",
+    )
 }
