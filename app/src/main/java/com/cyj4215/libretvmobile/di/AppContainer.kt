@@ -8,6 +8,8 @@ import com.cyj4215.libretvmobile.data.local.HistoryStore
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
 import com.cyj4215.libretvmobile.data.repository.LibreTvRepository
+import com.cyj4215.libretvmobile.data.repository.LiveRepository
+import com.cyj4215.libretvmobile.data.repository.LiveRepositoryImpl
 import com.cyj4215.libretvmobile.data.repository.PlaybackRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -37,6 +39,20 @@ class AppContainer(context: Context) {
         get() = repository
 
     val repository = LibreTvRepository(
+        apiFactory = { baseUrl, cookieProvider, cookieWriter ->
+            LibreTvApi(
+                baseUrl = baseUrl,
+                client = httpClient,
+                sessionCookieProvider = cookieProvider,
+                sessionCookieWriter = cookieWriter,
+            )
+        },
+        preferences = preferences,
+        sessionStore = sessionStore,
+        onSessionExpired = { _sessionExpired.tryEmit(Unit) },
+    )
+
+    val liveRepository: LiveRepository = LiveRepositoryImpl(
         apiFactory = { baseUrl, cookieProvider, cookieWriter ->
             LibreTvApi(
                 baseUrl = baseUrl,
