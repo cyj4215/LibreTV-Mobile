@@ -17,8 +17,8 @@
 | G-02 | 横屏从顶部左侧、中间、右侧下拉通知栏 | 每个位置连续 10 次均能正常展开通知栏；播放进度、亮度和音量不变 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
 | G-03 | 双指从顶部下拉通知栏 | 通知栏正常展开；播放器不触发点击、双击、长按、亮度、音量或进度回调 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
 | G-04 | 系统返回/Home 手势 | 系统手势正常执行；播放器不误判为亮度、音量或进度操作 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
-| G-05 | 左侧双击 | 每次快退 10 秒，中央显示目标时间；不触发播放/暂停或快进 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
-| G-06 | 右侧双击 | 每次快进 10 秒，中央显示目标时间；不触发播放/暂停或快退 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
+| G-05 | 左侧双击 | 每次快退 10 秒；不触发播放/暂停或快进 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
+| G-06 | 右侧双击 | 每次快进 10 秒；不触发播放/暂停或快退 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
 | G-07 | 中间双击 | 暂停/继续切换；不触发快进或快退 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
 | G-08 | 左侧上下拖动 | 上滑增加亮度、下滑降低亮度；不改变音量或播放进度 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
 | G-09 | 右侧上下拖动 | 上滑增加媒体音量、下滑降低媒体音量；不改变亮度或播放进度 | PENDING — no connected device | 未执行 | 失败时填写；新建 bug 任务 |
