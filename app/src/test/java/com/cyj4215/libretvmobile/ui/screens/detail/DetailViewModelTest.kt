@@ -8,10 +8,15 @@ import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.api.VideoInfo
+import com.cyj4215.libretvmobile.data.local.WatchlistActions
+import com.cyj4215.libretvmobile.data.local.WatchlistEntry
+import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.repository.DetailRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -38,7 +43,7 @@ class DetailViewModelTest {
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
                 detailResults["b|2"] = ApiResult.Success(detail("剧集 2"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
 
             advanceUntilIdle()
 
@@ -62,7 +67,7 @@ class DetailViewModelTest {
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
                 detailResults["b|2"] = ApiResult.Success(detail("剧集 2"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             viewModel.switchSource(alternative)
@@ -86,7 +91,7 @@ class DetailViewModelTest {
                 searchResult = ApiResult.Success(SearchResult(listOf(initial), 0))
                 detailResults["a|1"] = ApiResult.Success(detail())
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
 
             advanceUntilIdle()
 
@@ -106,7 +111,7 @@ class DetailViewModelTest {
                 searchResult = ApiResult.Success(SearchResult(listOf(initial), 0))
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1", "剧集 2"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             val request = viewModel.buildPlaybackRequest(1)
@@ -131,7 +136,7 @@ class DetailViewModelTest {
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
                 searchDeferred = pendingAlternatives
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
 
             advanceUntilIdle()
 
@@ -165,7 +170,7 @@ class DetailViewModelTest {
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
                 detailResults["b|2"] = ApiResult.NetworkFailure("该来源暂不可用")
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             viewModel.switchSource(alternative)
@@ -196,7 +201,7 @@ class DetailViewModelTest {
                 detailResults["b|2"] = ApiResult.Success(detail("剧集 2"))
                 detailResults["c|3"] = ApiResult.Success(detail("剧集 3"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             viewModel.switchSource(alternative)
@@ -225,7 +230,7 @@ class DetailViewModelTest {
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
                 detailResults["b|2"] = ApiResult.Success(detail("剧集 2"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             viewModel.switchSource(alternative)
@@ -251,7 +256,7 @@ class DetailViewModelTest {
                 searchResult = ApiResult.Success(SearchResult(listOf(initial, alternative), 0))
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             val pendingAlternatives = CompletableDeferred<ApiResult<SearchResult>>()
@@ -278,7 +283,7 @@ class DetailViewModelTest {
                 searchResult = ApiResult.Success(SearchResult(listOf(initial, alternative), 0))
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             repository.searchResult = ApiResult.NetworkFailure("搜索失败")
@@ -305,7 +310,7 @@ class DetailViewModelTest {
                 searchResult = ApiResult.NetworkFailure("搜索失败")
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
 
             advanceUntilIdle()
 
@@ -329,7 +334,7 @@ class DetailViewModelTest {
                 searchResult = ApiResult.Success(SearchResult(listOf(initial), 0))
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             val request = viewModel.buildPlaybackRequest(0)
@@ -352,7 +357,7 @@ class DetailViewModelTest {
                 detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
                 detailResults["b|2"] = ApiResult.Success(detail("剧集 2"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             repository.detailGate = CompletableDeferred()
@@ -404,7 +409,7 @@ class DetailViewModelTest {
                 detailResults["b|2"] = ApiResult.Success(detail("剧集 2"))
                 detailResults["c|3"] = ApiResult.Success(detail("剧集 3"))
             }
-            val viewModel = DetailViewModel(initial, repository)
+            val viewModel = DetailViewModel(initial, repository, FakeWatchlistStore())
             advanceUntilIdle()
 
             repository.detailGate = CompletableDeferred()
@@ -422,6 +427,57 @@ class DetailViewModelTest {
 
             val state = viewModel.state.value as DetailUiState.Success
             assertEquals(alternative, state.currentItem)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun addToWatchlist_usesCurrentDetailAndSource() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val repository = FakeDetailRepository().apply {
+                searchResult = ApiResult.Success(SearchResult(listOf(initial), 0))
+                detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
+            }
+            val watchlist = FakeWatchlistStore()
+            val viewModel = DetailViewModel(initial, repository, watchlist)
+            advanceUntilIdle()
+
+            viewModel.addToWatchlist(WatchlistStatus.WATCHING)
+            advanceUntilIdle()
+
+            val entry = watchlist.state.value.single()
+            assertEquals(UrlNormalizer.sourceId(initial.sourceUrl) + "|1", entry.id)
+            assertEquals("测试剧集", entry.title)
+            assertEquals("https://img.example.com/post.jpg", entry.cover)
+            assertEquals("2026", entry.year)
+            assertEquals("1", entry.vodId)
+            assertEquals(WatchlistStatus.WATCHING, entry.status)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun addToWatchlist_withoutSuccess_doesNotCrash() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val initial = item("源 A", "a", "1")
+            val repository = FakeDetailRepository().apply {
+                searchResult = ApiResult.Success(SearchResult(listOf(initial), 0))
+                detailResults["a|1"] = ApiResult.Success(detail("剧集 1"))
+            }
+            val watchlist = FakeWatchlistStore()
+            val viewModel = DetailViewModel(initial, repository, watchlist)
+
+            viewModel.addToWatchlist(WatchlistStatus.WANT_TO_WATCH)
+            advanceUntilIdle()
+
+            assertTrue(watchlist.state.value.isEmpty())
         } finally {
             Dispatchers.resetMain()
         }
@@ -454,6 +510,26 @@ class DetailViewModelTest {
             actor = "演员",
         ),
     )
+
+    private class FakeWatchlistStore : WatchlistActions {
+        val state = MutableStateFlow<List<WatchlistEntry>>(emptyList())
+        override val entries: Flow<List<WatchlistEntry>> = state
+
+        override suspend fun upsert(entry: WatchlistEntry) {
+            state.value = (listOf(entry) + state.value.filterNot { it.id == entry.id })
+                .sortedByDescending { it.updatedAt }
+        }
+
+        override suspend fun remove(id: String) {
+            state.value = state.value.filterNot { it.id == id }
+        }
+
+        override suspend fun setStatus(id: String, status: WatchlistStatus) {
+            state.value = state.value.map {
+                if (it.id == id) it.copy(status = status) else it
+            }
+        }
+    }
 
     private class FakeDetailRepository : DetailRepository {
         val detailResults = mutableMapOf<String, ApiResult<VideoDetail>>()

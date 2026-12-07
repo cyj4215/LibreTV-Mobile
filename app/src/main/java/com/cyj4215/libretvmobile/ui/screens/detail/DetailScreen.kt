@@ -41,6 +41,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.VideoDetail
+import com.cyj4215.libretvmobile.data.local.WatchlistActions
+import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.repository.DetailRepository
 import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.ui.components.ErrorState
@@ -50,11 +52,12 @@ import com.cyj4215.libretvmobile.ui.components.LoadingState
 fun DetailRoute(
     initialItem: SearchItem,
     repository: DetailRepository,
+    watchlistStore: WatchlistActions,
     onBack: () -> Unit,
     onPlay: (PlaybackRequest) -> Unit,
 ) {
     val factory = viewModelFactory {
-        initializer { DetailViewModel(initialItem, repository) }
+        initializer { DetailViewModel(initialItem, repository, watchlistStore) }
     }
     val viewModel: DetailViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -68,6 +71,7 @@ fun DetailRoute(
         onDismissSourceError = viewModel::dismissSourceError,
         onRetryAlternatives = viewModel::findAlternatives,
         onPlayEpisode = { index -> onPlay(viewModel.buildPlaybackRequest(index)) },
+        onAddToWatchlist = viewModel::addToWatchlist,
     )
 }
 
@@ -81,6 +85,7 @@ fun DetailScreen(
     onDismissSourceError: () -> Unit = {},
     onRetryAlternatives: () -> Unit = {},
     onPlayEpisode: (Int) -> Unit = {},
+    onAddToWatchlist: (WatchlistStatus) -> Unit = {},
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
@@ -117,6 +122,7 @@ fun DetailScreen(
                     onDismissSourceError = onDismissSourceError,
                     onRetryAlternatives = onRetryAlternatives,
                     onPlayEpisode = onPlayEpisode,
+                    onAddToWatchlist = onAddToWatchlist,
                 )
             }
         }
@@ -132,6 +138,7 @@ private fun DetailContent(
     onDismissSourceError: () -> Unit,
     onRetryAlternatives: () -> Unit,
     onPlayEpisode: (Int) -> Unit,
+    onAddToWatchlist: (WatchlistStatus) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var sourceDialogVisible by remember { mutableStateOf(false) }
@@ -260,6 +267,29 @@ private fun DetailContent(
             }
         }
 
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "片单",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WatchlistStatus.entries.forEach { status ->
+                        OutlinedButton(onClick = { onAddToWatchlist(status) }) {
+                            Text(watchlistLabel(status))
+                        }
+                    }
+                }
+                state.watchlistMessage?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
         if (state.alternativesLoading || state.alternativesError != null || state.alternatives.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -322,6 +352,12 @@ private fun DetailContent(
             },
         )
     }
+}
+
+private fun watchlistLabel(status: WatchlistStatus): String = when (status) {
+    WatchlistStatus.WANT_TO_WATCH -> "想看"
+    WatchlistStatus.WATCHING -> "在看"
+    WatchlistStatus.COMPLETED -> "看完"
 }
 
 @Composable

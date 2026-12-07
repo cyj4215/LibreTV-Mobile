@@ -8,6 +8,9 @@ import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.api.VideoDetail
+import com.cyj4215.libretvmobile.data.local.WatchlistActions
+import com.cyj4215.libretvmobile.data.local.WatchlistEntry
+import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.repository.DetailRepository
 import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.ui.screens.search.SearchGrouping
@@ -27,6 +30,7 @@ sealed interface DetailUiState {
         val sourceError: String? = null,
         val alternativesLoading: Boolean = false,
         val alternativesError: String? = null,
+        val watchlistMessage: String? = null,
     ) : DetailUiState
     data class Error(val message: String) : DetailUiState
 }
@@ -34,6 +38,7 @@ sealed interface DetailUiState {
 class DetailViewModel(
     private val initialItem: SearchItem,
     private val repository: DetailRepository,
+    private val watchlistStore: WatchlistActions,
 ) : ViewModel() {
     private val _state = MutableStateFlow<DetailUiState>(DetailUiState.Loading)
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
@@ -111,6 +116,47 @@ class DetailViewModel(
         val current = (_state.value as? DetailUiState.Success)?.currentItem ?: activeItem
         failedSourceItem = null
         load(current, refreshAlternatives = true)
+    }
+
+    fun addToWatchlist(status: WatchlistStatus) {
+        val current = _state.value as? DetailUiState.Success ?: return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val source = repository.resolveSource(current.currentItem)
+            val entry = WatchlistEntry(
+                id = watchlistId(
+                    sourceId = source?.id,
+                    vodId = current.currentItem.vodId,
+                    title = current.detail.info.title.ifBlank { current.currentItem.name },
+                ),
+                title = current.detail.info.title.ifBlank { current.currentItem.name },
+                cover = current.detail.info.cover.ifBlank { current.currentItem.pic },
+                year = current.detail.info.year.ifBlank { current.currentItem.year },
+                sourceId = source?.id,
+                vodId = current.currentItem.vodId.takeIf { source != null },
+                status = status,
+                addedAt = now,
+                updatedAt = now,
+            )
+            watchlistStore.upsert(entry)
+            val latest = _state.value as? DetailUiState.Success ?: return@launch
+            _state.value = latest.copy(watchlistMessage = "已加入片单：${status.label()}")
+        }
+    }
+
+    private fun watchlistId(sourceId: String?, vodId: String, title: String): String =
+        if (sourceId != null) "$sourceId|$vodId" else "title:${normalizeTitle(title)}"
+
+    private fun normalizeTitle(value: String): String =
+        java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+            .lowercase(java.util.Locale.ROOT)
+            .filter { Character.isLetterOrDigit(it) }
+            .ifEmpty { value.trim() }
+
+    private fun WatchlistStatus.label(): String = when (this) {
+        WatchlistStatus.WANT_TO_WATCH -> "想看"
+        WatchlistStatus.WATCHING -> "在看"
+        WatchlistStatus.COMPLETED -> "看完"
     }
 
     fun buildPlaybackRequest(episodeIndex: Int): PlaybackRequest.Vod {

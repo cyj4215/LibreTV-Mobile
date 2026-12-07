@@ -9,6 +9,7 @@ import com.cyj4215.libretvmobile.data.local.PlaybackRecoveryStore
 import com.cyj4215.libretvmobile.data.local.RecentSearchStore
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import com.cyj4215.libretvmobile.data.local.SourceHealthStore
+import com.cyj4215.libretvmobile.data.local.WatchlistStore
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
 import com.cyj4215.libretvmobile.data.repository.LibreTvRepository
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
@@ -27,6 +28,7 @@ class AppContainer(context: Context) {
     val historyStore = HistoryStore(applicationContext)
     val sourceHealthStore = SourceHealthStore(applicationContext)
     val recentSearchStore = RecentSearchStore(applicationContext)
+    val watchlistStore = WatchlistStore(applicationContext)
     val playbackRecoveryStore = PlaybackRecoveryStore()
     private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val sessionExpired = _sessionExpired.asSharedFlow()

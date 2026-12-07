@@ -179,6 +179,7 @@ internal fun AppNavHost(
                 DetailRoute(
                     initialItem = item,
                     repository = container.repository,
+                    watchlistStore = container.watchlistStore,
                     onBack = { navController.popBackStack() },
                     onPlay = { request ->
                         context.startActivity(PlaybackContract.toIntent(context, request))
