@@ -1216,7 +1216,14 @@ sealed interface SourcesUiState {
     data class Error(val message: String) : SourcesUiState
 }
 
-class SourcesViewModel(repository: LibreTvRepository) : ViewModel() {
+interface SourcesRepository {
+    suspend fun currentSources(): List<SourceConfig>
+    suspend fun refreshSourcesFromServer(): ApiResult<List<SourceConfig>>
+    suspend fun addManualSource(name: String, url: String, detail: String)
+    suspend fun setSourceEnabled(id: String, enabled: Boolean)
+}
+
+class SourcesViewModel(repository: SourcesRepository) : ViewModel() {
     val state: StateFlow<SourcesUiState>
     fun refresh()
     fun toggle(id: String, enabled: Boolean)
@@ -1231,9 +1238,21 @@ sealed interface SettingsUiState {
     ) : SettingsUiState
 }
 
+interface SettingsRepository {
+    suspend fun currentServerUrl(): String
+    suspend fun currentPlaybackSettings(): PlaybackSettings
+    suspend fun updatePlaybackSettings(settings: PlaybackSettings)
+    suspend fun logout()
+}
+
+interface HistoryActions {
+    val history: Flow<List<HistoryEntry>>
+    suspend fun clearHistory()
+}
+
 class SettingsViewModel(
-    private val repository: LibreTvRepository,
-    private val historyStore: HistoryStore,
+    private val repository: SettingsRepository,
+    private val historyStore: HistoryActions,
 ) : ViewModel() {
     val state: StateFlow<SettingsUiState>
     fun setAutoplayNext(enabled: Boolean)

@@ -1,0 +1,237 @@
+package com.cyj4215.libretvmobile.ui.screens.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.cyj4215.libretvmobile.BuildConfig
+import com.cyj4215.libretvmobile.data.local.HistoryActions
+import com.cyj4215.libretvmobile.data.repository.SettingsRepository
+import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
+import com.cyj4215.libretvmobile.ui.components.ErrorState
+import com.cyj4215.libretvmobile.ui.components.LoadingState
+
+@Composable
+fun SettingsRoute(
+    repository: SettingsRepository,
+    historyStore: HistoryActions,
+    onBack: () -> Unit,
+    onLoggedOut: () -> Unit,
+) {
+    val factory = viewModelFactory {
+        initializer { SettingsViewModel(repository, historyStore) }
+    }
+    val viewModel: SettingsViewModel = viewModel(factory = factory)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var logoutRequested by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state, logoutRequested) {
+        val success = state as? SettingsUiState.Success
+        if (logoutRequested && success?.serverUrl.isNullOrBlank()) onLoggedOut()
+    }
+
+    SettingsScreen(
+        state = state,
+        onBack = onBack,
+        onAutoplayNextChanged = viewModel::setAutoplayNext,
+        onResumeEnabledChanged = viewModel::setResumeEnabled,
+        onClearHistory = viewModel::clearHistory,
+        onLogout = {
+            logoutRequested = true
+            viewModel.logout()
+        },
+    )
+}
+
+@Composable
+fun SettingsScreen(
+    state: SettingsUiState,
+    onBack: () -> Unit = {},
+    onAutoplayNextChanged: (Boolean) -> Unit = {},
+    onResumeEnabledChanged: (Boolean) -> Unit = {},
+    onClearHistory: () -> Unit = {},
+    onLogout: () -> Unit = {},
+) {
+    var confirmClearHistory by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
+    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onBack) { Text("返回") }
+                Text(text = "设置", style = MaterialTheme.typography.titleLarge)
+            }
+
+            when (state) {
+                is SettingsUiState.Loading -> LoadingState(
+                    message = "正在读取设置…",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                is SettingsUiState.Error -> ErrorState(
+                    message = state.message,
+                    modifier = Modifier.padding(20.dp),
+                )
+                is SettingsUiState.Success -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Card {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("服务器", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = state.serverUrl.ifBlank { "未配置" },
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = "LibreTV 2.24.3 兼容 · App ${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (state.serverUrl.startsWith("http://", ignoreCase = true)) {
+                                Text(
+                                    text = "当前使用 HTTP，密码和会话可能被同一网络监听。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+
+                    Card {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Text("播放", style = MaterialTheme.typography.titleMedium)
+                            SettingSwitchRow(
+                                title = "自动连播",
+                                description = "当前集结束后自动播放下一集",
+                                checked = state.settings.autoplayNext,
+                                onCheckedChange = onAutoplayNextChanged,
+                            )
+                            SettingSwitchRow(
+                                title = "继续播放",
+                                description = "至少播放 5 秒后记录；距离片尾 10 秒内不恢复",
+                                checked = state.settings.resumeEnabled,
+                                onCheckedChange = onResumeEnabledChanged,
+                            )
+                        }
+                    }
+
+                    Card {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("本地数据", style = MaterialTheme.typography.titleMedium)
+                            Text("观看记录：${state.historyCount} 条", style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(
+                                onClick = { confirmClearHistory = true },
+                                enabled = state.historyCount > 0,
+                            ) { Text("清空观看记录") }
+                        }
+                    }
+
+                    Button(
+                        onClick = { confirmLogout = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("退出登录并清除服务器配置") }
+
+                    Text(
+                        text = "本应用是非官方 LibreTV 客户端，不提供、不存储或分发视频内容。项目以 GPL-3.0 开源。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmClearHistory) {
+        ConfirmDialog(
+            title = "清空观看记录",
+            message = "将删除最近观看和续播进度，无法撤销。",
+            confirmLabel = "清空",
+            onConfirm = {
+                confirmClearHistory = false
+                onClearHistory()
+            },
+            onDismiss = { confirmClearHistory = false },
+        )
+    }
+    if (confirmLogout) {
+        ConfirmDialog(
+            title = "退出登录",
+            message = "将清除服务器地址、片源和登录会话，但保留本机观看记录。",
+            confirmLabel = "退出",
+            onConfirm = {
+                confirmLogout = false
+                onLogout()
+            },
+            onDismiss = { confirmLogout = false },
+        )
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}

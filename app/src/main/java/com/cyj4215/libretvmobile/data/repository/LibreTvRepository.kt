@@ -10,6 +10,7 @@ import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.local.AppPreferences
+import com.cyj4215.libretvmobile.data.local.PlaybackSettings
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import kotlinx.coroutines.flow.first
 import java.net.URI
@@ -39,6 +40,20 @@ interface DetailRepository : SearchRepository {
     fun resolveSource(item: SearchItem): SourceConfig?
 }
 
+interface SourcesRepository {
+    suspend fun currentSources(): List<SourceConfig>
+    suspend fun refreshSourcesFromServer(): ApiResult<List<SourceConfig>>
+    suspend fun addManualSource(name: String, url: String, detail: String)
+    suspend fun setSourceEnabled(id: String, enabled: Boolean)
+}
+
+interface SettingsRepository {
+    suspend fun currentServerUrl(): String
+    suspend fun currentPlaybackSettings(): PlaybackSettings
+    suspend fun updatePlaybackSettings(settings: PlaybackSettings)
+    suspend fun logout()
+}
+
 typealias ApiFactory = (
     baseUrl: String,
     cookieProvider: () -> String?,
@@ -49,7 +64,7 @@ class LibreTvRepository(
     private val apiFactory: ApiFactory,
     private val preferences: AppPreferences,
     private val sessionStore: SecureSessionStore,
-) : ConnectionRepository, DetailRepository {
+) : ConnectionRepository, DetailRepository, SourcesRepository, SettingsRepository {
     @Volatile
     private var cachedSources: List<SourceConfig> = emptyList()
 
@@ -128,6 +143,32 @@ class LibreTvRepository(
         return refreshSourcesInternal(api, status)
     }
 
+    override suspend fun currentSources(): List<SourceConfig> = preferences.sources.first()
+
+    override suspend fun refreshSourcesFromServer(): ApiResult<List<SourceConfig>> {
+        val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
+        return when (val status = api.status()) {
+            is ApiResult.Success -> {
+                if (status.value.passwordRequired && !status.value.verified) {
+                    ApiResult.HttpFailure(401, "登录已过期，请重新登录")
+                } else {
+                    refreshSourcesInternal(api, status.value)
+                }
+            }
+            is ApiResult.HttpFailure -> status
+            is ApiResult.NetworkFailure -> status
+            is ApiResult.ParseFailure -> status
+        }
+    }
+
+    override suspend fun currentServerUrl(): String = preferences.serverUrl.first()
+
+    override suspend fun currentPlaybackSettings(): PlaybackSettings = preferences.settings.first()
+
+    override suspend fun updatePlaybackSettings(settings: PlaybackSettings) {
+        preferences.updateSettings(settings)
+    }
+
     override suspend fun search(keyword: String): ApiResult<SearchResult> {
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
         val sources = preferences.sources.first().filter(SourceConfig::enabled)
@@ -164,7 +205,7 @@ class LibreTvRepository(
         }
     }
 
-    suspend fun addManualSource(name: String, url: String, detail: String) {
+    override suspend fun addManualSource(name: String, url: String, detail: String) {
         val canonical = UrlNormalizer.canonicalSourceUrl(url).getOrNull() ?: return
         ensureSourcesCache()
         val current = cachedSources
@@ -197,12 +238,12 @@ class LibreTvRepository(
         persistSources(updated)
     }
 
-    suspend fun setSourceEnabled(id: String, enabled: Boolean) {
+    override suspend fun setSourceEnabled(id: String, enabled: Boolean) {
         ensureSourcesCache()
         persistSources(cachedSources.map { if (it.id == id) it.copy(enabled = enabled) else it })
     }
 
-    suspend fun logout() {
+    override suspend fun logout() {
         sessionStore.clear()
         preferences.clearServerConfig()
         cachedSources = emptyList()

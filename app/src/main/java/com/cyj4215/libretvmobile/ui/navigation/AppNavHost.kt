@@ -24,6 +24,8 @@ import com.cyj4215.libretvmobile.di.AppContainer
 import com.cyj4215.libretvmobile.player.PlaybackContract
 import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.ui.screens.detail.DetailRoute
+import com.cyj4215.libretvmobile.ui.screens.settings.SettingsRoute
+import com.cyj4215.libretvmobile.ui.screens.sources.SourcesRoute
 import com.cyj4215.libretvmobile.ui.screens.home.HomeRoute
 import com.cyj4215.libretvmobile.ui.screens.search.SearchRoute
 import com.cyj4215.libretvmobile.ui.screens.setup.SetupRoute
@@ -120,11 +122,23 @@ fun AppNavHost(container: AppContainer) {
         }
 
         composable(Routes.SOURCES) {
-            PlaceholderPage("片源管理", "片源管理将在后续任务接入", navController::popBackStack)
+            SourcesRoute(
+                repository = container.repository,
+                onBack = navController::popBackStack,
+            )
         }
 
         composable(Routes.SETTINGS) {
-            PlaceholderPage("设置", "设置将在后续任务接入", navController::popBackStack)
+            SettingsRoute(
+                repository = container.repository,
+                historyStore = container.historyStore,
+                onBack = navController::popBackStack,
+                onLoggedOut = {
+                    navController.navigate(Routes.SETUP) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+            )
         }
     }
 }

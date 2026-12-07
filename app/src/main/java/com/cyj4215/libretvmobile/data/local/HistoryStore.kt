@@ -31,14 +31,19 @@ data class HistoryEntry(
     val updatedAt: Long,
 )
 
+interface HistoryActions {
+    val history: Flow<List<HistoryEntry>>
+    suspend fun clearHistory()
+}
+
 private val Context.historyDataStore by preferencesDataStore(name = "history")
 
 class HistoryStore internal constructor(
     private val dataStore: DataStore<Preferences>,
-) {
+) : HistoryActions {
     constructor(context: Context) : this(context.applicationContext.historyDataStore)
 
-    val history: Flow<List<HistoryEntry>> = dataStore.safeData().map { preferences ->
+    override val history: Flow<List<HistoryEntry>> = dataStore.safeData().map { preferences ->
         HistoryCodec.decode(preferences[Keys.HISTORY].orEmpty())
             .sortedByDescending(HistoryEntry::updatedAt)
             .take(MAX_HISTORY)
@@ -70,7 +75,7 @@ class HistoryStore internal constructor(
         dataStore.edit { it.remove(progressKey(playUrl)) }
     }
 
-    suspend fun clearHistory() {
+    override suspend fun clearHistory() {
         dataStore.edit { preferences ->
             preferences.remove(Keys.HISTORY)
             preferences.asMap().keys
