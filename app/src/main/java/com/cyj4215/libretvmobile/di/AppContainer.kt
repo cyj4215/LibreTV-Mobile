@@ -1,0 +1,46 @@
+package com.cyj4215.libretvmobile.di
+
+import android.content.Context
+import com.cyj4215.libretvmobile.data.api.LibreTvApi
+import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
+import com.cyj4215.libretvmobile.data.local.AppPreferences
+import com.cyj4215.libretvmobile.data.local.HistoryStore
+import com.cyj4215.libretvmobile.data.local.SecureSessionStore
+import com.cyj4215.libretvmobile.data.repository.LibreTvRepository
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+class AppContainer(context: Context) {
+    private val applicationContext = context.applicationContext
+
+    val preferences = AppPreferences(applicationContext)
+    val sessionStore = SecureSessionStore(applicationContext)
+    val historyStore = HistoryStore(applicationContext)
+
+    val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    val repository = LibreTvRepository(
+        apiFactory = { baseUrl, cookieProvider, cookieWriter ->
+            LibreTvApi(
+                baseUrl = baseUrl,
+                client = httpClient,
+                sessionCookieProvider = cookieProvider,
+                sessionCookieWriter = cookieWriter,
+            )
+        },
+        preferences = preferences,
+        sessionStore = sessionStore,
+    )
+
+    fun createApi(
+        baseUrl: String,
+        cookieProvider: () -> String?,
+        cookieWriter: (String?) -> Unit,
+    ): LibreTvApiClient = LibreTvApi(baseUrl, httpClient, cookieProvider, cookieWriter)
+}

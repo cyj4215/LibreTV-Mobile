@@ -523,7 +523,11 @@ object SourceMerger {
 }
 
 class LibreTvRepository(
-    private val apiFactory: (baseUrl: String) -> LibreTvApiClient,
+    private val apiFactory: (
+        baseUrl: String,
+        cookieProvider: () -> String?,
+        cookieWriter: (String?) -> Unit,
+    ) -> LibreTvApiClient,
     private val preferences: AppPreferences,
     private val sessionStore: SecureSessionStore,
 ) {

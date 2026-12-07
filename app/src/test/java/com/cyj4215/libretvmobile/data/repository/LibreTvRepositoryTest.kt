@@ -1,0 +1,288 @@
+package com.cyj4215.libretvmobile.data.repository
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.AppStatus
+import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
+import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.data.api.SearchResult
+import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.api.SubscriptionConfig
+import com.cyj4215.libretvmobile.data.api.UrlNormalizer
+import com.cyj4215.libretvmobile.data.api.VideoDetail
+import com.cyj4215.libretvmobile.data.api.VideoInfo
+import com.cyj4215.libretvmobile.data.local.AppPreferences
+import com.cyj4215.libretvmobile.data.local.SecureSessionStore
+import com.cyj4215.libretvmobile.data.local.SessionCipher
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class LibreTvRepositoryTest {
+    @Test
+    fun loadSavedSession_withoutServer_returnsNotConfigured() = runTest {
+        val support = createSupport()
+        val repository = support.repository { base, provider, writer ->
+            FakeApi(base, provider, writer)
+        }
+
+        val result = repository.loadSavedSession()
+
+        assertTrue(result is ConnectResult.NotConfigured)
+    }
+
+    @Test
+    fun connect_statusWithoutPassword_savesServerAndSources() = runTest {
+        val support = createSupport()
+        val source = source("服务端源", "https://source.example.com/api.php/provide/vod")
+        val status = status(
+            verified = true,
+            defaultSources = listOf(source),
+        )
+        val api = FakeApi("", { null }, {})
+        api.statusResults += ApiResult.Success(status)
+        val repository = support.repository { _, _, _ -> api }
+
+        val result = repository.connect("source.example.com", password = null)
+
+        assertTrue(result is ConnectResult.Connected)
+        assertEquals("https://source.example.com", support.preferences.serverUrl.first())
+        assertEquals(listOf(source.id), support.preferences.sources.first().map { it.id })
+    }
+
+    @Test
+    fun connect_statusWithPasswordRequired_returnsPasswordRequired() = runTest {
+        val support = createSupport()
+        val api = FakeApi("", { null }, {})
+        api.statusResults += ApiResult.Success(status(verified = false, passwordRequired = true))
+        val repository = support.repository { _, _, _ -> api }
+
+        val result = repository.connect("https://tv.example.com", password = null)
+
+        assertTrue(result is ConnectResult.PasswordRequired)
+        assertEquals("", support.preferences.serverUrl.first())
+    }
+
+    @Test
+    fun connect_loginFailure_keepsPreviousSession() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://old.example.com")
+        support.sessionStore.saveCookie("ltv_session=old")
+        val api = FakeApi("", { null }, {})
+        api.statusResults += ApiResult.Success(status(verified = false, passwordRequired = true))
+        api.loginResult = ApiResult.HttpFailure(401, "密码错误")
+        val repository = support.repository { _, _, _ -> api }
+
+        val result = repository.connect("https://new.example.com", password = "wrong")
+
+        assertTrue(result is ConnectResult.Failure)
+        assertEquals("https://old.example.com", support.preferences.serverUrl.first())
+        assertEquals("ltv_session=old", support.sessionStore.readCookie())
+    }
+
+    @Test
+    fun loadSavedSession_http401_clearsSessionButKeepsServerUrl() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.sessionStore.saveCookie("ltv_session=stale")
+        val api = FakeApi("", { null }, {})
+        api.statusResults += ApiResult.HttpFailure(401, "需要登录")
+        val repository = support.repository { _, _, _ -> api }
+
+        val result = repository.loadSavedSession()
+
+        assertTrue(result is ConnectResult.Failure)
+        assertTrue((result as ConnectResult.Failure).requiresLogin)
+        assertNull(support.sessionStore.readCookie())
+        assertEquals("https://tv.example.com", support.preferences.serverUrl.first())
+    }
+
+    @Test
+    fun refreshSources_loadsDefaultAndSubscriptionSourcesOnce() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val defaultSource = source("默认源", "https://default.example.com/api.php/provide/vod")
+        val subSource = source(
+            name = "订阅源",
+            url = "https://sub.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.SERVER_SUBSCRIPTION),
+        )
+        val subscriptionUrl = "https://subs.example.com/list.json"
+        val status = status(
+            verified = true,
+            defaultSources = listOf(defaultSource),
+            defaultSubscriptions = listOf(
+                SubscriptionConfig(subscriptionUrl),
+                SubscriptionConfig(subscriptionUrl),
+            ),
+        )
+        val api = FakeApi("", { null }, {})
+        api.subscriptionResults[subscriptionUrl] = ApiResult.Success(listOf(subSource))
+        val repository = support.repository { _, _, _ -> api }
+
+        val result = repository.refreshSources(status)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(listOf(defaultSource.id, subSource.id), support.preferences.sources.first().map { it.id })
+        assertEquals(listOf(subscriptionUrl), api.subscriptionRequests)
+    }
+
+    @Test
+    fun detail_withoutSourceUrl_resolvesSourceByKeyOrName() = runTest {
+        val support = createSupport()
+        val source = source("片源 A", "https://a.example.com/api.php/provide/vod").copy(key = "custom_a")
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setSources(listOf(source))
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        api.detailResult = ApiResult.Success(
+            VideoDetail(
+                episodes = listOf("https://cdn.example.com/1.m3u8"),
+                info = VideoInfo("测试", "", "", "", "", "", ""),
+            ),
+        )
+        val repository = support.repository { _, _, _ -> api }
+        val item = SearchItem(
+            sourceKey = "custom_a",
+            sourceName = "片源 A",
+            sourceUrl = "",
+            vodId = "123",
+            name = "测试",
+            pic = "",
+            typeName = "",
+            year = "",
+            area = "",
+            remarks = "",
+        )
+
+        val result = repository.detail(item)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(source.url, api.detailSource?.url)
+    }
+
+    @Test
+    fun detail_withUnknownSource_returnsActionableFailure() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setSources(emptyList())
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        val repository = support.repository { _, _, _ -> api }
+        val item = SearchItem("unknown", "未知源", "", "1", "影片", "", "", "", "", "")
+
+        val result = repository.detail(item)
+
+        assertTrue(result is ApiResult.ParseFailure)
+        assertTrue((result as ApiResult.ParseFailure).message.contains("片源"))
+        assertNull(api.detailSource)
+    }
+
+    private fun TestScope.createSupport(): Support {
+        val dir = Files.createTempDirectory("libretv-repository").toFile()
+        val preferencesStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(dir, "preferences.preferences_pb") },
+        )
+        val sessionDataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(dir, "session.preferences_pb") },
+        )
+        return Support(
+            preferences = AppPreferences(preferencesStore),
+            sessionStore = SecureSessionStore(sessionDataStore, FakeSessionCipher()),
+        )
+    }
+
+    private fun Support.repository(
+        factory: (String, () -> String?, (String?) -> Unit) -> LibreTvApiClient,
+    ): LibreTvRepository = LibreTvRepository(
+        apiFactory = factory,
+        preferences = preferences,
+        sessionStore = sessionStore,
+    )
+
+    private fun status(
+        verified: Boolean,
+        passwordRequired: Boolean = false,
+        defaultSources: List<SourceConfig> = emptyList(),
+        defaultSubscriptions: List<SubscriptionConfig> = emptyList(),
+    ): AppStatus = AppStatus(
+        passwordRequired = passwordRequired,
+        verified = verified,
+        version = "2.24.3",
+        defaultSources = defaultSources,
+        defaultSubscriptions = defaultSubscriptions,
+    )
+
+    private fun source(
+        name: String,
+        url: String,
+        origins: Set<SourceOrigin> = setOf(SourceOrigin.SERVER_DEFAULT),
+    ): SourceConfig = SourceConfig(
+        id = UrlNormalizer.sourceId(url),
+        name = name,
+        url = url,
+        origins = origins,
+    )
+
+    private data class Support(
+        val preferences: AppPreferences,
+        val sessionStore: SecureSessionStore,
+    )
+
+    private class FakeSessionCipher : SessionCipher {
+        override fun encrypt(plainText: String): String = "enc:$plainText"
+        override fun decrypt(encoded: String): String = encoded.removePrefix("enc:")
+    }
+
+    private class FakeApi(
+        override val baseUrl: String,
+        private val cookieProvider: () -> String?,
+        private val cookieWriter: (String?) -> Unit,
+    ) : LibreTvApiClient {
+        val statusResults = ArrayDeque<ApiResult<AppStatus>>()
+        var loginResult: ApiResult<AppStatus> = ApiResult.NetworkFailure("unused")
+        var searchResult: ApiResult<SearchResult> = ApiResult.Success(SearchResult(emptyList(), 0))
+        var detailResult: ApiResult<VideoDetail> = ApiResult.NetworkFailure("unused")
+        val subscriptionResults = mutableMapOf<String, ApiResult<List<SourceConfig>>>()
+        val subscriptionRequests = mutableListOf<String>()
+        var detailSource: SourceConfig? = null
+
+        override suspend fun status(): ApiResult<AppStatus> = statusResults.removeFirst()
+
+        override suspend fun login(password: String): ApiResult<AppStatus> {
+            if (loginResult is ApiResult.Success) cookieWriter("ltv_session=fake")
+            return loginResult
+        }
+
+        override suspend fun search(keyword: String, sources: List<SourceConfig>): ApiResult<SearchResult> =
+            searchResult
+
+        override suspend fun detail(vodId: String, source: SourceConfig): ApiResult<VideoDetail> {
+            detailSource = source
+            return detailResult
+        }
+
+        override suspend fun subscriptionSources(url: String): ApiResult<List<SourceConfig>> {
+            subscriptionRequests += url
+            return subscriptionResults[url] ?: ApiResult.NetworkFailure("unused")
+        }
+
+        override fun proxyUrl(original: String): String = "$baseUrl/api/proxy?url=$original"
+
+        override fun clearSession() {
+            cookieWriter(null)
+        }
+
+        fun currentCookie(): String? = cookieProvider()
+    }
+}

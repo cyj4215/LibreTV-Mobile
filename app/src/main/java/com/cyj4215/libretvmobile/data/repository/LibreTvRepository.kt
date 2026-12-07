@@ -1,0 +1,264 @@
+package com.cyj4215.libretvmobile.data.repository
+
+import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.AppStatus
+import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
+import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.data.api.SearchResult
+import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.api.UrlNormalizer
+import com.cyj4215.libretvmobile.data.api.VideoDetail
+import com.cyj4215.libretvmobile.data.local.AppPreferences
+import com.cyj4215.libretvmobile.data.local.SecureSessionStore
+import kotlinx.coroutines.flow.first
+import java.net.URI
+
+sealed interface ConnectResult {
+    data class Connected(val status: AppStatus) : ConnectResult
+    data object NotConfigured : ConnectResult
+    data object PasswordRequired : ConnectResult
+    data class Failure(
+        val message: String,
+        val requiresLogin: Boolean = false,
+    ) : ConnectResult
+}
+
+typealias ApiFactory = (
+    baseUrl: String,
+    cookieProvider: () -> String?,
+    cookieWriter: (String?) -> Unit,
+) -> LibreTvApiClient
+
+class LibreTvRepository(
+    private val apiFactory: ApiFactory,
+    private val preferences: AppPreferences,
+    private val sessionStore: SecureSessionStore,
+) {
+    @Volatile
+    private var cachedSources: List<SourceConfig> = emptyList()
+
+    suspend fun loadSavedSession(): ConnectResult {
+        val baseUrl = preferences.serverUrl.first()
+        if (baseUrl.isBlank()) return ConnectResult.NotConfigured
+
+        var cookie = sessionStore.readCookie()
+        val api = apiFactory(baseUrl, { cookie }, { cookie = it })
+        return when (val status = api.status()) {
+            is ApiResult.Success -> {
+                if (status.value.passwordRequired && !status.value.verified) {
+                    sessionStore.clear()
+                    ConnectResult.PasswordRequired
+                } else {
+                    persistConnected(baseUrl, cookie, status.value, resetSources = false)
+                    ConnectResult.Connected(status.value)
+                }
+            }
+            is ApiResult.HttpFailure -> {
+                if (status.code == 401) {
+                    sessionStore.clear()
+                    ConnectResult.Failure("登录已过期，请重新登录", requiresLogin = true)
+                } else {
+                    ConnectResult.Failure(status.message)
+                }
+            }
+            is ApiResult.NetworkFailure -> ConnectResult.Failure(status.message)
+            is ApiResult.ParseFailure -> ConnectResult.Failure(status.message)
+        }
+    }
+
+    suspend fun connect(baseUrl: String, password: String?): ConnectResult {
+        val normalizedBase = UrlNormalizer.normalizeBaseUrl(baseUrl).getOrElse {
+            return ConnectResult.Failure(it.message ?: "服务器地址无效")
+        }
+        val previousBase = preferences.serverUrl.first()
+        var cookie = if (normalizedBase == previousBase) sessionStore.readCookie() else null
+        val api = apiFactory(normalizedBase, { cookie }, { cookie = it })
+
+        val status = api.status()
+        if (status !is ApiResult.Success) {
+            return status.toConnectFailure()
+        }
+        if (status.value.passwordRequired && !status.value.verified) {
+            if (password.isNullOrBlank()) return ConnectResult.PasswordRequired
+            when (val login = api.login(password)) {
+                is ApiResult.Success -> {
+                    val verified = api.status()
+                    if (verified !is ApiResult.Success) return verified.toConnectFailure()
+                    persistConnected(
+                        baseUrl = normalizedBase,
+                        cookie = cookie,
+                        status = verified.value,
+                        resetSources = normalizedBase != previousBase,
+                    )
+                    return ConnectResult.Connected(verified.value)
+                }
+                is ApiResult.HttpFailure -> return ConnectResult.Failure(login.message)
+                is ApiResult.NetworkFailure -> return ConnectResult.Failure(login.message)
+                is ApiResult.ParseFailure -> return ConnectResult.Failure(login.message)
+            }
+        }
+
+        persistConnected(
+            baseUrl = normalizedBase,
+            cookie = cookie,
+            status = status.value,
+            resetSources = normalizedBase != previousBase,
+        )
+        return ConnectResult.Connected(status.value)
+    }
+
+    suspend fun refreshSources(status: AppStatus): ApiResult<List<SourceConfig>> {
+        val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
+        return refreshSourcesInternal(api, status)
+    }
+
+    suspend fun search(keyword: String): ApiResult<SearchResult> {
+        val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
+        val sources = preferences.sources.first().filter(SourceConfig::enabled)
+        if (sources.isEmpty()) return ApiResult.ParseFailure("尚未配置可用片源")
+        return api.search(keyword, sources)
+    }
+
+    suspend fun detail(item: SearchItem): ApiResult<VideoDetail> {
+        ensureSourcesCache()
+        val source = resolveSource(item)
+            ?: return ApiResult.ParseFailure("未找到对应片源，请刷新片源列表后重试")
+        val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
+        return api.detail(item.vodId, source)
+    }
+
+    fun resolveSource(item: SearchItem): SourceConfig? {
+        if (item.sourceUrl.isNotBlank()) {
+            val canonical = UrlNormalizer.canonicalSourceUrl(item.sourceUrl).getOrNull()
+            cachedSources.firstOrNull {
+                canonical != null && UrlNormalizer.canonicalSourceUrl(it.url).getOrNull() == canonical
+            }?.let { return it }
+            return SourceConfig(
+                id = UrlNormalizer.sourceId(item.sourceUrl),
+                key = item.sourceKey,
+                name = item.sourceName.ifBlank { hostOf(item.sourceUrl) },
+                url = item.sourceUrl,
+                origins = setOf(SourceOrigin.MANUAL),
+            )
+        }
+        return cachedSources.firstOrNull {
+            item.sourceKey.isNotBlank() && it.key == item.sourceKey
+        } ?: cachedSources.firstOrNull {
+            item.sourceName.isNotBlank() && it.name == item.sourceName
+        }
+    }
+
+    suspend fun addManualSource(name: String, url: String, detail: String) {
+        val canonical = UrlNormalizer.canonicalSourceUrl(url).getOrNull() ?: return
+        ensureSourcesCache()
+        val current = cachedSources
+        val existing = current.firstOrNull {
+            UrlNormalizer.canonicalSourceUrl(it.url).getOrNull() == canonical
+        }
+        val updated = if (existing != null) {
+            current.map {
+                if (it.id == existing.id) {
+                    it.copy(
+                        name = name.ifBlank { it.name },
+                        url = url.trim(),
+                        detail = detail.trim(),
+                        origins = it.origins + SourceOrigin.MANUAL,
+                    )
+                } else {
+                    it
+                }
+            }
+        } else {
+            current + SourceConfig(
+                id = UrlNormalizer.sourceId(canonical),
+                name = name.ifBlank { hostOf(url) },
+                url = url.trim(),
+                detail = detail.trim(),
+                origins = setOf(SourceOrigin.MANUAL),
+                sortOrder = current.size,
+            )
+        }
+        persistSources(updated)
+    }
+
+    suspend fun setSourceEnabled(id: String, enabled: Boolean) {
+        ensureSourcesCache()
+        persistSources(cachedSources.map { if (it.id == id) it.copy(enabled = enabled) else it })
+    }
+
+    suspend fun logout() {
+        sessionStore.clear()
+        preferences.clearServerConfig()
+        cachedSources = emptyList()
+    }
+
+    private suspend fun persistConnected(
+        baseUrl: String,
+        cookie: String?,
+        status: AppStatus,
+        resetSources: Boolean,
+    ) {
+        preferences.setServerUrl(baseUrl)
+        if (cookie.isNullOrBlank()) sessionStore.clear() else sessionStore.saveCookie(cookie)
+        if (resetSources) preferences.setSources(emptyList())
+        val api = apiFactory(baseUrl, { cookie }, { _ -> })
+        refreshSourcesInternal(api, status)
+    }
+
+    private suspend fun refreshSourcesInternal(
+        api: LibreTvApiClient,
+        status: AppStatus,
+    ): ApiResult<List<SourceConfig>> {
+        val current = preferences.sources.first()
+        val manual = current.filter { SourceOrigin.MANUAL in it.origins }
+        val subscriptionSources = mutableListOf<SourceConfig>()
+        var subscriptionFailures = 0
+        status.defaultSubscriptions
+            .distinctBy { it.url.trim() }
+            .forEach { subscription ->
+                when (val loaded = api.subscriptionSources(subscription.url.trim())) {
+                    is ApiResult.Success -> subscriptionSources += loaded.value
+                    else -> subscriptionFailures++
+                }
+            }
+
+        val merged = SourceMerger.merge(
+            current = current,
+            serverDefaults = status.defaultSources,
+            subscriptionSources = subscriptionSources,
+            manual = manual,
+        )
+        persistSources(merged)
+        return if (merged.isEmpty() && subscriptionFailures > 0) {
+            ApiResult.NetworkFailure("片源订阅加载失败，请稍后重试")
+        } else {
+            ApiResult.Success(merged)
+        }
+    }
+
+    private suspend fun apiForSavedServer(): LibreTvApiClient? {
+        val baseUrl = preferences.serverUrl.first().takeIf(String::isNotBlank) ?: return null
+        var cookie = sessionStore.readCookie()
+        return apiFactory(baseUrl, { cookie }, { cookie = it })
+    }
+
+    private suspend fun ensureSourcesCache() {
+        cachedSources = preferences.sources.first()
+    }
+
+    private suspend fun persistSources(sources: List<SourceConfig>) {
+        cachedSources = sources
+        preferences.setSources(sources)
+    }
+
+    private fun ApiResult<*>.toConnectFailure(): ConnectResult = when (this) {
+        is ApiResult.HttpFailure -> ConnectResult.Failure(message)
+        is ApiResult.NetworkFailure -> ConnectResult.Failure(message)
+        is ApiResult.ParseFailure -> ConnectResult.Failure(message)
+        is ApiResult.Success -> error("success cannot be converted to failure")
+    }
+
+    private fun hostOf(url: String): String =
+        runCatching { URI(url).host.orEmpty() }.getOrDefault(url)
+}
