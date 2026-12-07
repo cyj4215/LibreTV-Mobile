@@ -1,0 +1,73 @@
+package com.cyj4215.libretvmobile.data.repository
+
+import com.cyj4215.libretvmobile.data.local.AppPreferences
+import com.cyj4215.libretvmobile.data.local.HistoryEntry
+import com.cyj4215.libretvmobile.data.local.HistoryStore
+import com.cyj4215.libretvmobile.player.PlaybackRequest
+import kotlinx.coroutines.flow.first
+
+class PlaybackRepository(
+    private val historyStore: HistoryStore,
+    private val preferences: AppPreferences,
+) {
+    suspend fun createHistoryEntry(request: PlaybackRequest): HistoryEntry {
+        val entry = HistoryEntry(
+            title = request.title,
+            cover = request.cover,
+            source = request.source,
+            vodId = request.vodId,
+            episodes = request.episodes,
+            episodeIndex = request.initialIndex,
+            positionMs = 0,
+            durationMs = 0,
+            updatedAt = System.currentTimeMillis(),
+        )
+        historyStore.upsert(entry)
+        return entry
+    }
+
+    suspend fun restorePosition(url: String): Long {
+        val settings = preferences.settings.first()
+        if (!settings.resumeEnabled) return 0
+        val position = historyStore.progressFor(url)
+        if (position <= settings.resumeThresholdMs) return 0
+        val entry = historyStore.history.first().firstOrNull { it.contains(url) }
+        val duration = entry?.durationMs ?: 0
+        if (duration > 10_000 && position >= duration - 10_000) return 0
+        return position
+    }
+
+    suspend fun savePosition(url: String, positionMs: Long, durationMs: Long) {
+        val settings = preferences.settings.first()
+        if (!settings.resumeEnabled || positionMs <= settings.resumeThresholdMs) return
+        val history = historyStore.history.first()
+        val entry = history.firstOrNull { it.contains(url) } ?: return
+        val episodeIndex = entry.episodes.indexOf(url).takeIf { it >= 0 } ?: entry.episodeIndex
+        historyStore.upsert(
+            entry.copy(
+                episodeIndex = episodeIndex,
+                positionMs = positionMs.coerceAtLeast(0),
+                durationMs = durationMs.coerceAtLeast(0),
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+        historyStore.saveProgress(url, positionMs)
+    }
+
+    suspend fun markCompleted(url: String) {
+        historyStore.clearProgress(url)
+        val entry = historyStore.history.first().firstOrNull { it.contains(url) } ?: return
+        val episodeIndex = entry.episodes.indexOf(url).takeIf { it >= 0 } ?: entry.episodeIndex
+        historyStore.upsert(
+            entry.copy(
+                episodeIndex = episodeIndex,
+                positionMs = 0,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun recentHistory(): List<HistoryEntry> = historyStore.history.first()
+
+    private fun HistoryEntry.contains(url: String): Boolean = episodes.any { it == url }
+}

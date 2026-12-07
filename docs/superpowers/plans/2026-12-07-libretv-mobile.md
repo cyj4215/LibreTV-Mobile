@@ -897,6 +897,7 @@ object PlaybackHttp {
 
 object ProxyFallbackPolicy {
     fun shouldProxyRetry(error: PlaybackException, alreadyProxied: Boolean): Boolean
+    internal fun shouldProxyRetry(errorCode: Int, alreadyProxied: Boolean): Boolean
 }
 
 class PlaybackRepository(
