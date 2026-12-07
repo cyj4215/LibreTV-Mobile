@@ -3,6 +3,7 @@ package com.cyj4215.libretvmobile.player
 import com.cyj4215.libretvmobile.data.api.EpgProgram
 import com.cyj4215.libretvmobile.data.api.LiveChannel
 import com.cyj4215.libretvmobile.data.api.LiveEpg
+import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import org.junit.Assert.assertEquals
@@ -59,6 +60,37 @@ class PlaybackContractTest {
         val decoded = PlaybackContract.decodeFields(PlaybackContract.encode(request))
 
         assertEquals(request, decoded)
+    }
+
+    @Test
+    fun vodRoundTrip_keepsAlternatives() {
+        val alternative = SearchItem(
+            sourceKey = "alternative-key",
+            sourceName = "替代源",
+            sourceUrl = "https://alternative.example.com/api.php/provide/vod",
+            vodId = "alternative-vod",
+            name = "测试",
+            pic = "https://img.example.com/alternative.jpg",
+            typeName = "剧情",
+            year = "2026",
+            area = "中国大陆",
+            remarks = "高清",
+        )
+        val request = request().copy(alternatives = listOf(alternative))
+
+        val decoded = PlaybackContract.decodeFields(PlaybackContract.encode(request))
+
+        assertEquals(request, decoded)
+    }
+
+    @Test
+    fun vodDecodeWithoutAlternatives_defaultsToEmptyList() {
+        val encoded = PlaybackContract.encode(request()).toMutableMap()
+        encoded.remove("playback.alternatives")
+
+        val decoded = PlaybackContract.decodeFields(encoded) as PlaybackRequest.Vod
+
+        assertTrue(decoded.alternatives.isEmpty())
     }
 
     @Test

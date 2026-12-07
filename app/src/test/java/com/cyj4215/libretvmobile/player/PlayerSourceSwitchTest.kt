@@ -1,0 +1,73 @@
+package com.cyj4215.libretvmobile.player
+
+import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PlayerSourceSwitchTest {
+    @Test
+    fun sourceAlternativesAfterSwitch_keepsPreviousSource() {
+        val current = request(
+            title = "测试剧集",
+            cover = "https://img.example.com/cover.jpg",
+            sourceKey = "a",
+            vodId = "1",
+        )
+        val selected = source("源 B", "b", "2")
+        val remaining = source("源 C", "c", "3")
+
+        val result = sourceAlternativesAfterSwitch(
+            currentRequest = current.copy(alternatives = listOf(selected, remaining)),
+            selected = selected,
+        )
+
+        assertEquals(
+            listOf(
+                source("源 A", "a", "1", name = "测试剧集", pic = "https://img.example.com/cover.jpg"),
+                remaining,
+            ),
+            result,
+        )
+    }
+
+    private fun request(
+        title: String,
+        cover: String,
+        sourceKey: String,
+        vodId: String,
+    ): PlaybackRequest.Vod = PlaybackRequest.Vod(
+        title = title,
+        cover = cover,
+        source = SourceConfig(
+            id = "source-$sourceKey",
+            key = sourceKey,
+            name = "源 ${sourceKey.uppercase()}",
+            url = "https://$sourceKey.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.SERVER_DEFAULT),
+        ),
+        vodId = vodId,
+        episodes = listOf("https://cdn.example.com/1.m3u8"),
+        initialIndex = 0,
+    )
+
+    private fun source(
+        sourceName: String,
+        sourceKey: String,
+        vodId: String,
+        name: String = "测试剧集",
+        pic: String = "https://img.example.com/post.jpg",
+    ): SearchItem = SearchItem(
+        sourceKey = sourceKey,
+        sourceName = sourceName,
+        sourceUrl = "https://$sourceKey.example.com/api.php/provide/vod",
+        vodId = vodId,
+        name = name,
+        pic = pic,
+        typeName = "",
+        year = "",
+        area = "",
+        remarks = "",
+    )
+}

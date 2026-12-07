@@ -122,6 +122,7 @@ class DetailViewModel(
             vodId = state.currentItem.vodId,
             episodes = state.detail.episodes,
             initialIndex = episodeIndex,
+            alternatives = state.alternatives,
         )
     }
 

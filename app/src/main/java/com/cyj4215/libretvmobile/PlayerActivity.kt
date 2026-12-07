@@ -36,6 +36,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import kotlin.math.roundToInt
+import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.player.HttpMediaProbe
 import com.cyj4215.libretvmobile.player.LivePlayerController
 import com.cyj4215.libretvmobile.player.PlaybackContract
@@ -47,6 +52,7 @@ import com.cyj4215.libretvmobile.player.PlayerScreen
 import com.cyj4215.libretvmobile.player.VodPlayerController
 import com.cyj4215.libretvmobile.player.WebFallbackActivity
 import com.cyj4215.libretvmobile.player.WebFallbackContract
+import com.cyj4215.libretvmobile.player.sourceAlternativesAfterSwitch
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +65,7 @@ import kotlinx.coroutines.withContext
 class PlayerActivity : ComponentActivity() {
     private var controller: PlaybackSession? = null
     private var serverBaseUrl: String? = null
+    private var activeRequest: PlaybackRequest? = null
     private var errorText by mutableStateOf<String?>(null)
     private var pausedByLifecycle = false
 
@@ -79,6 +86,7 @@ class PlayerActivity : ComponentActivity() {
             finish()
             return
         }
+        activeRequest = request
 
         val container = (application as LibreTvApplication).container
         lifecycleScope.launch {
@@ -143,6 +151,7 @@ class PlayerActivity : ComponentActivity() {
                                 index = created.state.value.episodeIndex,
                             )
                         },
+                        onSwitchSource = ::switchSource,
                     )
                 }
             }
@@ -248,6 +257,53 @@ class PlayerActivity : ComponentActivity() {
             )
         }.onFailure {
             Toast.makeText(this, "无法打开网页兼容播放", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun switchSource(item: SearchItem) {
+        val currentRequest = activeRequest as? PlaybackRequest.Vod ?: return
+        val currentIndex = controller?.state?.value?.episodeIndex ?: currentRequest.initialIndex
+        val container = (application as LibreTvApplication).container
+        lifecycleScope.launch {
+            when (val result = container.repository.detail(item)) {
+                is ApiResult.Success -> {
+                    val episodes = result.value.episodes
+                    if (episodes.isEmpty()) {
+                        Toast.makeText(this@PlayerActivity, "该来源暂不可用", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val nextIndex = currentIndex.coerceIn(0, episodes.lastIndex)
+                    if (nextIndex != currentIndex) {
+                        Toast.makeText(
+                            this@PlayerActivity,
+                            "新来源剧集较少，已从第 1 集开始播放",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    val source = container.repository.resolveSource(item) ?: SourceConfig(
+                        id = UrlNormalizer.sourceId(item.sourceUrl),
+                        key = item.sourceKey,
+                        name = item.sourceName,
+                        url = item.sourceUrl,
+                        origins = setOf(SourceOrigin.MANUAL),
+                    )
+                    val nextRequest = PlaybackRequest.Vod(
+                        title = result.value.info.title.ifBlank { item.name },
+                        cover = result.value.info.cover.ifBlank { item.pic },
+                        source = source,
+                        vodId = item.vodId,
+                        episodes = episodes,
+                        initialIndex = nextIndex,
+                        alternatives = sourceAlternativesAfterSwitch(currentRequest, item),
+                    )
+                    startActivity(PlaybackContract.toIntent(this@PlayerActivity, nextRequest))
+                    finish()
+                }
+                is ApiResult.HttpFailure,
+                is ApiResult.NetworkFailure,
+                is ApiResult.ParseFailure,
+                -> Toast.makeText(this@PlayerActivity, "该来源暂不可用", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

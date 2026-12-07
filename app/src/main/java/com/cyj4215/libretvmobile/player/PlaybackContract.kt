@@ -6,6 +6,7 @@ import android.os.Bundle
 import com.cyj4215.libretvmobile.data.api.EpgProgram
 import com.cyj4215.libretvmobile.data.api.LiveChannel
 import com.cyj4215.libretvmobile.data.api.LiveEpg
+import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import org.json.JSONArray
@@ -22,6 +23,7 @@ sealed interface PlaybackRequest {
         val vodId: String,
         val episodes: List<String>,
         override val initialIndex: Int,
+        val alternatives: List<SearchItem> = emptyList(),
     ) : PlaybackRequest
 
     data class Live(
@@ -40,6 +42,7 @@ object PlaybackContract {
     private const val EXTRA_VOD_ID = "playback.vod_id"
     private const val EXTRA_EPISODES = "playback.episodes"
     private const val EXTRA_INDEX = "playback.index"
+    private const val EXTRA_ALTERNATIVES = "playback.alternatives"
     private const val EXTRA_LIVE_CHANNELS = "playback.live_channels"
     private const val EXTRA_LIVE_EPG = "playback.live_epg"
 
@@ -64,6 +67,7 @@ object PlaybackContract {
             EXTRA_VOD_ID to extras.getString(EXTRA_VOD_ID).orEmpty(),
             EXTRA_EPISODES to extras.getString(EXTRA_EPISODES).orEmpty(),
             EXTRA_INDEX to extras.getString(EXTRA_INDEX).orEmpty(),
+            EXTRA_ALTERNATIVES to extras.getString(EXTRA_ALTERNATIVES).orEmpty(),
             EXTRA_LIVE_CHANNELS to extras.getString(EXTRA_LIVE_CHANNELS).orEmpty(),
             EXTRA_LIVE_EPG to extras.getString(EXTRA_LIVE_EPG).orEmpty(),
         ),
@@ -89,6 +93,9 @@ object PlaybackContract {
             EXTRA_VOD_ID to request.vodId,
             EXTRA_EPISODES to JSONArray(request.episodes).toString(),
             EXTRA_INDEX to request.initialIndex.toString(),
+            EXTRA_ALTERNATIVES to JSONArray().apply {
+                request.alternatives.forEach { put(searchItemToJson(it)) }
+            }.toString(),
         )
     }
 
@@ -127,8 +134,47 @@ object PlaybackContract {
             vodId = fields[EXTRA_VOD_ID].orEmpty(),
             episodes = episodes,
             initialIndex = index.coerceIn(0, episodes.lastIndex),
+            alternatives = decodeAlternatives(fields[EXTRA_ALTERNATIVES]),
         )
     }
+
+    private fun decodeAlternatives(value: String?): List<SearchItem> {
+        if (value.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(value)
+            buildList {
+                for (index in 0 until array.length()) {
+                    array.optJSONObject(index)?.let(::searchItemFromJson)?.let(::add)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun searchItemToJson(item: SearchItem): JSONObject = JSONObject().apply {
+        put("sourceKey", item.sourceKey)
+        put("sourceName", item.sourceName)
+        put("sourceUrl", item.sourceUrl)
+        put("vodId", item.vodId)
+        put("name", item.name)
+        put("pic", item.pic)
+        put("typeName", item.typeName)
+        put("year", item.year)
+        put("area", item.area)
+        put("remarks", item.remarks)
+    }
+
+    private fun searchItemFromJson(json: JSONObject): SearchItem = SearchItem(
+        sourceKey = json.optString("sourceKey"),
+        sourceName = json.optString("sourceName"),
+        sourceUrl = json.optString("sourceUrl"),
+        vodId = json.optString("vodId"),
+        name = json.optString("name"),
+        pic = json.optString("pic"),
+        typeName = json.optString("typeName"),
+        year = json.optString("year"),
+        area = json.optString("area"),
+        remarks = json.optString("remarks"),
+    )
 
     private fun decodeLive(fields: Map<String, String>): PlaybackRequest.Live {
         val channels = buildList {

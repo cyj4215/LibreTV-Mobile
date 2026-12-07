@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.cyj4215.libretvmobile.data.api.SearchItem
 import kotlinx.coroutines.delay
 
 @UnstableApi
@@ -46,6 +47,7 @@ fun PlayerScreen(
     onBrightnessDelta: (Float) -> Unit,
     onVolumeDelta: (Float) -> Unit,
     onWebFallback: () -> Unit,
+    onSwitchSource: (SearchItem) -> Unit,
 ) {
     val state by session.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
@@ -59,9 +61,12 @@ fun PlayerScreen(
     }
     var episodeSheetVisible by remember { mutableStateOf(false) }
     var channelSheetVisible by remember { mutableStateOf(false) }
+    var sourceSheetVisible by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
 
     val liveChannels = (request as? PlaybackRequest.Live)?.channels.orEmpty()
+    val vodRequest = request as? PlaybackRequest.Vod
+    val alternatives = vodRequest?.alternatives.orEmpty()
 
     LaunchedEffect(state.isPlaying, state.controlsVisible, state.errorMessage) {
         if (state.isPlaying && state.controlsVisible && state.errorMessage == null) {
@@ -198,6 +203,20 @@ fun PlayerScreen(
             )
         }
 
+        if (sourceSheetVisible && vodRequest != null) {
+            PlayerSourceSheet(
+                alternatives = alternatives,
+                currentSourceName = vodRequest.source.name,
+                currentSourceKey = vodRequest.source.key.ifBlank { vodRequest.source.id },
+                currentVodId = vodRequest.vodId,
+                onSelect = { item ->
+                    sourceSheetVisible = false
+                    onSwitchSource(item)
+                },
+                onDismiss = { sourceSheetVisible = false },
+            )
+        }
+
         state.message?.let { message ->
             Card(
                 modifier = Modifier
@@ -213,6 +232,14 @@ fun PlayerScreen(
         }
 
         state.errorMessage?.let { message ->
+            val recoveryActions = PlayerRecoveryActionPolicy.actions(
+                errorKind = state.errorKind,
+                isLive = session.isLive,
+                hasNext = !state.nextEpisodeDisabled,
+                webFallbackAvailable = state.webFallbackAvailable,
+            )
+            val offersSourceSwitch = !session.isLive &&
+                PlaybackRecoveryAction.SWITCH_SOURCE in recoveryActions.all
             Card(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -241,8 +268,21 @@ fun PlayerScreen(
                             Text(if (session.isLive) "返回直播" else "返回详情")
                         }
                     }
+                    if (offersSourceSwitch) {
+                        if (alternatives.isNotEmpty()) {
+                            TextButton(onClick = { sourceSheetVisible = true }) { Text("换源") }
+                        } else {
+                            Text(
+                                text = "暂无其他来源",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+private val PlayerRecoveryActions.all: List<PlaybackRecoveryAction>
+    get() = listOfNotNull(primary, secondary) + more
