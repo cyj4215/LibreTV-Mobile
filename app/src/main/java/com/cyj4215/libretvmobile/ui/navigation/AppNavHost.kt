@@ -31,6 +31,7 @@ import com.cyj4215.libretvmobile.ui.screens.detail.DetailRoute
 import com.cyj4215.libretvmobile.ui.screens.settings.SettingsRoute
 import com.cyj4215.libretvmobile.ui.screens.sources.SourcesRoute
 import com.cyj4215.libretvmobile.ui.screens.home.HomeRoute
+import com.cyj4215.libretvmobile.ui.screens.live.LiveRoute
 import com.cyj4215.libretvmobile.ui.screens.search.SearchRoute
 import com.cyj4215.libretvmobile.ui.screens.setup.SetupRoute
 
@@ -160,13 +161,11 @@ fun AppNavHost(container: AppContainer) {
         }
 
         composable(Routes.LIVE) {
-            PlaceholderPage(
-                title = "直播",
-                message = "直播频道将在后续任务中接入",
-                onBack = {
-                    navController.navigate(Routes.DISCOVER) {
-                        popUpTo(Routes.DISCOVER) { inclusive = false }
-                    }
+            val context = LocalContext.current
+            LiveRoute(
+                repository = container.liveRepository,
+                onOpenChannel = { request ->
+                    context.startActivity(PlaybackContract.toIntent(context, request))
                 },
             )
         }

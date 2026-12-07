@@ -1,0 +1,195 @@
+package com.cyj4215.libretvmobile.ui.screens.live
+
+import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.EpgProgram
+import com.cyj4215.libretvmobile.data.api.LiveChannel
+import com.cyj4215.libretvmobile.data.api.LiveEpg
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.repository.LiveCatalog
+import com.cyj4215.libretvmobile.data.repository.LiveRepository
+import com.cyj4215.libretvmobile.player.PlaybackRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveViewModelTest {
+    @Test
+    fun liveGroupFilter_matchesChannelGroup() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val viewModel = LiveViewModel(repository())
+            advanceUntilIdle()
+
+            viewModel.selectGroup("央视")
+
+            assertEquals(listOf("cctv1"), viewModel.visibleChannels().map { it.id })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun liveQuery_matchesNameAndProgram() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = repository()
+            val viewModel = LiveViewModel(repo)
+            advanceUntilIdle()
+            val channel = viewModel.state.value.channel("cctv1")
+            viewModel.loadEpg(channel)
+            advanceUntilIdle()
+
+            viewModel.setQuery("新闻")
+
+            assertEquals(listOf("cctv1"), viewModel.visibleChannels().map { it.id })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun toggleFavorite_updatesVisibleState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = repository()
+            val viewModel = LiveViewModel(repo)
+            advanceUntilIdle()
+            val channel = viewModel.state.value.channel("cctv1")
+
+            viewModel.toggleFavorite(channel)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.favorites().contains(channel.url))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun lastChannel_isExposedSeparatelyFromHistory() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = repository()
+            val viewModel = LiveViewModel(repo)
+            advanceUntilIdle()
+
+            assertEquals("cctv1", viewModel.state.value.lastChannel()?.id)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun liveEpgFailure_doesNotBlockChannelOpen() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = repository(epgResult = ApiResult.NetworkFailure("epg down"))
+            val viewModel = LiveViewModel(repo)
+            advanceUntilIdle()
+            val channel = viewModel.state.value.channel("cctv1")
+
+            val request = viewModel.buildPlaybackRequest(channel)
+
+            assertTrue(request is PlaybackRequest.Live)
+            assertEquals(0, (request as PlaybackRequest.Live).initialIndex)
+            assertNull(request.epg)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun repository(
+        epgResult: ApiResult<LiveEpg> = ApiResult.Success(
+            LiveEpg(
+                channelId = "cctv1",
+                current = EpgProgram(
+                    channelId = "cctv1",
+                    startMs = 1,
+                    stopMs = 2,
+                    title = "新闻联播",
+                ),
+            ),
+        ),
+    ): FakeLiveRepository {
+        val cctv = channel("cctv1", "CCTV-1", "央视", "https://stream.example/cctv1.m3u8")
+        val hunan = channel("hunan", "湖南卫视", "卫视", "https://stream.example/hunan.m3u8")
+        return FakeLiveRepository(
+            catalog = LiveCatalog(
+                channels = listOf(cctv, hunan),
+                groups = listOf("央视", "卫视"),
+                failedSources = 0,
+            ),
+            lastChannel = cctv,
+            epgResult = epgResult,
+        )
+    }
+
+    private fun channel(
+        id: String,
+        name: String,
+        group: String,
+        url: String,
+    ): LiveChannel = LiveChannel(
+        id = id,
+        name = name,
+        url = url,
+        group = group,
+        tvgId = "cctv1",
+    )
+
+    private class FakeLiveRepository(
+        var catalog: LiveCatalog,
+        var lastChannel: LiveChannel?,
+        var epgResult: ApiResult<LiveEpg>,
+    ) : LiveRepository {
+        private var favoriteValues = emptySet<String>()
+
+        override suspend fun currentSources(): List<LiveSourceConfig> = emptyList()
+
+        override suspend fun refreshSourcesFromServer(): ApiResult<List<LiveSourceConfig>> =
+            ApiResult.Success(emptyList())
+
+        override suspend fun addManualSource(name: String, url: String, epg: String?) = Unit
+
+        override suspend fun setSourceEnabled(id: String, enabled: Boolean) = Unit
+
+        override suspend fun loadCatalog(force: Boolean): ApiResult<LiveCatalog> =
+            ApiResult.Success(catalog)
+
+        override suspend fun loadEpg(source: LiveSourceConfig, channel: LiveChannel): ApiResult<LiveEpg> =
+            epgResult
+
+        override suspend fun favorites(): Set<String> = favoriteValues
+
+        override suspend fun setFavorite(channelUrl: String, favorite: Boolean) {
+            favoriteValues = if (favorite) favoriteValues + channelUrl else favoriteValues - channelUrl
+        }
+
+        override suspend fun lastChannel(): LiveChannel? = lastChannel
+
+        override suspend fun rememberChannel(channel: LiveChannel) {
+            lastChannel = channel
+        }
+    }
+
+    private fun LiveUiState.channel(id: String): LiveChannel =
+        (this as LiveUiState.Content).channels.first { it.id == id }
+
+    private fun LiveUiState.favorites(): Set<String> = (this as LiveUiState.Content).favorites
+
+    private fun LiveUiState.lastChannel(): LiveChannel? = (this as LiveUiState.Content).lastChannel
+}
