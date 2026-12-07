@@ -79,6 +79,17 @@ class WatchlistStoreTest {
     }
 
     @Test
+    fun replace_replacesAllEntries() = runTest {
+        val store = createStore()
+        store.upsert(entry(id = "old"))
+
+        store.replace(listOf(entry(id = "new", title = "新条目")))
+
+        assertEquals(listOf("new"), store.entries.first().map { it.id })
+        assertEquals("新条目", store.entries.first().single().title)
+    }
+
+    @Test
     fun entries_emptyWhenNothingStored() = runTest {
         val store = createStore()
 

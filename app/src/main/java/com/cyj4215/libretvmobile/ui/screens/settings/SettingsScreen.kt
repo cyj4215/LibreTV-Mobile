@@ -31,12 +31,23 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.cyj4215.libretvmobile.BuildConfig
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
+import com.cyj4215.libretvmobile.data.transfer.LocalDataTransfer
+import com.cyj4215.libretvmobile.data.transfer.LocalDataTransferCodec
+import com.cyj4215.libretvmobile.data.update.UpdateCheckState
 import com.cyj4215.libretvmobile.data.update.UpdateChecker
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
 import com.cyj4215.libretvmobile.ui.components.ErrorState
@@ -48,18 +59,67 @@ fun SettingsRoute(
     repository: SettingsRepository,
     historyStore: HistoryActions,
     updateChecker: UpdateChecker,
+    transfer: LocalDataTransfer,
     onBack: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenLiveSources: () -> Unit,
     onLoggedOut: () -> Unit,
 ) {
     val factory = viewModelFactory {
-        initializer { SettingsViewModel(repository, historyStore, updateChecker) }
+        initializer { SettingsViewModel(repository, historyStore, updateChecker, transfer) }
     }
     val viewModel: SettingsViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
     var logoutRequested by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingExport by remember { mutableStateOf<String?>(null) }
+    var pendingImport by remember { mutableStateOf<String?>(null) }
+    var confirmExport by remember { mutableStateOf(false) }
+    var confirmImport by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        val text = pendingExport
+        pendingExport = null
+        if (uri != null && text != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                            output.write(text.toByteArray(Charsets.UTF_8))
+                        } ?: error("无法写入文件")
+                    }
+                }.onSuccess {
+                    Toast.makeText(context, "数据已导出", Toast.LENGTH_SHORT).show()
+                }.onFailure { error ->
+                    Toast.makeText(context, "导出失败：${error.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val text = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()
+                            ?.use { it.readText() }
+                    }
+                }.getOrNull()
+                if (text == null) {
+                    Toast.makeText(context, "无法读取文件", Toast.LENGTH_SHORT).show()
+                } else {
+                    pendingImport = text
+                    confirmImport = true
+                }
+            }
+        }
+    }
 
     LaunchedEffect(state, logoutRequested) {
         val success = state as? SettingsUiState.Success
@@ -85,11 +145,74 @@ fun SettingsRoute(
                 Toast.makeText(context, "诊断信息已复制", Toast.LENGTH_SHORT).show()
             }
         },
+        onCheckForUpdate = viewModel::checkForUpdate,
+        onOpenRelease = { url ->
+            if (url.startsWith("https://")) {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }.onFailure {
+                    Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
+        onExportData = { confirmExport = true },
+        onImportData = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
         onLogout = {
             logoutRequested = true
             viewModel.logout()
         },
     )
+
+    if (confirmExport) {
+        ConfirmDialog(
+            title = "导出本地数据",
+            message = "将导出片源、直播源、历史、片单和播放设置，不包含密码和会话 Cookie。片源地址的查询参数可能包含第三方 token，请妥善保管导出文件。",
+            confirmLabel = "选择保存位置",
+            onConfirm = {
+                confirmExport = false
+                scope.launch {
+                    runCatching {
+                        LocalDataTransferCodec.encode(viewModel.exportSnapshot())
+                    }.onSuccess { text ->
+                        pendingExport = text
+                        exportLauncher.launch("libretv-data.json")
+                    }.onFailure { error ->
+                        Toast.makeText(context, "导出失败：${error.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onDismiss = { confirmExport = false },
+        )
+    }
+    if (confirmImport) {
+        ConfirmDialog(
+            title = "导入本地数据",
+            message = "将覆盖本机片源、直播源、历史、片单和播放设置。导入失败不会写入任何数据。",
+            confirmLabel = "导入",
+            onConfirm = {
+                confirmImport = false
+                val raw = pendingImport.orEmpty()
+                pendingImport = null
+                scope.launch {
+                    viewModel.importSnapshot(raw)
+                        .onSuccess {
+                            Toast.makeText(context, "导入完成", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure { error ->
+                            Toast.makeText(
+                                context,
+                                "导入失败：${error.message}",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                }
+            },
+            onDismiss = {
+                confirmImport = false
+                pendingImport = null
+            },
+        )
+    }
 }
 
 @Composable
@@ -103,6 +226,10 @@ fun SettingsScreen(
     onOpenLiveSources: () -> Unit = {},
     onClearHistory: () -> Unit = {},
     onCopyDiagnostics: () -> Unit = {},
+    onCheckForUpdate: () -> Unit = {},
+    onOpenRelease: (String) -> Unit = {},
+    onExportData: () -> Unit = {},
+    onImportData: () -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
     var confirmClearHistory by remember { mutableStateOf(false) }
@@ -221,6 +348,21 @@ fun SettingsScreen(
                         ) {
                             Text("本地数据", style = MaterialTheme.typography.titleMedium)
                             Text("观看记录：${state.historyCount} 条", style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = onExportData) { Text("导出数据") }
+                                OutlinedButton(onClick = onImportData) { Text("导入数据") }
+                            }
+                            state.localDataMessage?.let { message ->
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (state.localDataError) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                )
+                            }
                             OutlinedButton(
                                 onClick = { confirmClearHistory = true },
                                 enabled = state.historyCount > 0,
@@ -240,6 +382,41 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             OutlinedButton(onClick = onCopyDiagnostics) { Text("复制诊断信息") }
+                            OutlinedButton(
+                                onClick = onCheckForUpdate,
+                                enabled = state.updateState !is UpdateCheckState.Checking,
+                            ) {
+                                Text(
+                                    if (state.updateState is UpdateCheckState.Checking) {
+                                        "正在检查…"
+                                    } else {
+                                        "检查更新"
+                                    },
+                                )
+                            }
+                            when (val update = state.updateState) {
+                                is UpdateCheckState.Available -> {
+                                    Text(
+                                        text = "发现新版本 ${update.info.latestVersion}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    TextButton(
+                                        onClick = { onOpenRelease(update.info.releaseUrl) },
+                                    ) { Text("打开 Release 页面") }
+                                }
+                                is UpdateCheckState.UpToDate -> Text(
+                                    text = "已是最新版本",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                is UpdateCheckState.Error -> Text(
+                                    text = "检查更新失败：${update.message}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                else -> Unit
+                            }
                         }
                     }
 

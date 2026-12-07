@@ -10,6 +10,9 @@ import com.cyj4215.libretvmobile.data.local.ServerCapabilities
 import com.cyj4215.libretvmobile.data.local.ServerProfile
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
+import com.cyj4215.libretvmobile.data.transfer.LocalDataSnapshot
+import com.cyj4215.libretvmobile.data.transfer.LocalDataTransfer
+import com.cyj4215.libretvmobile.data.transfer.LocalDataTransferCodec
 import com.cyj4215.libretvmobile.data.update.UpdateChecker
 import com.cyj4215.libretvmobile.data.update.UpdateCheckState
 import com.cyj4215.libretvmobile.data.update.UpdateInfo
@@ -24,6 +27,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,7 +40,7 @@ class SettingsViewModelTest {
         try {
             val repository = FakeSettingsRepository(serverUrl = "https://tv.example.com")
             val history = FakeHistoryActions(listOf(history()))
-            val viewModel = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
+            val viewModel = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
             advanceUntilIdle()
 
             viewModel.logout()
@@ -57,7 +61,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(dispatcher)
         try {
             val history = FakeHistoryActions(listOf(history()))
-            val viewModel = SettingsViewModel(FakeSettingsRepository(), history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
+            val viewModel = SettingsViewModel(FakeSettingsRepository(), history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
             advanceUntilIdle()
 
             viewModel.clearHistory()
@@ -75,7 +79,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(dispatcher)
         try {
             val repository = FakeSettingsRepository()
-            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
             advanceUntilIdle()
 
             viewModel.setThemeMode(ThemeMode.INK)
@@ -95,12 +99,12 @@ class SettingsViewModelTest {
         try {
             val repository = FakeSettingsRepository()
             val history = FakeHistoryActions(emptyList())
-            val first = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
+            val first = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
             advanceUntilIdle()
 
             first.setAutoplayNext(false)
             advanceUntilIdle()
-            val second = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
+            val second = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
             advanceUntilIdle()
 
             val state = second.state.value as SettingsUiState.Success
@@ -126,7 +130,7 @@ class SettingsViewModelTest {
             )
             val repository = FakeSettingsRepository(serverUrl = "https://tv.example.com")
             repository.profile = profile
-            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
             advanceUntilIdle()
 
             val state = viewModel.state.value as SettingsUiState.Success
@@ -150,7 +154,7 @@ class SettingsViewModelTest {
                 lastCheckedAt = 1_000L,
             )
             repository.sourceCount = 3
-            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), FakeUpdateChecker(ApiResult.NetworkFailure("unused")))
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
             advanceUntilIdle()
 
             val text = viewModel.diagnosticsText()
@@ -179,7 +183,7 @@ class SettingsViewModelTest {
                     ),
                 ),
             )
-            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), checker)
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), checker, FakeLocalDataTransfer())
             advanceUntilIdle()
 
             viewModel.checkForUpdate()
@@ -200,7 +204,7 @@ class SettingsViewModelTest {
         try {
             val repository = FakeSettingsRepository(serverUrl = "https://tv.example.com")
             val checker = FakeUpdateChecker(result = ApiResult.NetworkFailure("网络不可用"))
-            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), checker)
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()), checker, FakeLocalDataTransfer())
             advanceUntilIdle()
 
             viewModel.checkForUpdate()
@@ -215,6 +219,100 @@ class SettingsViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun exportSnapshot_containsLocalDataWithoutSession() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val snapshot = LocalDataSnapshot(
+                sources = listOf(source()),
+                settings = PlaybackSettings(autoplayNext = false),
+                themeMode = ThemeMode.INK,
+            )
+            val transfer = FakeLocalDataTransfer(snapshot = snapshot)
+            val viewModel = SettingsViewModel(
+                FakeSettingsRepository(serverUrl = "https://tv.example.com"),
+                FakeHistoryActions(emptyList()),
+                FakeUpdateChecker(ApiResult.NetworkFailure("unused")),
+                transfer,
+            )
+            advanceUntilIdle()
+
+            val exported = viewModel.exportSnapshot()
+
+            assertEquals(snapshot, exported)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun importSnapshot_invalidDataReturnsFailure() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val transfer = FakeLocalDataTransfer()
+            val viewModel = SettingsViewModel(
+                FakeSettingsRepository(),
+                FakeHistoryActions(emptyList()),
+                FakeUpdateChecker(ApiResult.NetworkFailure("unused")),
+                transfer,
+            )
+            advanceUntilIdle()
+
+            val result = viewModel.importSnapshot("{not-json")
+
+            assertTrue(result.isFailure)
+            assertNull(transfer.imported)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun importSnapshot_successReloadsSettings() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSettingsRepository()
+            val transfer = FakeLocalDataTransfer(
+                onImport = { snapshot -> repository.applySnapshot(snapshot) },
+            )
+            val viewModel = SettingsViewModel(
+                repository,
+                FakeHistoryActions(emptyList()),
+                FakeUpdateChecker(ApiResult.NetworkFailure("unused")),
+                transfer,
+            )
+            advanceUntilIdle()
+            val snapshot = LocalDataSnapshot(
+                settings = PlaybackSettings(
+                    autoplayNext = false,
+                    resumeEnabled = false,
+                    resumeThresholdMs = 9_000,
+                ),
+                themeMode = ThemeMode.INK,
+            )
+
+            val result = viewModel.importSnapshot(LocalDataTransferCodec.encode(snapshot))
+
+            assertTrue(result.isSuccess)
+            assertEquals(snapshot, transfer.imported)
+            val state = viewModel.state.value as SettingsUiState.Success
+            assertFalse(state.settings.autoplayNext)
+            assertEquals(ThemeMode.INK, state.themeMode)
+            assertEquals("导入完成", state.localDataMessage)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun source(): SourceConfig = SourceConfig(
+        id = "source",
+        name = "测试源",
+        url = "https://source.example.com/api.php/provide/vod",
+    )
 
     private fun history(): HistoryEntry = HistoryEntry(
         title = "测试历史",
@@ -243,6 +341,11 @@ class SettingsViewModelTest {
         var sourceCount = 0
         var liveSourceCount = 0
 
+        fun applySnapshot(snapshot: LocalDataSnapshot) {
+            settings = snapshot.settings
+            themeMode = snapshot.themeMode
+        }
+
         override suspend fun currentServerUrl(): String = serverUrl
 
         override suspend fun currentServerProfile(): ServerProfile? = profile
@@ -270,6 +373,20 @@ class SettingsViewModelTest {
         }
     }
 
+    private class FakeLocalDataTransfer(
+        private val snapshot: LocalDataSnapshot = LocalDataSnapshot(),
+        private val onImport: (suspend (LocalDataSnapshot) -> Unit)? = null,
+    ) : LocalDataTransfer {
+        var imported: LocalDataSnapshot? = null
+
+        override suspend fun export(): LocalDataSnapshot = snapshot
+
+        override suspend fun import(snapshot: LocalDataSnapshot) {
+            imported = snapshot
+            onImport?.invoke(snapshot)
+        }
+    }
+
     private class FakeUpdateChecker(
         private val result: ApiResult<UpdateInfo>,
     ) : UpdateChecker {
@@ -288,6 +405,10 @@ class SettingsViewModelTest {
             state.value = state.value.filterNot {
                 it.source.id == entry.source.id && it.vodId == entry.vodId
             }
+        }
+
+        override suspend fun replace(entries: List<HistoryEntry>) {
+            state.value = entries
         }
     }
 }

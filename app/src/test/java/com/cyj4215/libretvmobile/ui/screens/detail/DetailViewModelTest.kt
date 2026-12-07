@@ -529,6 +529,10 @@ class DetailViewModelTest {
                 if (it.id == id) it.copy(status = status) else it
             }
         }
+
+        override suspend fun replace(entries: List<WatchlistEntry>) {
+            state.value = entries
+        }
     }
 
     private class FakeDetailRepository : DetailRepository {

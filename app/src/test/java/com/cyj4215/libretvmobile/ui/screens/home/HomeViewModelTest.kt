@@ -481,6 +481,10 @@ class HomeViewModelTest {
                 it.source.id == entry.source.id && it.vodId == entry.vodId
             }
         }
+
+        override suspend fun replace(entries: List<HistoryEntry>) {
+            state.value = entries
+        }
     }
 
     private class FakeWatchlistActions(
@@ -499,6 +503,10 @@ class HomeViewModelTest {
 
         override suspend fun setStatus(id: String, status: WatchlistStatus) {
             state.value = state.value.map { if (it.id == id) it.copy(status = status) else it }
+        }
+
+        override suspend fun replace(entries: List<WatchlistEntry>) {
+            state.value = entries
         }
     }
 }

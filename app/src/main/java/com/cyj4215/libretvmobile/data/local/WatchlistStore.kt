@@ -37,6 +37,7 @@ interface WatchlistActions {
     suspend fun upsert(entry: WatchlistEntry)
     suspend fun remove(id: String)
     suspend fun setStatus(id: String, status: WatchlistStatus)
+    suspend fun replace(entries: List<WatchlistEntry>)
 }
 
 private val Context.watchlistDataStore by preferencesDataStore(name = "watchlist")
@@ -88,6 +89,16 @@ class WatchlistStore internal constructor(
                 }
             }
             preferences[Keys.ENTRIES] = WatchlistCodec.encode(updated)
+        }
+    }
+
+    override suspend fun replace(entries: List<WatchlistEntry>) {
+        dataStore.edit { preferences ->
+            if (entries.isEmpty()) {
+                preferences.remove(Keys.ENTRIES)
+            } else {
+                preferences[Keys.ENTRIES] = WatchlistCodec.encode(entries)
+            }
         }
     }
 

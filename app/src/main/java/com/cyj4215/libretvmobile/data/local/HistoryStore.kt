@@ -35,6 +35,7 @@ interface HistoryActions {
     val history: Flow<List<HistoryEntry>>
     suspend fun clearHistory()
     suspend fun remove(entry: HistoryEntry)
+    suspend fun replace(entries: List<HistoryEntry>)
 }
 
 private val Context.historyDataStore by preferencesDataStore(name = "history")
@@ -97,6 +98,18 @@ class HistoryStore internal constructor(
             }
         }
         entry.episodes.forEach { playUrl -> clearProgress(playUrl) }
+    }
+
+    override suspend fun replace(entries: List<HistoryEntry>) {
+        dataStore.edit { preferences ->
+            if (entries.isEmpty()) {
+                preferences.remove(Keys.HISTORY)
+            } else {
+                preferences[Keys.HISTORY] = HistoryCodec.encode(
+                    entries.sortedByDescending(HistoryEntry::updatedAt).take(MAX_HISTORY),
+                )
+            }
+        }
     }
 
     private fun progressKey(playUrl: String) = longPreferencesKey("$PROGRESS_PREFIX${sha256(playUrl)}")

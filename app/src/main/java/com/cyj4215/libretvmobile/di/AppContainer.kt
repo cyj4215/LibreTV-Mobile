@@ -15,6 +15,8 @@ import com.cyj4215.libretvmobile.data.repository.LibreTvRepository
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.data.repository.LiveRepositoryImpl
 import com.cyj4215.libretvmobile.data.repository.PlaybackRepository
+import com.cyj4215.libretvmobile.data.transfer.DefaultLocalDataTransfer
+import com.cyj4215.libretvmobile.data.transfer.LocalDataTransfer
 import com.cyj4215.libretvmobile.data.update.GitHubUpdateChecker
 import com.cyj4215.libretvmobile.data.update.UpdateChecker
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -50,6 +52,11 @@ class AppContainer(context: Context) {
     val playbackRepository = PlaybackRepository(historyStore, preferences)
 
     val updateChecker: UpdateChecker = GitHubUpdateChecker(httpClient)
+    val localDataTransfer: LocalDataTransfer = DefaultLocalDataTransfer(
+        preferences = preferences,
+        history = historyStore,
+        watchlist = watchlistStore,
+    )
 
     val discoverRepository: DiscoverRepository
         get() = repository

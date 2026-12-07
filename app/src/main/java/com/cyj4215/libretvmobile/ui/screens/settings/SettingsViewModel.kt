@@ -9,6 +9,9 @@ import com.cyj4215.libretvmobile.data.local.PlaybackSettings
 import com.cyj4215.libretvmobile.data.local.ServerProfile
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
+import com.cyj4215.libretvmobile.data.transfer.LocalDataSnapshot
+import com.cyj4215.libretvmobile.data.transfer.LocalDataTransfer
+import com.cyj4215.libretvmobile.data.transfer.LocalDataTransferCodec
 import com.cyj4215.libretvmobile.data.update.UpdateCheckState
 import com.cyj4215.libretvmobile.data.update.UpdateChecker
 import com.cyj4215.libretvmobile.data.update.VersionComparator
@@ -28,6 +31,8 @@ sealed interface SettingsUiState {
         val serverProfile: ServerProfile? = null,
         val sourceCount: Int = 0,
         val liveSourceCount: Int = 0,
+        val localDataMessage: String? = null,
+        val localDataError: Boolean = false,
         val updateState: UpdateCheckState = UpdateCheckState.Idle,
     ) : SettingsUiState
     data class Error(val message: String) : SettingsUiState
@@ -37,6 +42,7 @@ class SettingsViewModel(
     private val repository: SettingsRepository,
     private val historyStore: HistoryActions,
     private val updateChecker: UpdateChecker,
+    private val transfer: LocalDataTransfer,
 ) : ViewModel() {
     private val _state = MutableStateFlow<SettingsUiState>(SettingsUiState.Loading)
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -106,6 +112,28 @@ class SettingsViewModel(
             val latest = _state.value as? SettingsUiState.Success ?: return@launch
             _state.value = latest.copy(updateState = state)
         }
+    }
+
+    suspend fun exportSnapshot(): LocalDataSnapshot = transfer.export()
+
+    suspend fun importSnapshot(raw: String): Result<Unit> {
+        val result = LocalDataTransferCodec.decode(raw).mapCatching { snapshot ->
+            transfer.import(snapshot)
+            reload()
+        }
+        val success = _state.value as? SettingsUiState.Success
+        if (success != null) {
+            val message = if (result.isSuccess) {
+                "导入完成"
+            } else {
+                "导入失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
+            }
+            _state.value = success.copy(
+                localDataMessage = message,
+                localDataError = result.isFailure,
+            )
+        }
+        return result
     }
 
     fun diagnosticsText(): String? {
