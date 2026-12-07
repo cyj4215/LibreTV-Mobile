@@ -5,6 +5,8 @@ import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
+import com.cyj4215.libretvmobile.data.local.ServerCapabilities
+import com.cyj4215.libretvmobile.data.local.ServerProfile
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +106,32 @@ class SettingsViewModelTest {
         }
     }
 
+    @Test
+    fun reload_exposesServerProfile() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val profile = ServerProfile(
+                version = "2.25.0",
+                capabilities = ServerCapabilities(
+                    hasDiscoveryDefaults = true,
+                    hasLiveSources = false,
+                    hasSubscriptions = true,
+                ),
+                lastCheckedAt = 1_000L,
+            )
+            val repository = FakeSettingsRepository(serverUrl = "https://tv.example.com")
+            repository.profile = profile
+            val viewModel = SettingsViewModel(repository, FakeHistoryActions(emptyList()))
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SettingsUiState.Success
+            assertEquals(profile, state.serverProfile)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun history(): HistoryEntry = HistoryEntry(
         title = "测试历史",
         cover = "",
@@ -127,8 +155,15 @@ class SettingsViewModelTest {
     ) : SettingsRepository {
         var cookieCleared = false
         var sourcesCleared = false
+        var profile: ServerProfile? = null
 
         override suspend fun currentServerUrl(): String = serverUrl
+
+        override suspend fun currentServerProfile(): ServerProfile? = profile
+
+        override suspend fun currentSourceCount(): Int = 0
+
+        override suspend fun currentLiveSourceCount(): Int = 0
 
         override suspend fun currentPlaybackSettings(): PlaybackSettings = settings
 

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
+import com.cyj4215.libretvmobile.data.local.ServerProfile
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ sealed interface SettingsUiState {
         val settings: PlaybackSettings,
         val historyCount: Int,
         val themeMode: ThemeMode,
+        val serverProfile: ServerProfile? = null,
     ) : SettingsUiState
     data class Error(val message: String) : SettingsUiState
 }
@@ -78,6 +80,7 @@ class SettingsViewModel(
                 settings = repository.currentPlaybackSettings(),
                 historyCount = historyStore.history.first().size,
                 themeMode = repository.currentThemeMode(),
+                serverProfile = repository.currentServerProfile(),
             )
         }.getOrElse { SettingsUiState.Error(it.message ?: "读取设置失败") }
     }

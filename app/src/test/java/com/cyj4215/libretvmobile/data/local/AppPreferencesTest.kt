@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -122,6 +123,51 @@ class AppPreferencesTest {
 
         assertEquals(setOf(channel.url), preferences.liveFavorites.first())
         assertEquals(channel, preferences.lastLiveChannel.first())
+    }
+
+    @Test
+    fun setServerProfile_roundTripsVersionAndCapabilities() = runTest {
+        val file = File.createTempFile("preferences-profile", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+        val profile = ServerProfile(
+            version = "2.25.0",
+            capabilities = ServerCapabilities(
+                hasDiscoveryDefaults = true,
+                hasLiveSources = true,
+                hasSubscriptions = false,
+            ),
+            lastCheckedAt = 1_000L,
+        )
+
+        preferences.setServerProfile(profile)
+
+        assertEquals(profile, preferences.serverProfile.first())
+    }
+
+    @Test
+    fun clearServerConfig_clearsServerProfile() = runTest {
+        val file = File.createTempFile("preferences-profile-clear", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+        preferences.setServerUrl("https://tv.example.com")
+        preferences.setServerProfile(
+            ServerProfile(
+                version = "2.25.0",
+                capabilities = ServerCapabilities(false, false, false),
+                lastCheckedAt = 1_000L,
+            ),
+        )
+
+        preferences.clearServerConfig()
+
+        assertNull(preferences.serverProfile.first())
     }
 
     @Test

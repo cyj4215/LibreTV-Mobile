@@ -27,6 +27,18 @@ data class PlaybackSettings(
     val resumeThresholdMs: Long = 5_000,
 )
 
+data class ServerCapabilities(
+    val hasDiscoveryDefaults: Boolean,
+    val hasLiveSources: Boolean,
+    val hasSubscriptions: Boolean,
+)
+
+data class ServerProfile(
+    val version: String,
+    val capabilities: ServerCapabilities,
+    val lastCheckedAt: Long,
+)
+
 private val Context.appPreferencesDataStore by preferencesDataStore(name = "app_preferences")
 
 class AppPreferences internal constructor(
@@ -73,6 +85,10 @@ class AppPreferences internal constructor(
             resumeEnabled = preferences[Keys.RESUME_ENABLED] ?: true,
             resumeThresholdMs = preferences[Keys.RESUME_THRESHOLD_MS] ?: 5_000,
         )
+    }
+
+    val serverProfile: Flow<ServerProfile?> = dataStore.safeData().map { preferences ->
+        preferences[Keys.SERVER_PROFILE]?.let(::decodeServerProfile)
     }
 
     suspend fun setServerUrl(value: String) {
@@ -134,6 +150,16 @@ class AppPreferences internal constructor(
         }
     }
 
+    suspend fun setServerProfile(value: ServerProfile?) {
+        dataStore.edit { preferences ->
+            if (value == null) {
+                preferences.remove(Keys.SERVER_PROFILE)
+            } else {
+                preferences[Keys.SERVER_PROFILE] = encodeServerProfile(value)
+            }
+        }
+    }
+
     suspend fun clearServerConfig() {
         dataStore.edit { preferences ->
             preferences.remove(Keys.SERVER_URL)
@@ -141,6 +167,7 @@ class AppPreferences internal constructor(
             preferences.remove(Keys.SERVER_DISCOVERY_DEFAULTS)
             preferences.remove(Keys.LIVE_SOURCES)
             preferences.remove(Keys.LAST_LIVE_CHANNEL)
+            preferences.remove(Keys.SERVER_PROFILE)
         }
     }
 
@@ -148,6 +175,33 @@ class AppPreferences internal constructor(
         data.catch { error ->
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
+
+    private fun encodeServerProfile(profile: ServerProfile): String = JSONObject().apply {
+        put("version", profile.version)
+        put(
+            "capabilities",
+            JSONObject().apply {
+                put("hasDiscoveryDefaults", profile.capabilities.hasDiscoveryDefaults)
+                put("hasLiveSources", profile.capabilities.hasLiveSources)
+                put("hasSubscriptions", profile.capabilities.hasSubscriptions)
+            },
+        )
+        put("lastCheckedAt", profile.lastCheckedAt)
+    }.toString()
+
+    private fun decodeServerProfile(raw: String): ServerProfile? = runCatching {
+        val root = JSONObject(raw)
+        val capabilities = root.optJSONObject("capabilities") ?: JSONObject()
+        ServerProfile(
+            version = root.optString("version"),
+            capabilities = ServerCapabilities(
+                hasDiscoveryDefaults = capabilities.optBoolean("hasDiscoveryDefaults", false),
+                hasLiveSources = capabilities.optBoolean("hasLiveSources", false),
+                hasSubscriptions = capabilities.optBoolean("hasSubscriptions", false),
+            ),
+            lastCheckedAt = root.optLong("lastCheckedAt", 0),
+        )
+    }.getOrNull()
 
     private object Keys {
         val SERVER_URL = stringPreferencesKey("server_url")
@@ -161,6 +215,7 @@ class AppPreferences internal constructor(
         val AUTOPLAY_NEXT = booleanPreferencesKey("autoplay_next")
         val RESUME_ENABLED = booleanPreferencesKey("resume_enabled")
         val RESUME_THRESHOLD_MS = longPreferencesKey("resume_threshold_ms")
+        val SERVER_PROFILE = stringPreferencesKey("server_profile")
     }
 }
 

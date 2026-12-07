@@ -132,7 +132,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
-                                text = "LibreTV 2.24.3 兼容 · App ${BuildConfig.VERSION_NAME}",
+                                text = "LibreTV ${state.serverProfile?.version ?: "尚未获取"} · App ${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

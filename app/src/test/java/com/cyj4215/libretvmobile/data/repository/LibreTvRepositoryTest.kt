@@ -518,6 +518,41 @@ class LibreTvRepositoryTest {
         assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), remaining.origins)
     }
 
+    @Test
+    fun connect_savesActualServerVersion() = runTest {
+        val support = createSupport()
+        val api = FakeApi("", { null }, {})
+        api.statusResults += ApiResult.Success(status(verified = false, passwordRequired = true))
+        api.statusResults += ApiResult.Success(
+            status(verified = true, passwordRequired = true).copy(version = "2.25.0"),
+        )
+        api.loginResult = ApiResult.Success(status(verified = true, passwordRequired = true))
+        val repository = support.repository { _, _, _ -> api }
+
+        val result = repository.connect("https://tv.example.com", password = "secret")
+
+        assertTrue(result is ConnectResult.Connected)
+        assertEquals("2.25.0", support.preferences.serverProfile.first()?.version)
+    }
+
+    @Test
+    fun loadSavedSession_updatesServerProfile() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        api.statusResults += ApiResult.Success(
+            status(verified = true, passwordRequired = true).copy(version = "2.26.0"),
+        )
+        val repository = support.repository { _, _, _ -> api }
+
+        repository.loadSavedSession()
+
+        val profile = support.preferences.serverProfile.first()
+        assertEquals("2.26.0", profile?.version)
+        assertTrue(profile?.lastCheckedAt != null)
+    }
+
     private fun TestScope.createSupport(): Support {
         val dir = Files.createTempDirectory("libretv-repository").toFile()
         val preferencesStore = PreferenceDataStoreFactory.create(

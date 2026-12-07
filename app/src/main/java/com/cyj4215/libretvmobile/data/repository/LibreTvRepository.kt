@@ -17,6 +17,8 @@ import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import com.cyj4215.libretvmobile.data.local.ServerDiscoveryDefaults
+import com.cyj4215.libretvmobile.data.local.ServerCapabilities
+import com.cyj4215.libretvmobile.data.local.ServerProfile
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.local.SourceHealthActions
 import com.cyj4215.libretvmobile.data.local.ThemeMode
@@ -66,6 +68,9 @@ interface SourcesRepository {
 
 interface SettingsRepository {
     suspend fun currentServerUrl(): String
+    suspend fun currentServerProfile(): ServerProfile?
+    suspend fun currentSourceCount(): Int
+    suspend fun currentLiveSourceCount(): Int
     suspend fun currentPlaybackSettings(): PlaybackSettings
     suspend fun updatePlaybackSettings(settings: PlaybackSettings)
     suspend fun currentThemeMode(): ThemeMode
@@ -207,6 +212,12 @@ class LibreTvRepository(
     }
 
     override suspend fun currentServerUrl(): String = preferences.serverUrl.first()
+
+    override suspend fun currentServerProfile(): ServerProfile? = preferences.serverProfile.first()
+
+    override suspend fun currentSourceCount(): Int = preferences.sources.first().size
+
+    override suspend fun currentLiveSourceCount(): Int = preferences.liveSources.first().size
 
     override suspend fun currentPlaybackSettings(): PlaybackSettings = preferences.settings.first()
 
@@ -452,6 +463,7 @@ class LibreTvRepository(
                 imageMode = status.defaultImageMode,
             ),
         )
+        preferences.setServerProfile(status.toServerProfile())
         val api = apiFactory(baseUrl, { cookie }, { _ -> })
         refreshSourcesInternal(api, status)
     }
@@ -544,6 +556,16 @@ class LibreTvRepository(
 
     private fun hostOf(url: String): String =
         runCatching { URI(url).host.orEmpty() }.getOrDefault(url)
+
+    private fun AppStatus.toServerProfile(): ServerProfile = ServerProfile(
+        version = version.trim().ifBlank { "未知" },
+        capabilities = ServerCapabilities(
+            hasDiscoveryDefaults = defaultRecommendSource != null,
+            hasLiveSources = defaultLiveSources.isNotEmpty(),
+            hasSubscriptions = defaultSubscriptions.isNotEmpty(),
+        ),
+        lastCheckedAt = System.currentTimeMillis(),
+    )
 
     private companion object {
         const val SOURCE_TEST_KEYWORD = "1"
