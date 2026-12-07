@@ -4,10 +4,13 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.AppStatus
 import com.cyj4215.libretvmobile.data.api.BangumiCalendarDay
+import com.cyj4215.libretvmobile.data.api.ImageMode
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
 import com.cyj4215.libretvmobile.data.api.LiveEpg
 import com.cyj4215.libretvmobile.data.api.LivePlaylist
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.RecommendItem
+import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SearchResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
@@ -19,6 +22,7 @@ import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.api.VideoInfo
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
+import com.cyj4215.libretvmobile.data.local.ServerDiscoveryDefaults
 import com.cyj4215.libretvmobile.data.local.SessionCipher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -159,6 +163,35 @@ class LibreTvRepositoryTest {
 
 
     @Test
+    fun refreshSources_persistsDiscoveryDefaultsAndLiveSources() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val live = LiveSourceConfig(
+            id = "live-id",
+            name = "央视直播",
+            url = "https://live.example/list.m3u",
+            epg = "https://live.example/epg.xml",
+        )
+        val status = status(
+            verified = true,
+            defaultLiveSources = listOf(live),
+            defaultRecommendSource = RecommendSource.HOT_LIST,
+            defaultImageMode = ImageMode.PROXY,
+        )
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        val result = repository.refreshSources(status)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(
+            ServerDiscoveryDefaults(RecommendSource.HOT_LIST, ImageMode.PROXY),
+            support.preferences.serverDiscoveryDefaults.first(),
+        )
+        assertEquals("央视直播", support.preferences.liveSources.first().single().name)
+    }
+
+    @Test
     fun search_http401_clearsSessionAndEmitsExpired() = runTest {
         val support = createSupport()
         support.preferences.setServerUrl("https://tv.example.com")
@@ -264,12 +297,18 @@ class LibreTvRepositoryTest {
         passwordRequired: Boolean = false,
         defaultSources: List<SourceConfig> = emptyList(),
         defaultSubscriptions: List<SubscriptionConfig> = emptyList(),
+        defaultLiveSources: List<LiveSourceConfig> = emptyList(),
+        defaultRecommendSource: RecommendSource? = null,
+        defaultImageMode: ImageMode? = null,
     ): AppStatus = AppStatus(
         passwordRequired = passwordRequired,
         verified = verified,
         version = "2.24.3",
         defaultSources = defaultSources,
         defaultSubscriptions = defaultSubscriptions,
+        defaultLiveSources = defaultLiveSources,
+        defaultRecommendSource = defaultRecommendSource,
+        defaultImageMode = defaultImageMode,
     )
 
     private fun source(
@@ -303,6 +342,7 @@ class LibreTvRepositoryTest {
         var searchResult: ApiResult<SearchResult> = ApiResult.Success(SearchResult(emptyList(), 0))
         var detailResult: ApiResult<VideoDetail> = ApiResult.NetworkFailure("unused")
         val subscriptionResults = mutableMapOf<String, ApiResult<List<SourceConfig>>>()
+        val subscriptionPayloadResults = mutableMapOf<String, ApiResult<SourceListPayload>>()
         val subscriptionRequests = mutableListOf<String>()
         var detailSource: SourceConfig? = null
 
@@ -321,13 +361,9 @@ class LibreTvRepositoryTest {
             return detailResult
         }
 
-        override suspend fun subscriptionSources(url: String): ApiResult<List<SourceConfig>> {
-            subscriptionRequests += url
-            return subscriptionResults[url] ?: ApiResult.NetworkFailure("unused")
-        }
-
         override suspend fun subscriptionSourcePayload(url: String): ApiResult<SourceListPayload> {
             subscriptionRequests += url
+            subscriptionPayloadResults[url]?.let { return it }
             return when (val result = subscriptionResults[url]) {
                 is ApiResult.Success -> ApiResult.Success(SourceListPayload(result.value, emptyList()))
                 is ApiResult.HttpFailure -> result

@@ -11,6 +11,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.api.LiveChannel
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -43,6 +46,27 @@ class AppPreferences internal constructor(
         SourceCodec.decode(preferences[Keys.SOURCES].orEmpty())
     }
 
+    val recommendPreference: Flow<RecommendPreference?> = dataStore.safeData().map { preferences ->
+        preferences[Keys.RECOMMEND_PREFERENCE]?.let(RecommendPreferenceCodec::decode)
+    }
+
+    val serverDiscoveryDefaults: Flow<ServerDiscoveryDefaults?> = dataStore.safeData().map { preferences ->
+        preferences[Keys.SERVER_DISCOVERY_DEFAULTS]
+            ?.let(RecommendPreferenceCodec::decodeServerDefaults)
+    }
+
+    val liveSources: Flow<List<LiveSourceConfig>> = dataStore.safeData().map { preferences ->
+        LiveSourceCodec.decodeSources(preferences[Keys.LIVE_SOURCES].orEmpty())
+    }
+
+    val liveFavorites: Flow<Set<String>> = dataStore.safeData().map { preferences ->
+        LiveSourceCodec.decodeFavorites(preferences[Keys.LIVE_FAVORITES].orEmpty())
+    }
+
+    val lastLiveChannel: Flow<LiveChannel?> = dataStore.safeData().map { preferences ->
+        LiveSourceCodec.decodeChannel(preferences[Keys.LAST_LIVE_CHANNEL].orEmpty())
+    }
+
     val settings: Flow<PlaybackSettings> = dataStore.safeData().map { preferences ->
         PlaybackSettings(
             autoplayNext = preferences[Keys.AUTOPLAY_NEXT] ?: true,
@@ -63,6 +87,45 @@ class AppPreferences internal constructor(
         dataStore.edit { it[Keys.SOURCES] = SourceCodec.encode(value) }
     }
 
+    suspend fun setRecommendPreference(value: RecommendPreference?) {
+        dataStore.edit { preferences ->
+            if (value == null) {
+                preferences.remove(Keys.RECOMMEND_PREFERENCE)
+            } else {
+                preferences[Keys.RECOMMEND_PREFERENCE] = RecommendPreferenceCodec.encode(value)
+            }
+        }
+    }
+
+    suspend fun setServerDiscoveryDefaults(value: ServerDiscoveryDefaults?) {
+        dataStore.edit { preferences ->
+            if (value == null) {
+                preferences.remove(Keys.SERVER_DISCOVERY_DEFAULTS)
+            } else {
+                preferences[Keys.SERVER_DISCOVERY_DEFAULTS] =
+                    RecommendPreferenceCodec.encodeServerDefaults(value)
+            }
+        }
+    }
+
+    suspend fun setLiveSources(value: List<LiveSourceConfig>) {
+        dataStore.edit { it[Keys.LIVE_SOURCES] = LiveSourceCodec.encodeSources(value) }
+    }
+
+    suspend fun setLiveFavorites(value: Set<String>) {
+        dataStore.edit { it[Keys.LIVE_FAVORITES] = LiveSourceCodec.encodeFavorites(value) }
+    }
+
+    suspend fun setLastLiveChannel(value: LiveChannel?) {
+        dataStore.edit { preferences ->
+            if (value == null) {
+                preferences.remove(Keys.LAST_LIVE_CHANNEL)
+            } else {
+                preferences[Keys.LAST_LIVE_CHANNEL] = LiveSourceCodec.encodeChannel(value)
+            }
+        }
+    }
+
     suspend fun updateSettings(value: PlaybackSettings) {
         dataStore.edit { preferences ->
             preferences[Keys.AUTOPLAY_NEXT] = value.autoplayNext
@@ -75,6 +138,9 @@ class AppPreferences internal constructor(
         dataStore.edit { preferences ->
             preferences.remove(Keys.SERVER_URL)
             preferences.remove(Keys.SOURCES)
+            preferences.remove(Keys.SERVER_DISCOVERY_DEFAULTS)
+            preferences.remove(Keys.LIVE_SOURCES)
+            preferences.remove(Keys.LAST_LIVE_CHANNEL)
         }
     }
 
@@ -87,6 +153,11 @@ class AppPreferences internal constructor(
         val SERVER_URL = stringPreferencesKey("server_url")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SOURCES = stringPreferencesKey("sources")
+        val RECOMMEND_PREFERENCE = stringPreferencesKey("recommend_preference")
+        val SERVER_DISCOVERY_DEFAULTS = stringPreferencesKey("server_discovery_defaults")
+        val LIVE_SOURCES = stringPreferencesKey("live_sources")
+        val LIVE_FAVORITES = stringPreferencesKey("live_favorites")
+        val LAST_LIVE_CHANNEL = stringPreferencesKey("last_live_channel")
         val AUTOPLAY_NEXT = booleanPreferencesKey("autoplay_next")
         val RESUME_ENABLED = booleanPreferencesKey("resume_enabled")
         val RESUME_THRESHOLD_MS = longPreferencesKey("resume_threshold_ms")

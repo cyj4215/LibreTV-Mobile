@@ -259,7 +259,7 @@ class LibreTvApiTest {
     }
 
     @Test
-    fun subscriptionSources_encodesRemoteUrl() = runBlocking {
+    fun subscriptionSourcePayload_encodesRemoteUrlAndReadsSources() = runBlocking {
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -272,11 +272,11 @@ class LibreTvApiTest {
         val api = api { }
         val remote = "https://subs.example.com/list.json?token=abc"
 
-        val result = api.subscriptionSources(remote)
+        val result = api.subscriptionSourcePayload(remote)
 
         assertTrue(result is ApiResult.Success)
         result as ApiResult.Success
-        assertEquals(1, result.value.size)
+        assertEquals(1, result.value.sources.size)
         val request = server.takeRequest()
         assertEquals(remote, request.requestUrl!!.queryParameter("url"))
     }

@@ -82,14 +82,6 @@ class LibreTvApi(
         )
     }
 
-    override suspend fun subscriptionSources(url: String): ApiResult<List<SourceConfig>> {
-        val requestUrl = ApiUrl.subscriptionSources(baseUrl, url)
-        return executeJson(
-            request = requestBuilder(requestUrl).get().build(),
-            parser = { body -> LibreTvJson.parseSourceList(body, SourceOrigin.SERVER_SUBSCRIPTION) },
-        )
-    }
-
     override suspend fun subscriptionSourcePayload(url: String): ApiResult<SourceListPayload> {
         val requestUrl = ApiUrl.subscriptionSources(baseUrl, url)
         return executeJson(

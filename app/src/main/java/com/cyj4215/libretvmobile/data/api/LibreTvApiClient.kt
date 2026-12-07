@@ -7,7 +7,6 @@ interface LibreTvApiClient {
     suspend fun login(password: String): ApiResult<AppStatus>
     suspend fun search(keyword: String, sources: List<SourceConfig>): ApiResult<SearchResult>
     suspend fun detail(vodId: String, source: SourceConfig): ApiResult<VideoDetail>
-    suspend fun subscriptionSources(url: String): ApiResult<List<SourceConfig>>
     suspend fun subscriptionSourcePayload(url: String): ApiResult<SourceListPayload>
     suspend fun douban(type: String, tag: String, pageStart: Int, pageSize: Int): ApiResult<List<RecommendItem>>
     suspend fun bangumiCalendar(): ApiResult<List<BangumiCalendarDay>>

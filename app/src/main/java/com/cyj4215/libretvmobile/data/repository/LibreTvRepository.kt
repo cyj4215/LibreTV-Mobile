@@ -12,6 +12,7 @@ import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
+import com.cyj4215.libretvmobile.data.local.ServerDiscoveryDefaults
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import kotlinx.coroutines.flow.first
 import java.net.URI
@@ -291,7 +292,16 @@ class LibreTvRepository(
     ) {
         preferences.setServerUrl(baseUrl)
         if (cookie.isNullOrBlank()) sessionStore.clear() else sessionStore.saveCookie(cookie)
-        if (resetSources) preferences.setSources(emptyList())
+        if (resetSources) {
+            preferences.setSources(emptyList())
+            preferences.setLiveSources(emptyList())
+        }
+        preferences.setServerDiscoveryDefaults(
+            ServerDiscoveryDefaults(
+                recommendSource = status.defaultRecommendSource,
+                imageMode = status.defaultImageMode,
+            ),
+        )
         val api = apiFactory(baseUrl, { cookie }, { _ -> })
         refreshSourcesInternal(api, status)
     }
@@ -300,15 +310,27 @@ class LibreTvRepository(
         api: LibreTvApiClient,
         status: AppStatus,
     ): ApiResult<List<SourceConfig>> {
+        preferences.setServerDiscoveryDefaults(
+            ServerDiscoveryDefaults(
+                recommendSource = status.defaultRecommendSource,
+                imageMode = status.defaultImageMode,
+            ),
+        )
         val current = preferences.sources.first()
         val manual = current.filter { SourceOrigin.MANUAL in it.origins }
+        val currentLive = preferences.liveSources.first()
+        val manualLive = currentLive.filter { SourceOrigin.MANUAL in it.origins }
         val subscriptionSources = mutableListOf<SourceConfig>()
+        val subscriptionLiveSources = mutableListOf<com.cyj4215.libretvmobile.data.api.LiveSourceConfig>()
         var subscriptionFailures = 0
         status.defaultSubscriptions
             .distinctBy { it.url.trim() }
             .forEach { subscription ->
-                when (val loaded = api.subscriptionSources(subscription.url.trim())) {
-                    is ApiResult.Success -> subscriptionSources += loaded.value
+                when (val loaded = api.subscriptionSourcePayload(subscription.url.trim())) {
+                    is ApiResult.Success -> {
+                        subscriptionSources += loaded.value.sources
+                        subscriptionLiveSources += loaded.value.liveSources
+                    }
                     else -> {
                         subscriptionFailures++
                         handleUnauthorized(loaded)
@@ -322,7 +344,14 @@ class LibreTvRepository(
             subscriptionSources = subscriptionSources,
             manual = manual,
         )
+        val mergedLive = LiveSourceMerger.merge(
+            current = currentLive,
+            serverDefaults = status.defaultLiveSources,
+            subscriptionSources = subscriptionLiveSources,
+            manual = manualLive,
+        )
         persistSources(merged)
+        preferences.setLiveSources(mergedLive)
         return if (merged.isEmpty() && subscriptionFailures > 0) {
             ApiResult.NetworkFailure("片源订阅加载失败，请稍后重试")
         } else {

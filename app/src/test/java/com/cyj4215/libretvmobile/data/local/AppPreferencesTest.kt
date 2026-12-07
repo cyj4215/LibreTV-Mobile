@@ -3,6 +3,10 @@ package com.cyj4215.libretvmobile.data.local
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.api.LiveChannel
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.api.RecommendPreference
+import com.cyj4215.libretvmobile.data.api.RecommendSource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -52,6 +56,72 @@ class AppPreferencesTest {
         preferences.setThemeMode(ThemeMode.INK)
 
         assertEquals(ThemeMode.INK, preferences.themeMode.first())
+    }
+
+    @Test
+    fun recommendPreference_roundTripsDoubanSelection() = runTest {
+        val file = File.createTempFile("preferences-recommend", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+        val preference = RecommendPreference(
+            source = RecommendSource.DOUBAN,
+            doubanType = "tv",
+            doubanTag = "国产剧",
+        )
+
+        preferences.setRecommendPreference(preference)
+
+        assertEquals(preference, preferences.recommendPreference.first())
+    }
+
+    @Test
+    fun liveSource_roundTripsEpgAndEnabled() = runTest {
+        val file = File.createTempFile("preferences-live-source", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+        val source = LiveSourceConfig(
+            id = "live-id",
+            key = "live_0",
+            name = "央视直播",
+            url = "https://live.example/list.m3u",
+            epg = "https://live.example/epg.xml",
+            enabled = false,
+            origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.MANUAL),
+            sortOrder = 4,
+        )
+
+        preferences.setLiveSources(listOf(source))
+
+        assertEquals(listOf(source), preferences.liveSources.first())
+    }
+
+    @Test
+    fun liveFavoritesAndLastChannel_roundTrip() = runTest {
+        val file = File.createTempFile("preferences-live-state", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+        val channel = LiveChannel(
+            id = "cctv1",
+            name = "CCTV-1",
+            url = "https://live.example/cctv1.m3u8",
+            group = "央视",
+            tvgId = "cctv1",
+        )
+
+        preferences.setLiveFavorites(setOf(channel.url))
+        preferences.setLastLiveChannel(channel)
+
+        assertEquals(setOf(channel.url), preferences.liveFavorites.first())
+        assertEquals(channel, preferences.lastLiveChannel.first())
     }
 
     @Test
