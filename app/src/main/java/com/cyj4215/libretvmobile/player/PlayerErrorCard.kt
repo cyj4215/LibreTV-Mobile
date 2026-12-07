@@ -73,38 +73,6 @@ fun PlayerErrorCard(
     }
 }
 
-internal fun PlayerRecoveryActions.withAvailableActions(
-    canSwitchSource: Boolean = true,
-    canSwitchEpisode: Boolean = true,
-    canSwitchChannel: Boolean = true,
-    canWebFallback: Boolean = true,
-): PlayerRecoveryActions {
-    val available = (listOf(primary) + listOfNotNull(secondary) + more)
-        .filter { action ->
-            when (action) {
-                PlaybackRecoveryAction.SWITCH_SOURCE -> canSwitchSource
-                PlaybackRecoveryAction.SWITCH_EPISODE -> canSwitchEpisode
-                PlaybackRecoveryAction.SWITCH_CHANNEL -> canSwitchChannel
-                PlaybackRecoveryAction.WEB_FALLBACK -> canWebFallback
-                PlaybackRecoveryAction.RETRY,
-                PlaybackRecoveryAction.RETRY_PROXY,
-                PlaybackRecoveryAction.RELOGIN,
-                PlaybackRecoveryAction.BACK,
-                -> true
-            }
-        }
-        .distinct()
-        .toMutableList()
-    if (PlaybackRecoveryAction.BACK !in available) {
-        available += PlaybackRecoveryAction.BACK
-    }
-    return PlayerRecoveryActions(
-        primary = available.first(),
-        secondary = available.getOrNull(1),
-        more = available.drop(2),
-    )
-}
-
 private val PlaybackRecoveryAction.label: String
     get() = when (this) {
         PlaybackRecoveryAction.RETRY -> "重试"

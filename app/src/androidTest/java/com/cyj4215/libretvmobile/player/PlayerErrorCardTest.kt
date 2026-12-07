@@ -20,8 +20,11 @@ class PlayerErrorCardTest {
             PlayerRecoveryActionPolicy.actions(
                 errorKind = PlaybackErrorKind.NETWORK,
                 isLive = false,
-                hasNext = true,
+                hasNextEpisode = true,
+                hasSourceAlternative = true,
+                hasLiveChannel = false,
                 webFallbackAvailable = false,
+                reloginAvailable = true,
             ),
         )
 
@@ -36,8 +39,11 @@ class PlayerErrorCardTest {
             PlayerRecoveryActionPolicy.actions(
                 errorKind = PlaybackErrorKind.SESSION,
                 isLive = false,
-                hasNext = false,
+                hasNextEpisode = false,
+                hasSourceAlternative = false,
+                hasLiveChannel = false,
                 webFallbackAvailable = false,
+                reloginAvailable = true,
             ),
         )
 
@@ -51,8 +57,11 @@ class PlayerErrorCardTest {
             PlayerRecoveryActionPolicy.actions(
                 errorKind = PlaybackErrorKind.CODEC,
                 isLive = false,
-                hasNext = true,
+                hasNextEpisode = true,
+                hasSourceAlternative = true,
+                hasLiveChannel = false,
                 webFallbackAvailable = true,
+                reloginAvailable = true,
             ),
         )
 
@@ -67,8 +76,11 @@ class PlayerErrorCardTest {
             PlayerRecoveryActionPolicy.actions(
                 errorKind = PlaybackErrorKind.LIVE_OFFLINE,
                 isLive = true,
-                hasNext = false,
+                hasNextEpisode = false,
+                hasSourceAlternative = false,
+                hasLiveChannel = true,
                 webFallbackAvailable = false,
+                reloginAvailable = true,
             ),
         )
 
@@ -82,9 +94,12 @@ class PlayerErrorCardTest {
             actions = PlayerRecoveryActionPolicy.actions(
                 errorKind = PlaybackErrorKind.NETWORK,
                 isLive = false,
-                hasNext = true,
+                hasNextEpisode = true,
+                hasSourceAlternative = false,
+                hasLiveChannel = false,
                 webFallbackAvailable = false,
-            ).withAvailableActions(canSwitchSource = false),
+                reloginAvailable = true,
+            ),
         )
 
         composeRule.onNodeWithText("更多").performClick()
@@ -99,8 +114,11 @@ class PlayerErrorCardTest {
             actions = PlayerRecoveryActionPolicy.actions(
                 errorKind = PlaybackErrorKind.NETWORK,
                 isLive = false,
-                hasNext = true,
+                hasNextEpisode = true,
+                hasSourceAlternative = true,
+                hasLiveChannel = false,
                 webFallbackAvailable = false,
+                reloginAvailable = true,
             ),
             onAction = { selectedAction = it },
         )

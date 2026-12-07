@@ -236,13 +236,11 @@ fun PlayerScreen(
             val recoveryActions = PlayerRecoveryActionPolicy.actions(
                 errorKind = state.errorKind,
                 isLive = session.isLive,
-                hasNext = !state.nextEpisodeDisabled,
+                hasNextEpisode = !state.nextEpisodeDisabled,
+                hasSourceAlternative = !session.isLive && alternatives.isNotEmpty(),
+                hasLiveChannel = session.isLive && liveChannels.isNotEmpty(),
                 webFallbackAvailable = state.webFallbackAvailable,
-            ).withAvailableActions(
-                canSwitchSource = !session.isLive && alternatives.isNotEmpty(),
-                canSwitchEpisode = !state.nextEpisodeDisabled,
-                canSwitchChannel = session.isLive && liveChannels.isNotEmpty(),
-                canWebFallback = state.webFallbackAvailable,
+                reloginAvailable = true,
             )
             Box(
                 modifier = Modifier
