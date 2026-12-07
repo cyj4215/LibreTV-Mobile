@@ -3,10 +3,15 @@ package com.cyj4215.libretvmobile.data.repository
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.AppStatus
+import com.cyj4215.libretvmobile.data.api.BangumiCalendarDay
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
+import com.cyj4215.libretvmobile.data.api.LiveEpg
+import com.cyj4215.libretvmobile.data.api.LivePlaylist
+import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SearchResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceListPayload
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.SubscriptionConfig
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
@@ -320,6 +325,39 @@ class LibreTvRepositoryTest {
             subscriptionRequests += url
             return subscriptionResults[url] ?: ApiResult.NetworkFailure("unused")
         }
+
+        override suspend fun subscriptionSourcePayload(url: String): ApiResult<SourceListPayload> {
+            subscriptionRequests += url
+            return when (val result = subscriptionResults[url]) {
+                is ApiResult.Success -> ApiResult.Success(SourceListPayload(result.value, emptyList()))
+                is ApiResult.HttpFailure -> result
+                is ApiResult.NetworkFailure -> result
+                is ApiResult.ParseFailure -> result
+                null -> ApiResult.NetworkFailure("unused")
+            }
+        }
+
+        override suspend fun douban(
+            type: String,
+            tag: String,
+            pageStart: Int,
+            pageSize: Int,
+        ): ApiResult<List<RecommendItem>> = ApiResult.NetworkFailure("unused")
+
+        override suspend fun bangumiCalendar(): ApiResult<List<BangumiCalendarDay>> =
+            ApiResult.NetworkFailure("unused")
+
+        override suspend fun hotList(id: String): ApiResult<List<RecommendItem>> =
+            ApiResult.NetworkFailure("unused")
+
+        override suspend fun livePlaylist(url: String, force: Boolean): ApiResult<LivePlaylist> =
+            ApiResult.NetworkFailure("unused")
+
+        override suspend fun liveEpg(
+            epgUrl: String,
+            tvgId: String,
+            force: Boolean,
+        ): ApiResult<LiveEpg> = ApiResult.NetworkFailure("unused")
 
         override fun proxyUrl(original: String): String = "$baseUrl/api/proxy?url=$original"
 

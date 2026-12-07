@@ -169,6 +169,96 @@ class LibreTvApiTest {
     }
 
     @Test
+    fun douban_encodesTypeTagPagingAndReadsItems() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"items":[{"id":"1","title":"繁花","cover":"https://img/1.jpg","rating":"8.7","isTv":true}]}""",
+            ),
+        )
+        val api = api { }
+
+        val result = api.douban("tv", "热门", 25, 50)
+
+        assertTrue(result is ApiResult.Success)
+        val request = server.takeRequest()
+        assertEquals("/api/douban", request.requestUrl!!.encodedPath)
+        assertEquals("tv", request.requestUrl!!.queryParameter("type"))
+        assertEquals("热门", request.requestUrl!!.queryParameter("tag"))
+        assertEquals("25", request.requestUrl!!.queryParameter("pageStart"))
+        assertEquals("50", request.requestUrl!!.queryParameter("pageSize"))
+    }
+
+    @Test
+    fun bangumiCalendar_readsDays() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"days":[]}"""))
+        val api = api { }
+
+        val result = api.bangumiCalendar()
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals("/api/bangumi/calendar", server.takeRequest().requestUrl!!.encodedPath)
+    }
+
+    @Test
+    fun hotList_encodesListId() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"items":[]}"""))
+        val api = api { }
+
+        val result = api.hotList("douban_movie_weekly")
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals("douban_movie_weekly", server.takeRequest().requestUrl!!.queryParameter("id"))
+    }
+
+    @Test
+    fun livePlaylist_encodesUrlAndForce() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"name":"IPTV","channels":[],"groups":[]}""",
+            ),
+        )
+        val api = api { }
+        val liveUrl = "https://live.example/list.m3u?token=abc"
+
+        val result = api.livePlaylist(liveUrl, force = true)
+
+        assertTrue(result is ApiResult.Success)
+        val request = server.takeRequest()
+        assertEquals("/api/live/playlist", request.requestUrl!!.encodedPath)
+        assertEquals(liveUrl, request.requestUrl!!.queryParameter("url"))
+        assertEquals("1", request.requestUrl!!.queryParameter("force"))
+    }
+
+    @Test
+    fun liveEpg_encodesUrlChannelAndForce() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"channelId":"cctv1","programs":[]}"""))
+        val api = api { }
+        val epgUrl = "https://live.example/epg.xml"
+
+        val result = api.liveEpg(epgUrl, "cctv1", force = false)
+
+        assertTrue(result is ApiResult.Success)
+        val request = server.takeRequest()
+        assertEquals("/api/live/epg", request.requestUrl!!.encodedPath)
+        assertEquals(epgUrl, request.requestUrl!!.queryParameter("url"))
+        assertEquals("cctv1", request.requestUrl!!.queryParameter("channel"))
+        assertEquals("0", request.requestUrl!!.queryParameter("force"))
+    }
+
+    @Test
+    fun recommendation502_mapsToHttpFailure() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(502).setBody("""{"error":"榜单暂时不可用"}"""))
+        val api = api { }
+
+        val result = api.hotList("douban_movie_weekly")
+
+        assertTrue(result is ApiResult.HttpFailure)
+        result as ApiResult.HttpFailure
+        assertEquals(502, result.code)
+        assertEquals("榜单暂时不可用", result.message)
+    }
+
+    @Test
     fun subscriptionSources_encodesRemoteUrl() = runBlocking {
         server.enqueue(
             MockResponse()

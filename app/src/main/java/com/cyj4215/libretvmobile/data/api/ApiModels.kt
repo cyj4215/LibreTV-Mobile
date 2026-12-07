@@ -29,6 +29,9 @@ data class AppStatus(
     val version: String,
     val defaultSources: List<SourceConfig>,
     val defaultSubscriptions: List<SubscriptionConfig>,
+    val defaultLiveSources: List<LiveSourceConfig> = emptyList(),
+    val defaultRecommendSource: RecommendSource? = null,
+    val defaultImageMode: ImageMode? = null,
 )
 
 data class SearchItem(

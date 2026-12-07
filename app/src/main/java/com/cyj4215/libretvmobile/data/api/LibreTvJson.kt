@@ -21,6 +21,12 @@ object LibreTvJson {
             version = root.optStringOrEmpty("version"),
             defaultSources = sources,
             defaultSubscriptions = parseSubscriptions(root.optJSONArray("defaultSubscriptions")),
+            defaultLiveSources = parseLiveSources(
+                root.optJSONArray("defaultLiveSources"),
+                SourceOrigin.SERVER_DEFAULT,
+            ),
+            defaultRecommendSource = root.optStringOrEmpty("defaultRecommendSource").toRecommendSource(),
+            defaultImageMode = root.optStringOrEmpty("defaultImageMode").toImageMode(),
         )
     }
 
@@ -82,28 +88,51 @@ object LibreTvJson {
     fun parseSourceList(
         body: String,
         origin: SourceOrigin = SourceOrigin.MANUAL,
-    ): List<SourceConfig> {
+    ): List<SourceConfig> = parseSourceListPayload(body, origin).sources
+
+    fun parseSourceListPayload(
+        body: String,
+        origin: SourceOrigin = SourceOrigin.MANUAL,
+    ): SourceListPayload {
         try {
             val root: Any = try {
                 JSONObject(body)
             } catch (_: JSONException) {
                 JSONArray(body)
             }
-            val array = when (root) {
+            val sourceArray = when (root) {
                 is JSONObject -> root.optJSONArray("sources") ?: root.optJSONArray("sites")
                 is JSONArray -> root
                 else -> null
             } ?: JSONArray()
-
-            return buildList {
-                for (index in 0 until array.length()) {
-                    val item = array.optJSONObject(index) ?: continue
-                    parseSource(item, origin, index)?.let(::add)
-                }
-            }
+            val liveArray = (root as? JSONObject)?.optJSONArray("liveSources")
+            return SourceListPayload(
+                sources = parseSources(sourceArray, origin),
+                liveSources = parseLiveSources(liveArray, origin),
+            )
         } catch (error: Throwable) {
             if (error is LibreTvParseException) throw error
             throw LibreTvParseException(error.message ?: "解析片源列表失败", error)
+        }
+    }
+
+    private fun parseSources(array: JSONArray, origin: SourceOrigin): List<SourceConfig> = buildList {
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            parseSource(item, origin, index)?.let(::add)
+        }
+    }
+
+    private fun parseLiveSources(
+        array: JSONArray?,
+        origin: SourceOrigin,
+    ): List<LiveSourceConfig> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                LiveJson.parseLiveSource(item, origin, index)?.let(::add)
+            }
         }
     }
 
@@ -166,5 +195,18 @@ object LibreTvJson {
     private fun JSONObject.optStringOrEmpty(name: String): String {
         if (!has(name) || isNull(name)) return ""
         return optString(name, "").trim()
+    }
+
+    private fun String.toRecommendSource(): RecommendSource? = when (this) {
+        "douban" -> RecommendSource.DOUBAN
+        "bangumi" -> RecommendSource.BANGUMI
+        "hot-list" -> RecommendSource.HOT_LIST
+        else -> null
+    }
+
+    private fun String.toImageMode(): ImageMode? = when (this) {
+        "direct" -> ImageMode.DIRECT
+        "proxy" -> ImageMode.PROXY
+        else -> null
     }
 }

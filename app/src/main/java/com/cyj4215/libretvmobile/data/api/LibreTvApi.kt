@@ -90,6 +90,50 @@ class LibreTvApi(
         )
     }
 
+    override suspend fun subscriptionSourcePayload(url: String): ApiResult<SourceListPayload> {
+        val requestUrl = ApiUrl.subscriptionSources(baseUrl, url)
+        return executeJson(
+            request = requestBuilder(requestUrl).get().build(),
+            parser = { body ->
+                LibreTvJson.parseSourceListPayload(body, SourceOrigin.SERVER_SUBSCRIPTION)
+            },
+        )
+    }
+
+    override suspend fun douban(
+        type: String,
+        tag: String,
+        pageStart: Int,
+        pageSize: Int,
+    ): ApiResult<List<RecommendItem>> = executeJson(
+        request = requestBuilder(ApiUrl.douban(baseUrl, type, tag, pageStart, pageSize)).get().build(),
+        parser = DiscoverJson::parseItems,
+    )
+
+    override suspend fun bangumiCalendar(): ApiResult<List<BangumiCalendarDay>> = executeJson(
+        request = requestBuilder(ApiUrl.bangumi(baseUrl)).get().build(),
+        parser = DiscoverJson::parseBangumi,
+    )
+
+    override suspend fun hotList(id: String): ApiResult<List<RecommendItem>> = executeJson(
+        request = requestBuilder(ApiUrl.hotList(baseUrl, id)).get().build(),
+        parser = DiscoverJson::parseItems,
+    )
+
+    override suspend fun livePlaylist(url: String, force: Boolean): ApiResult<LivePlaylist> = executeJson(
+        request = requestBuilder(ApiUrl.livePlaylist(baseUrl, url, force)).get().build(),
+        parser = LiveJson::parsePlaylist,
+    )
+
+    override suspend fun liveEpg(
+        epgUrl: String,
+        tvgId: String,
+        force: Boolean,
+    ): ApiResult<LiveEpg> = executeJson(
+        request = requestBuilder(ApiUrl.liveEpg(baseUrl, epgUrl, tvgId, force)).get().build(),
+        parser = LiveJson::parseEpg,
+    )
+
     override fun proxyUrl(original: String): String =
         "$baseUrl/api/proxy?url=${URLEncoder.encode(original, Charsets.UTF_8.name())}"
 
@@ -181,6 +225,52 @@ class LibreTvApi(
                 .newBuilder()
                 .addQueryParameter("url", remoteUrl)
                 .build()
+
+        fun douban(
+            baseUrl: String,
+            type: String,
+            tag: String,
+            pageStart: Int,
+            pageSize: Int,
+        ): HttpUrl = UrlNormalizer.apiUrl(baseUrl, "/api/douban")
+            .toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("type", type)
+            .addQueryParameter("tag", tag)
+            .addQueryParameter("pageStart", pageStart.toString())
+            .addQueryParameter("pageSize", pageSize.toString())
+            .build()
+
+        fun bangumi(baseUrl: String): HttpUrl =
+            UrlNormalizer.apiUrl(baseUrl, "/api/bangumi/calendar").toHttpUrl()
+
+        fun hotList(baseUrl: String, id: String): HttpUrl =
+            UrlNormalizer.apiUrl(baseUrl, "/api/hot-list")
+                .toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("id", id)
+                .build()
+
+        fun livePlaylist(baseUrl: String, remoteUrl: String, force: Boolean): HttpUrl =
+            UrlNormalizer.apiUrl(baseUrl, "/api/live/playlist")
+                .toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("url", remoteUrl)
+                .addQueryParameter("force", if (force) "1" else "0")
+                .build()
+
+        fun liveEpg(
+            baseUrl: String,
+            epgUrl: String,
+            tvgId: String,
+            force: Boolean,
+        ): HttpUrl = UrlNormalizer.apiUrl(baseUrl, "/api/live/epg")
+            .toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("url", epgUrl)
+            .addQueryParameter("channel", tvgId)
+            .addQueryParameter("force", if (force) "1" else "0")
+            .build()
     }
 
     private companion object {

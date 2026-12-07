@@ -59,6 +59,40 @@ class LibreTvJsonTest {
     }
 
     @Test
+    fun parseStatus_readsRecommendAndLiveDefaults() {
+        val status = LibreTvJson.parseStatus(
+            """
+            {
+              "passwordRequired": true,
+              "verified": true,
+              "version": "2.24.3",
+              "defaultSources": [],
+              "defaultSubscriptions": [],
+              "defaultLiveSources": [{"key":"live_0","name":"央视组","url":"https://live.example/list.m3u","epg":"https://live.example/epg.xml"}],
+              "defaultRecommendSource": "hot-list",
+              "defaultImageMode": "proxy"
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(RecommendSource.HOT_LIST, status.defaultRecommendSource)
+        assertEquals(ImageMode.PROXY, status.defaultImageMode)
+        assertEquals("央视组", status.defaultLiveSources.single().name)
+        assertEquals("https://live.example/epg.xml", status.defaultLiveSources.single().epg)
+    }
+
+    @Test
+    fun parseSourceListPayload_readsBothSourceKinds() {
+        val payload = LibreTvJson.parseSourceListPayload(
+            """{"sources":[{"name":"点播","url":"https://vod.example/api.php/provide/vod"}],"liveSources":[{"name":"直播","url":"https://live.example/list.m3u","epg":"https://live.example/epg.xml"}]}""",
+        )
+
+        assertEquals("点播", payload.sources.single().name)
+        assertEquals("直播", payload.liveSources.single().name)
+        assertEquals("https://live.example/epg.xml", payload.liveSources.single().epg)
+    }
+
+    @Test
     fun parseSearch_returnsItemsAndFailureCount() {
         val result = LibreTvJson.parseSearch(
             """
