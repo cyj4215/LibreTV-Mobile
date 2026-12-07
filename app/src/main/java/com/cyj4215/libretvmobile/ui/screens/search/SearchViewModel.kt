@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 sealed interface SearchUiState {
     data object Idle : SearchUiState
     data object Loading : SearchUiState
+    data object NoSources : SearchUiState
     data class Success(
         val groups: List<SearchGroup>,
         val failedSources: Int,
@@ -39,8 +40,13 @@ class SearchViewModel(
             _state.value = SearchUiState.Idle
             return
         }
-        _state.value = SearchUiState.Loading
         searchJob = viewModelScope.launch {
+            if (!repository.hasEnabledSources()) {
+                if (requestGeneration == generation) _state.value = SearchUiState.NoSources
+                return@launch
+            }
+            if (requestGeneration != generation) return@launch
+            _state.value = SearchUiState.Loading
             val result = repository.search(trimmed)
             if (requestGeneration != generation) return@launch
             _state.value = when (result) {

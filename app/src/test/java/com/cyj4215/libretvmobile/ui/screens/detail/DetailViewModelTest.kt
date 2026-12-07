@@ -148,6 +148,8 @@ class DetailViewModelTest {
         var searchResult: ApiResult<SearchResult> = ApiResult.Success(SearchResult(emptyList(), 0))
         var lastDetailKey: String? = null
 
+        override suspend fun hasEnabledSources(): Boolean = true
+
         override suspend fun detail(item: SearchItem): ApiResult<VideoDetail> {
             lastDetailKey = "${item.sourceKey}|${item.vodId}"
             return detailResults[lastDetailKey] ?: ApiResult.NetworkFailure("missing fixture")

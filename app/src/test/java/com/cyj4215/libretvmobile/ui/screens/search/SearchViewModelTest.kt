@@ -36,6 +36,24 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun noEnabledSources_returnsNoSourcesWithoutCallingSearch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSearchRepository(enabled = false)
+            val viewModel = SearchViewModel(repository)
+
+            viewModel.search("繁花")
+            advanceUntilIdle()
+
+            assertEquals(SearchUiState.NoSources, viewModel.state.value)
+            assertEquals(0, repository.calls.size)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun searchSuccess_exposesGroupsAndFailureCount() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -101,9 +119,13 @@ class SearchViewModelTest {
         remarks = "",
     )
 
-    private class FakeSearchRepository : SearchRepository {
+    private class FakeSearchRepository(
+        private val enabled: Boolean = true,
+    ) : SearchRepository {
         val results = ArrayDeque<ApiResult<SearchResult>>()
         val calls = mutableListOf<String>()
+
+        override suspend fun hasEnabledSources(): Boolean = enabled
 
         override suspend fun search(keyword: String): ApiResult<SearchResult> {
             calls += keyword

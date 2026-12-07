@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -42,6 +41,7 @@ import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.repository.SearchRepository
 import com.cyj4215.libretvmobile.ui.components.ErrorState
 import com.cyj4215.libretvmobile.ui.components.LoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 
 @Composable
 fun SearchRoute(
@@ -49,6 +49,7 @@ fun SearchRoute(
     initialQuery: String,
     onBack: () -> Unit,
     onOpenItem: (SearchItem) -> Unit,
+    onConfigureSources: () -> Unit,
 ) {
     val factory = viewModelFactory {
         initializer { SearchViewModel(repository) }
@@ -69,6 +70,7 @@ fun SearchRoute(
         onRetry = viewModel::retry,
         onBack = onBack,
         onOpenItem = onOpenItem,
+        onConfigureSources = onConfigureSources,
     )
 }
 
@@ -81,6 +83,7 @@ fun SearchScreen(
     onRetry: () -> Unit = {},
     onBack: () -> Unit = {},
     onOpenItem: (SearchItem) -> Unit = {},
+    onConfigureSources: () -> Unit = {},
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
@@ -118,6 +121,17 @@ fun SearchScreen(
                     message = "正在搜索多个片源…",
                     modifier = Modifier.fillMaxWidth(),
                 )
+                is SearchUiState.NoSources -> Column(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                ) {
+                    PaperEmptyState(
+                        title = "服务器没有可用片源",
+                        message = "请先配置或启用一个点播片源，然后再搜索片名。",
+                        actionLabel = "去配置片源",
+                        onAction = onConfigureSources,
+                    )
+                    TextButton(onClick = onRetry) { Text("重试") }
+                }
                 is SearchUiState.Error -> ErrorState(
                     message = state.message,
                     modifier = Modifier.padding(horizontal = 20.dp),
@@ -160,7 +174,7 @@ private fun SearchGroupRow(
     group: SearchGroup,
     onClick: () -> Unit,
 ) {
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),

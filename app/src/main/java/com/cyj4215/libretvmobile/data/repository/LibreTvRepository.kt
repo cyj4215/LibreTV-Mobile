@@ -37,6 +37,7 @@ interface ConnectionRepository {
 }
 
 interface SearchRepository {
+    suspend fun hasEnabledSources(): Boolean
     suspend fun search(keyword: String): ApiResult<SearchResult>
 }
 
@@ -251,6 +252,9 @@ class LibreTvRepository(
         if (sources.isEmpty()) return ApiResult.ParseFailure("尚未配置可用片源")
         return api.search(keyword, sources).also { handleUnauthorized(it) }
     }
+
+    override suspend fun hasEnabledSources(): Boolean =
+        preferences.sources.first().any(SourceConfig::enabled)
 
     override suspend fun detail(item: SearchItem): ApiResult<VideoDetail> {
         ensureSourcesCache()
