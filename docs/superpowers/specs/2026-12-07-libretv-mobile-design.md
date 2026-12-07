@@ -255,7 +255,7 @@ com.cyj4215.libretvmobile
 - Compose BOM：2026.05.01（Compose UI 1.11.2）
 - Navigation Compose：2.10.2
 - DataStore Preferences：1.3.0
-- Media3：1.11.1（`media3-exoplayer`、`media3-exoplayer-hls`、`media3-ui`）
+- Media3：1.11.1（`media3-exoplayer`、`media3-exoplayer-hls`、`media3-ui`、`media3-datasource-okhttp`）
 - OkHttp：5.5.1
 - Coil Compose：3.6.3
 - Kotlin Coroutines：1.10.2
@@ -288,11 +288,13 @@ data class AppStatus(
 )
 
 data class SourceConfig(
+    val key: String = "",
     val name: String,
     val url: String,
     val detail: String = "",
     val isAdult: Boolean = false,
     val enabled: Boolean = true,
+    val origins: Set<SourceOrigin> = setOf(SourceOrigin.MANUAL),
 )
 
 data class SearchItem(
@@ -356,9 +358,9 @@ sealed interface ApiResult<out T> {
 1. `/api/status.defaultSources`。
 2. 对每个 `defaultSubscriptions[].url` 调用 `/api/source-list`，合并其 `sources`。
 3. 用户在 SourcesScreen 手动添加的源。
-4. 每个源保存 `origin`：`SERVER_DEFAULT`、`SERVER_SUBSCRIPTION`、`MANUAL`，以及稳定标识 `id = SHA-256(origin.url + normalizedSourceUrl)`。
-5. 刷新时删除已不存在的服务端源，但保留手动源；同一个 URL 的用户启停状态和自定义顺序优先保留。
-6. 以规格化后的 URL 去重；若同一 URL 同时由服务端和手动配置出现，服务端条目优先，手动条目合并到该条目的来源集合。
+4. 每个源保存 `origins: Set<SourceOrigin>`，来源可为 `SERVER_DEFAULT`、`SERVER_SUBSCRIPTION`、`MANUAL`，并以 `id = SHA-256(normalizedSourceUrl)` 作为稳定标识。
+5. 刷新时删除已不存在的服务端来源标记，但保留手动来源；同一个 URL 的用户启停状态和自定义顺序优先保留。
+6. 以规格化后的 URL 去重；若同一 URL 同时由服务端和手动配置出现，则合并来源集合；服务端条目决定名称和详情地址。
 7. 若所有来源均为空，显示服务器配置说明，不静默失败。
 
 ## 10. 本地存储与安全
@@ -395,10 +397,11 @@ Preferences DataStore 保存：
 
 - `ExoPlayer.Builder` + HLS 模块。
 - 单集模式：每次只加载当前播放地址；上一集、下一集由应用维护索引。
+- 搜索结果的 `sourceUrl` 为空时，按 `sourceKey`/来源名称从当前启用的服务端片源中解析 `SourceConfig`，再请求详情。
 - 使用 `PlayerView`，关闭内置控制器，由 Compose 提供控制层。
 - 支持嵌入式/内嵌字幕以及 HLS 自适应码率；第一版不提供手动画质列表。
-- `DefaultHttpDataSource.Factory` 统一附加：
-  - 会话 Cookie。
+- `OkHttpDataSource.Factory` 统一附加：
+  - 仅对 LibreTV 源站附加会话 Cookie。
   - 应用 User-Agent。
   - 合理连接/读取超时。
 - 播放地址先直连；网络型播放错误时通过应用服务端 `/api/proxy?url=...` 重试一次。
@@ -410,6 +413,7 @@ Preferences DataStore 保存：
 - 默认进入横屏；提供旋转按钮切换横竖屏。
 - 不因旋转重建 Activity 或中断播放，声明必要的 `configChanges`。
 - 播放期间添加 `FLAG_KEEP_SCREEN_ON`。
+- Activity 进入后台但未进入 PiP 时暂停播放并保存进度；PiP 状态下不得因 `onStop` 暂停。
 - 退出播放页恢复系统栏和正常旋转策略。
 
 ### 11.3 手势
