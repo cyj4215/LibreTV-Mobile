@@ -124,6 +124,7 @@ fun PlayerGestureOverlay(
                             var moved = false
                             var startPositionMs = 0L
                             var previewPositionMs: Long? = null
+                            var dragHintActive = false
                             var longPressActive = false
                             var gestureActive = true
                             val verticalTarget = PlayerGesturePolicy.verticalTarget(zone)
@@ -152,15 +153,22 @@ fun PlayerGestureOverlay(
                                         when {
                                             longPressActive -> change.consume()
 
-                                            axis == DragAxis.HORIZONTAL -> {
+                                            axis == DragAxis.HORIZONTAL && canSeek -> {
                                                 previewPositionMs?.let(onSeek)
+                                                dragHintActive = false
                                                 hint = null
                                                 change.consume()
                                             }
 
-                                            axis == DragAxis.VERTICAL -> {
+                                            axis == DragAxis.VERTICAL && verticalTarget != null -> {
+                                                dragHintActive = false
                                                 hint = null
                                                 change.consume()
+                                            }
+
+                                            axis != DragAxis.NONE -> {
+                                                dragHintActive = false
+                                                hint = null
                                             }
 
                                             !moved -> {
@@ -195,56 +203,51 @@ fun PlayerGestureOverlay(
                                     }
 
                                     if (axis == DragAxis.NONE) {
-                                        when (
-                                            PlayerGesturePolicy.dragAxis(
-                                                deltaX = totalDrag.x,
-                                                deltaY = totalDrag.y,
-                                                thresholdPx = viewConfiguration.touchSlop,
-                                            )
-                                        ) {
-                                            DragAxis.HORIZONTAL -> {
-                                                moved = true
-                                                longPressJob?.cancel()
-                                                if (canSeek) {
-                                                    axis = DragAxis.HORIZONTAL
-                                                    startPositionMs = resolver.currentPosition()
-                                                }
+                                        val lockedAxis = PlayerGesturePolicy.dragAxis(
+                                            deltaX = totalDrag.x,
+                                            deltaY = totalDrag.y,
+                                            thresholdPx = viewConfiguration.touchSlop,
+                                        )
+                                        if (lockedAxis != DragAxis.NONE) {
+                                            moved = true
+                                            longPressJob?.cancel()
+                                            axis = lockedAxis
+                                            if (lockedAxis == DragAxis.HORIZONTAL) {
+                                                startPositionMs = resolver.currentPosition()
                                             }
-
-                                            DragAxis.VERTICAL -> {
-                                                moved = true
-                                                longPressJob?.cancel()
-                                                if (verticalTarget != null) axis = DragAxis.VERTICAL
-                                            }
-
-                                            DragAxis.NONE -> Unit
                                         }
                                     }
 
                                     when (axis) {
                                         DragAxis.HORIZONTAL -> {
-                                            val result = resolver.dragSeek(
-                                                startMs = startPositionMs,
-                                                dragFraction = totalDrag.x / width,
-                                            )
-                                            previewPositionMs = result.finalPositionMs
-                                            hint = "跳转 ${formatClock(result.finalPositionMs)}"
-                                            change.consume()
+                                            if (canSeek) {
+                                                val result = resolver.dragSeek(
+                                                    startMs = startPositionMs,
+                                                    dragFraction = totalDrag.x / width,
+                                                )
+                                                previewPositionMs = result.finalPositionMs
+                                                dragHintActive = true
+                                                hint = "跳转 ${formatClock(result.finalPositionMs)}"
+                                                change.consume()
+                                            }
                                         }
 
                                         DragAxis.VERTICAL -> {
-                                            val target = verticalTarget ?: continue
-                                            val deltaFraction = -dragAmount.y / height
-                                            if (abs(deltaFraction) > 0.0001f) {
-                                                onVerticalChange(target, deltaFraction)
-                                                val direction = if (deltaFraction > 0) "+" else ""
-                                                hint = if (target == VerticalGestureTarget.BRIGHTNESS) {
-                                                    "亮度 ${direction}${(deltaFraction * 100).roundToInt()}%"
-                                                } else {
-                                                    "音量 ${direction}${(deltaFraction * 100).roundToInt()}%"
+                                            val target = verticalTarget
+                                            if (target != null) {
+                                                val deltaFraction = -dragAmount.y / height
+                                                if (abs(deltaFraction) > 0.0001f) {
+                                                    onVerticalChange(target, deltaFraction)
+                                                    val direction = if (deltaFraction > 0) "+" else ""
+                                                    dragHintActive = true
+                                                    hint = if (target == VerticalGestureTarget.BRIGHTNESS) {
+                                                        "亮度 ${direction}${(deltaFraction * 100).roundToInt()}%"
+                                                    } else {
+                                                        "音量 ${direction}${(deltaFraction * 100).roundToInt()}%"
+                                                    }
                                                 }
+                                                change.consume()
                                             }
-                                            change.consume()
                                         }
 
                                         DragAxis.NONE -> Unit
@@ -256,6 +259,10 @@ fun PlayerGestureOverlay(
                                 if (longPressActive) {
                                     longPressActive = false
                                     onLongPressEnd()
+                                    hint = null
+                                }
+                                if (dragHintActive) {
+                                    dragHintActive = false
                                     hint = null
                                 }
                             }
