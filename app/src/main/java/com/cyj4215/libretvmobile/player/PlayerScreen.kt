@@ -2,13 +2,10 @@ package com.cyj4215.libretvmobile.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -16,29 +13,45 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 
 @Composable
 fun PlayerScreen(
     controller: PlayerController,
     onBack: () -> Unit,
+    onRotate: () -> Unit,
+    onPip: () -> Unit,
+    onBrightnessDelta: (Float) -> Unit,
+    onVolumeDelta: (Float) -> Unit,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
+    var episodeSheetVisible by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
+
+    LaunchedEffect(state.isPlaying, state.controlsVisible, state.errorMessage) {
+        if (state.isPlaying && state.controlsVisible && state.errorMessage == null) {
+            delay(3_000)
+            controller.setControlsVisible(false)
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .clickable(onClick = controller::toggleControls),
+            .background(Color.Black),
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -61,6 +74,20 @@ fun PlayerScreen(
             },
         )
 
+        PlayerGestureOverlay(
+            state = state,
+            onTap = controller::toggleControls,
+            onSeek = controller::seekTo,
+            onVerticalChange = { target, delta ->
+                when (target) {
+                    VerticalGestureTarget.BRIGHTNESS -> onBrightnessDelta(delta)
+                    VerticalGestureTarget.VOLUME -> onVolumeDelta(delta)
+                }
+            },
+            onLongPressStart = controller::beginTemporarySpeed,
+            onLongPressEnd = controller::endTemporarySpeed,
+        )
+
         if (state.isBuffering && state.errorMessage == null) {
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
@@ -69,23 +96,31 @@ fun PlayerScreen(
         }
 
         if (state.controlsVisible) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0x66000000))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TextButton(onClick = onBack) {
-                    Text("返回", color = Color.White)
-                }
-                Text(
-                    text = state.title,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+            PlayerControls(
+                state = state,
+                onBack = onBack,
+                onTogglePlay = controller::togglePlayPause,
+                onSeek = controller::seekTo,
+                onPrevious = { controller.playIndex(state.episodeIndex - 1) },
+                onNext = { controller.playIndex(state.episodeIndex + 1) },
+                onOpenEpisodes = { episodeSheetVisible = true },
+                onSpeed = controller::setSpeed,
+                onAspect = controller::setAspectMode,
+                onRotate = onRotate,
+                onPip = onPip,
+            )
+        }
+
+        if (episodeSheetVisible) {
+            EpisodeSheet(
+                episodeCount = controller.episodes.size,
+                currentIndex = state.episodeIndex,
+                onSelect = { index ->
+                    episodeSheetVisible = false
+                    controller.playIndex(index)
+                },
+                onDismiss = { episodeSheetVisible = false },
+            )
         }
 
         state.errorMessage?.let { message ->

@@ -28,6 +28,12 @@ data class PlayerUiState(
 
     val nextEpisodeDisabled: Boolean
         get() = episodeCount <= 0 || episodeIndex >= episodeCount - 1
+
+    val bufferedFraction: Float
+        get() {
+            if (durationMs <= 0 || bufferedMs <= 0) return 0f
+            return (bufferedMs.toDouble() / durationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+        }
 }
 
 fun formatClock(positionMs: Long): String {

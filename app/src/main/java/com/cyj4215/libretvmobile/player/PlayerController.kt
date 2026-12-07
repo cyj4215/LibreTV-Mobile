@@ -51,12 +51,16 @@ class PlayerController(
     var currentUrl: String = request.episodes[request.initialIndex]
         private set
 
+    val episodes: List<String> get() = request.episodes
+
     val player: ExoPlayer = ExoPlayer.Builder(appContext)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
         .setLoadControl(DefaultLoadControl())
         .build()
 
     private var released = false
+    private var selectedSpeed = 1f
+    private var temporarySpeed = false
 
     init {
         player.addListener(object : Player.Listener {
@@ -78,6 +82,7 @@ class PlayerController(
                     it.copy(
                         isPlaying = false,
                         isBuffering = false,
+                        controlsVisible = true,
                         errorMessage = playbackErrorMessage(error),
                     )
                 }
@@ -94,11 +99,17 @@ class PlayerController(
     }
 
     fun togglePlayPause() {
-        if (player.isPlaying) player.pause() else player.play()
+        if (player.isPlaying) {
+            player.pause()
+            _state.update { it.copy(controlsVisible = true) }
+        } else {
+            player.play()
+        }
     }
 
     fun pause() {
         player.pause()
+        _state.update { it.copy(controlsVisible = true) }
     }
 
     fun seekTo(positionMs: Long) {
@@ -112,9 +123,25 @@ class PlayerController(
     }
 
     fun setSpeed(speed: Float) {
-        val safeSpeed = speed.coerceIn(0.5f, 2f)
-        player.setPlaybackSpeed(safeSpeed)
-        _state.update { it.copy(speed = safeSpeed) }
+        selectedSpeed = speed.coerceIn(0.5f, 2f)
+        if (!temporarySpeed) {
+            player.setPlaybackSpeed(selectedSpeed)
+            _state.update { it.copy(speed = selectedSpeed) }
+        }
+    }
+
+    fun beginTemporarySpeed() {
+        if (temporarySpeed) return
+        temporarySpeed = true
+        player.setPlaybackSpeed(2f)
+        _state.update { it.copy(speed = 2f) }
+    }
+
+    fun endTemporarySpeed() {
+        if (!temporarySpeed) return
+        temporarySpeed = false
+        player.setPlaybackSpeed(selectedSpeed)
+        _state.update { it.copy(speed = selectedSpeed) }
     }
 
     fun setAspectMode(mode: AspectMode) {
@@ -123,6 +150,10 @@ class PlayerController(
 
     fun toggleControls() {
         _state.update { it.copy(controlsVisible = !it.controlsVisible) }
+    }
+
+    fun setControlsVisible(visible: Boolean) {
+        _state.update { it.copy(controlsVisible = visible) }
     }
 
     fun playIndex(index: Int) {
@@ -135,6 +166,7 @@ class PlayerController(
                 durationMs = 0,
                 bufferedMs = 0,
                 isBuffering = true,
+                controlsVisible = false,
                 errorMessage = null,
             )
         }

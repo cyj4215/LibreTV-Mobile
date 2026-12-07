@@ -1,6 +1,12 @@
 package com.cyj4215.libretvmobile
 
+import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.media.AudioManager
+import android.util.Rational
+import android.widget.Toast
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -25,6 +31,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import kotlin.math.roundToInt
 import com.cyj4215.libretvmobile.player.PlaybackContract
 import com.cyj4215.libretvmobile.player.PlaybackHttp
 import com.cyj4215.libretvmobile.player.PlayerController
@@ -78,7 +85,14 @@ class PlayerActivity : ComponentActivity() {
             controller = created
             setContent {
                 LibreTvMobileTheme(darkTheme = true) {
-                    PlayerScreen(controller = created, onBack = ::finish)
+                    PlayerScreen(
+                        controller = created,
+                        onBack = ::finish,
+                        onRotate = ::toggleOrientation,
+                        onPip = ::enterPipMode,
+                        onBrightnessDelta = ::adjustBrightness,
+                        onVolumeDelta = ::adjustVolume,
+                    )
                 }
             }
         }
@@ -92,6 +106,15 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isInPictureInPictureMode) controller?.pause()
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        controller?.setControlsVisible(!isInPictureInPictureMode)
+        if (!isInPictureInPictureMode) hideSystemBars()
     }
 
     override fun onDestroy() {
@@ -116,6 +139,53 @@ class PlayerActivity : ComponentActivity() {
                     durationMs = state.durationMs,
                 )
             }
+        }
+    }
+
+    private fun toggleOrientation() {
+        requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    private fun enterPipMode() {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            Toast.makeText(this, "当前设备不支持画中画", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build()
+        val entered = runCatching { enterPictureInPictureMode(params) }.getOrDefault(false)
+        if (!entered) Toast.makeText(this, "无法进入画中画", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun adjustBrightness(delta: Float) {
+        val attributes = window.attributes
+        val current = if (attributes.screenBrightness < 0f) 0.5f else attributes.screenBrightness
+        attributes.screenBrightness = (current + delta).coerceIn(0.05f, 1f)
+        window.attributes = attributes
+    }
+
+    private fun adjustVolume(delta: Float) {
+        val audioManager = getSystemService(AudioManager::class.java)
+        val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        var next = (current + delta * maximum).roundToInt().coerceIn(0, maximum)
+        if (next == current && delta != 0f) {
+            next = (current + if (delta > 0) 1 else -1).coerceIn(0, maximum)
+        }
+        if (next != current) {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, AudioManager.FLAG_SHOW_UI)
+        }
+    }
+
+    private fun hideSystemBars() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
 

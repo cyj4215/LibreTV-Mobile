@@ -1,0 +1,35 @@
+package com.cyj4215.libretvmobile.player
+
+data class DragResult(
+    val finalPositionMs: Long,
+    val deltaMs: Long,
+)
+
+object SeekGestureMath {
+    fun dragSeek(startMs: Long, dragFraction: Float, durationMs: Long): DragResult {
+        if (durationMs <= 0) return DragResult(0, 0)
+        val deltaMs = (durationMs * dragFraction).toLong()
+        val finalPosition = (startMs + deltaMs).coerceIn(0, durationMs)
+        return DragResult(
+            finalPositionMs = finalPosition,
+            deltaMs = finalPosition - startMs.coerceIn(0, durationMs),
+        )
+    }
+
+    fun doubleTapSeek(positionMs: Long, deltaMs: Long, durationMs: Long): Long {
+        if (durationMs <= 0) return 0
+        return (positionMs + deltaMs).coerceIn(0, durationMs)
+    }
+}
+
+enum class VerticalGestureTarget {
+    BRIGHTNESS,
+    VOLUME,
+}
+
+fun verticalGestureTarget(x: Float, width: Float): VerticalGestureTarget =
+    if (x < width / 2f) VerticalGestureTarget.BRIGHTNESS else VerticalGestureTarget.VOLUME
+
+object PlayerControlOptions {
+    val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+}
