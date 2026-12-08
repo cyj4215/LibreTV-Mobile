@@ -21,7 +21,7 @@ enum class AppDestination(val route: String) {
     DISCOVER("discover"),
     SEARCH("search"),
     LIVE("live"),
-    PROFILE("settings"),
+    PROFILE("profile"),
     ;
 
     companion object {

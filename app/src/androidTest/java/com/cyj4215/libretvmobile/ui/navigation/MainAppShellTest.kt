@@ -33,6 +33,25 @@ class MainAppShellTest {
     }
 
     @Test
+    fun bottomBar_navigatesToProfile() {
+        var selected: AppDestination? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                MainAppShell(
+                    currentRoute = "discover",
+                    onNavigate = { selected = it },
+                ) {
+                    Text("内容")
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("我的").performClick()
+
+        assertEquals(AppDestination.PROFILE, selected)
+    }
+
+    @Test
     fun bottomBar_hiddenForDetail() {
         composeRule.setContent {
             LibreTvMobileTheme {

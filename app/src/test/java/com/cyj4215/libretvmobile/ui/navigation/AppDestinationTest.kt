@@ -13,10 +13,16 @@ class AppDestinationTest {
     }
 
     @Test
-    fun fromRoute_searchAndSettingsMapToTopLevelDestinations() {
+    fun fromRoute_searchAndProfileMapToTopLevelDestinations() {
         assertEquals(AppDestination.SEARCH, AppDestination.fromRoute("search?query={query}"))
-        assertEquals(AppDestination.PROFILE, AppDestination.fromRoute("settings"))
+        assertEquals(AppDestination.PROFILE, AppDestination.fromRoute("profile"))
         assertEquals(AppDestination.LIVE, AppDestination.fromRoute("live"))
+    }
+
+    @Test
+    fun settingsRoute_isNotTopLevel() {
+        assertNull(AppDestination.fromRoute("settings"))
+        assertFalse(AppDestination.PROFILE.isTopLevelRoute("settings"))
     }
 
     @Test

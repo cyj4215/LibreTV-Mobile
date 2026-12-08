@@ -36,6 +36,7 @@ import com.cyj4215.libretvmobile.ui.screens.sources.SourcesRoute
 import com.cyj4215.libretvmobile.ui.screens.home.HomeRoute
 import com.cyj4215.libretvmobile.ui.screens.live.LiveRoute
 import com.cyj4215.libretvmobile.ui.screens.live.LiveSourcesRoute
+import com.cyj4215.libretvmobile.ui.screens.profile.ProfileRoute
 import com.cyj4215.libretvmobile.ui.screens.search.SearchRoute
 import com.cyj4215.libretvmobile.ui.screens.setup.SetupRoute
 
@@ -44,6 +45,7 @@ private object Routes {
     const val DISCOVER = "discover"
     const val SEARCH = "search?query={query}"
     const val LIVE = "live"
+    const val PROFILE = "profile"
     const val DETAIL = "detail/{item}"
     const val SOURCES = "sources"
     const val LIVE_SOURCES = "live_sources"
@@ -74,6 +76,13 @@ internal fun AppNavHost(
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentTopLevel = AppDestination.fromRoute(backStackEntry?.destination?.route)
+    BackHandler(enabled = currentTopLevel != null && currentTopLevel != AppDestination.DISCOVER) {
+        navController.navigate(Routes.DISCOVER) {
+            popUpTo(Routes.DISCOVER)
+            launchSingleTop = true
+        }
+    }
     LaunchedEffect(container) {
         container.sessionExpired.collectLatest {
             navController.navigate(Routes.SETUP) {
@@ -185,6 +194,32 @@ internal fun AppNavHost(
                 onOpenChannel = { request ->
                     context.startActivity(PlaybackContract.toIntent(context, request))
                 },
+            )
+        }
+
+        composable(Routes.PROFILE) {
+            val context = LocalContext.current
+            ProfileRoute(
+                historyStore = container.historyStore,
+                watchlistStore = container.watchlistStore,
+                settings = container.repository,
+                onResume = { entry ->
+                    if (entry.episodes.isNotEmpty()) {
+                        val request = PlaybackRequest.Vod(
+                            title = entry.title,
+                            cover = entry.cover,
+                            source = entry.source,
+                            vodId = entry.vodId,
+                            episodes = entry.episodes,
+                            initialIndex = entry.episodeIndex.coerceIn(0, entry.episodes.lastIndex),
+                        )
+                        context.startActivity(PlaybackContract.toIntent(context, request))
+                    }
+                },
+                onSearch = { query -> navController.navigate(Routes.search(query)) },
+                onSources = { navController.navigate(Routes.SOURCES) },
+                onLiveSources = { navController.navigate(Routes.LIVE_SOURCES) },
+                onSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
 
