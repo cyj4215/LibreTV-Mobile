@@ -22,6 +22,7 @@ data class ProfileUiState(
     val continueWatching: List<HistoryEntry> = emptyList(),
     val history: List<HistoryEntry> = emptyList(),
     val watchlist: List<WatchlistEntry> = emptyList(),
+    val showLiveTab: Boolean = false,
     val loading: Boolean = true,
     val error: String? = null,
 )
@@ -52,6 +53,7 @@ class ProfileViewModel(
             }
             .launchIn(viewModelScope)
         viewModelScope.launch { loadServerInfo() }
+        viewModelScope.launch { loadShowLiveTab() }
     }
 
     fun removeHistory(entry: HistoryEntry) {
@@ -62,8 +64,19 @@ class ProfileViewModel(
         viewModelScope.launch { historyStore.clearHistory() }
     }
 
+    fun setShowLiveTab(enabled: Boolean) {
+        _state.update { it.copy(showLiveTab = enabled) }
+        viewModelScope.launch {
+            runCatching { settings.setShowLiveTab(enabled) }
+                .onFailure {
+                    _state.update { current -> current.copy(showLiveTab = !enabled) }
+                }
+        }
+    }
+
     fun refresh() {
         viewModelScope.launch { loadServerInfo() }
+        viewModelScope.launch { loadShowLiveTab() }
     }
 
     private suspend fun loadServerInfo() {
@@ -79,6 +92,13 @@ class ProfileViewModel(
             }
             .onFailure { error ->
                 _state.update { it.copy(error = error.message ?: "读取服务器信息失败") }
+            }
+    }
+
+    private suspend fun loadShowLiveTab() {
+        runCatching { settings.currentShowLiveTab() }
+            .onSuccess { enabled ->
+                _state.update { it.copy(showLiveTab = enabled) }
             }
     }
 

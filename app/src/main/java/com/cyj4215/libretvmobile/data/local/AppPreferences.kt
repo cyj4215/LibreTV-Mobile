@@ -91,12 +91,20 @@ class AppPreferences internal constructor(
         preferences[Keys.SERVER_PROFILE]?.let(::decodeServerProfile)
     }
 
+    val showLiveTab: Flow<Boolean> = dataStore.safeData().map { preferences ->
+        preferences[Keys.SHOW_LIVE_TAB] ?: false
+    }
+
     suspend fun setServerUrl(value: String) {
         dataStore.edit { it[Keys.SERVER_URL] = value.trim().trimEnd('/') }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setShowLiveTab(enabled: Boolean) {
+        dataStore.edit { it[Keys.SHOW_LIVE_TAB] = enabled }
     }
 
     suspend fun setSources(value: List<SourceConfig>) {
@@ -216,6 +224,7 @@ class AppPreferences internal constructor(
         val RESUME_ENABLED = booleanPreferencesKey("resume_enabled")
         val RESUME_THRESHOLD_MS = longPreferencesKey("resume_threshold_ms")
         val SERVER_PROFILE = stringPreferencesKey("server_profile")
+        val SHOW_LIVE_TAB = booleanPreferencesKey("show_live_tab")
     }
 }
 

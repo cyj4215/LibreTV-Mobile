@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -76,6 +77,9 @@ internal fun AppNavHost(
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
+    val showLiveTab by container.preferences.showLiveTab.collectAsStateWithLifecycle(
+        initialValue = false,
+    )
     val currentTopLevel = AppDestination.fromRoute(backStackEntry?.destination?.route)
     BackHandler(enabled = currentTopLevel != null && currentTopLevel != AppDestination.DISCOVER) {
         navController.navigate(Routes.DISCOVER) {
@@ -93,6 +97,7 @@ internal fun AppNavHost(
     }
     MainAppShell(
         currentRoute = backStackEntry?.destination?.route,
+        showLiveTab = showLiveTab,
         onNavigate = { destination ->
             val route = when (destination) {
                 AppDestination.SEARCH -> Routes.search("")

@@ -24,6 +24,7 @@ class DefaultLocalDataTransfer(
         watchlist = watchlist.entries.first(),
         settings = preferences.settings.first(),
         themeMode = preferences.themeMode.first(),
+        showLiveTab = preferences.showLiveTab.first(),
         progress = history.progress(),
     )
 
@@ -39,5 +40,6 @@ class DefaultLocalDataTransfer(
             ),
         )
         preferences.setThemeMode(snapshot.themeMode)
+        preferences.setShowLiveTab(snapshot.showLiveTab)
     }
 }

@@ -339,6 +339,7 @@ class SettingsViewModelTest {
         var serverUrl: String = "",
         private var settings: PlaybackSettings = PlaybackSettings(),
         private var themeMode: ThemeMode = ThemeMode.PAPER,
+        private var showLiveTab: Boolean = false,
     ) : SettingsRepository {
         var cookieCleared = false
         var sourcesCleared = false
@@ -349,6 +350,7 @@ class SettingsViewModelTest {
         fun applySnapshot(snapshot: LocalDataSnapshot) {
             settings = snapshot.settings
             themeMode = snapshot.themeMode
+            showLiveTab = snapshot.showLiveTab
         }
 
         override suspend fun currentServerUrl(): String = serverUrl
@@ -369,6 +371,12 @@ class SettingsViewModelTest {
 
         override suspend fun setThemeMode(mode: ThemeMode) {
             themeMode = mode
+        }
+
+        override suspend fun currentShowLiveTab(): Boolean = showLiveTab
+
+        override suspend fun setShowLiveTab(enabled: Boolean) {
+            showLiveTab = enabled
         }
 
         override suspend fun logout() {

@@ -104,6 +104,7 @@ class LocalDataTransferCodecTest {
             resumeThresholdMs = 8_000,
         ),
         themeMode = ThemeMode.INK,
+        showLiveTab = true,
     )
 
     private fun sourceConfig(

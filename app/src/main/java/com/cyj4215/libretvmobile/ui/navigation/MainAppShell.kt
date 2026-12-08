@@ -35,13 +35,21 @@ enum class AppDestination(val route: String) {
 fun AppDestination.isTopLevelRoute(route: String?): Boolean =
     AppDestination.fromRoute(route) == this
 
+/**
+ * @param showLiveTab 是否把“直播”作为底边栏一级入口；默认关闭，由“我的”页开关控制。
+ */
 @Composable
 fun MainAppShell(
     currentRoute: String?,
     onNavigate: (AppDestination) -> Unit,
+    showLiveTab: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val visibleDestinations = AppDestination.entries.filter { destination ->
+        destination != AppDestination.LIVE || showLiveTab
+    }
     val selected = AppDestination.fromRoute(currentRoute)
+        ?.takeIf { destination -> destination in visibleDestinations }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -51,7 +59,7 @@ fun MainAppShell(
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
-                    AppDestination.entries.forEach { destination ->
+                    visibleDestinations.forEach { destination ->
                         NavigationBarItem(
                             selected = selected == destination,
                             onClick = { onNavigate(destination) },

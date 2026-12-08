@@ -43,6 +43,7 @@ object LocalDataTransferCodec {
                 themeMode = runCatching {
                     ThemeMode.valueOf(root.optString("themeMode"))
                 }.getOrDefault(ThemeMode.PAPER),
+                showLiveTab = root.optBoolean("showLiveTab", false),
                 progress = decodeProgress(root.optJSONObject("progress")),
             )
         }
@@ -67,6 +68,7 @@ object LocalDataTransferCodec {
             },
         )
         put("themeMode", snapshot.themeMode.name)
+        put("showLiveTab", snapshot.showLiveTab)
         put(
             "progress",
             JSONObject().apply {

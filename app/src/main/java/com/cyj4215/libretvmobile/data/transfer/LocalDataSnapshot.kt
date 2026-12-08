@@ -15,5 +15,6 @@ data class LocalDataSnapshot(
     val watchlist: List<WatchlistEntry> = emptyList(),
     val settings: PlaybackSettings = PlaybackSettings(),
     val themeMode: ThemeMode = ThemeMode.PAPER,
+    val showLiveTab: Boolean = false,
     val progress: Map<String, Long> = emptyMap(),
 )

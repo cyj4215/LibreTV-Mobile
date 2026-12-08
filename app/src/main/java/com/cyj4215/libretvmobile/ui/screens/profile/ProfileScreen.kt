@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,6 +84,7 @@ fun ProfileRoute(
         onSources = onSources,
         onLiveSources = onLiveSources,
         onSettings = onSettings,
+        onShowLiveTabChanged = viewModel::setShowLiveTab,
     )
 }
 
@@ -94,6 +98,7 @@ fun ProfileScreen(
     onSources: () -> Unit = {},
     onLiveSources: () -> Unit = {},
     onSettings: () -> Unit = {},
+    onShowLiveTabChanged: (Boolean) -> Unit = {},
 ) {
     var confirmClearHistory by remember { mutableStateOf(false) }
 
@@ -196,6 +201,14 @@ fun ProfileScreen(
                 }
             }
 
+            item { PaperSectionHeader(title = "底边栏") }
+            item {
+                ShowLiveTabRow(
+                    checked = state.showLiveTab,
+                    onCheckedChange = onShowLiveTabChanged,
+                )
+            }
+
             item {
                 Text(
                     text = "本应用是非官方 LibreTV 客户端，不提供、不存储或分发视频内容。项目以 GPL-3.0 开源。",
@@ -216,6 +229,40 @@ fun ProfileScreen(
                 onClearHistory()
             },
             onDismiss = { confirmClearHistory = false },
+        )
+    }
+}
+
+@Composable
+private fun ShowLiveTabRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = "显示直播入口",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = "开启后底边栏出现“直播”；关闭后仅保留发现、搜索和我的。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = "显示直播入口" },
         )
     }
 }

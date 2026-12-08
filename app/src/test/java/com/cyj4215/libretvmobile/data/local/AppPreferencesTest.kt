@@ -60,6 +60,32 @@ class AppPreferencesTest {
     }
 
     @Test
+    fun showLiveTab_defaultsToHidden() = runTest {
+        val file = File.createTempFile("preferences-live-tab-default", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+
+        assertFalse(preferences.showLiveTab.first())
+    }
+
+    @Test
+    fun showLiveTab_roundTripsEnabled() = runTest {
+        val file = File.createTempFile("preferences-live-tab-roundtrip", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+
+        preferences.setShowLiveTab(true)
+
+        assertTrue(preferences.showLiveTab.first())
+    }
+
+    @Test
     fun recommendPreference_roundTripsDoubanSelection() = runTest {
         val file = File.createTempFile("preferences-recommend", ".preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(

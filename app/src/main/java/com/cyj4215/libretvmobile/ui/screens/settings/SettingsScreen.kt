@@ -166,7 +166,7 @@ fun SettingsRoute(
     if (confirmExport) {
         ConfirmDialog(
             title = "导出本地数据",
-            message = "将导出片源、直播源、历史（含播放地址）、片单和播放设置，不包含密码和会话 Cookie。片源地址可能包含第三方 token，请妥善保管导出文件。",
+            message = "将导出片源、直播源、历史（含播放地址）、片单、播放设置、主题和底边栏偏好，不包含密码和会话 Cookie。片源地址可能包含第三方 token，请妥善保管导出文件。",
             confirmLabel = "选择保存位置",
             onConfirm = {
                 confirmExport = false
@@ -187,7 +187,7 @@ fun SettingsRoute(
     if (confirmImport) {
         ConfirmDialog(
             title = "导入本地数据",
-            message = "将覆盖本机片源、直播源、历史、片单和播放设置。导入失败不会写入任何数据。",
+            message = "将覆盖本机片源、直播源、历史、片单、播放设置、主题和底边栏偏好。导入失败不会写入任何数据。",
             confirmLabel = "导入",
             onConfirm = {
                 confirmImport = false

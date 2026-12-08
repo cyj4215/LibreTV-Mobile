@@ -1,6 +1,8 @@
 package com.cyj4215.libretvmobile.ui.screens.profile
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -151,16 +153,47 @@ class ProfileScreenTest {
         assertEquals(1, settings)
     }
 
+    @Test
+    fun showLiveTabSwitch_isOffByDefaultAndReportsChange() {
+        var enabled: Boolean? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(
+                    state = state(),
+                    onShowLiveTabChanged = { enabled = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("显示直播入口").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("显示直播入口").assertIsOff().performClick()
+
+        assertEquals(true, enabled)
+    }
+
+    @Test
+    fun showLiveTabSwitch_showsEnabledState() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(showLiveTab = true))
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("显示直播入口").assertIsOn()
+    }
+
     private fun state(
         history: List<HistoryEntry> = emptyList(),
         continueWatching: List<HistoryEntry> = emptyList(),
         watchlist: List<WatchlistEntry> = emptyList(),
+        showLiveTab: Boolean = false,
     ) = ProfileUiState(
         serverUrl = "https://tv.example.com",
         serverVersion = "3.1.0",
         history = history,
         continueWatching = continueWatching,
         watchlist = watchlist,
+        showLiveTab = showLiveTab,
         loading = false,
     )
 

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -29,6 +30,7 @@ class DefaultLocalDataTransferTest {
         preferences.setLiveSources(listOf(liveSource()))
         preferences.updateSettings(PlaybackSettings(autoplayNext = false))
         preferences.setThemeMode(ThemeMode.INK)
+        preferences.setShowLiveTab(true)
         val transfer = DefaultLocalDataTransfer(
             preferences = preferences,
             history = MemoryHistory(listOf(historyEntry())).apply {
@@ -45,6 +47,7 @@ class DefaultLocalDataTransferTest {
         assertEquals(1, snapshot.watchlist.size)
         assertEquals(false, snapshot.settings.autoplayNext)
         assertEquals(ThemeMode.INK, snapshot.themeMode)
+        assertTrue(snapshot.showLiveTab)
         assertEquals(mapOf("progress:abc" to 30_000L), snapshot.progress)
     }
 
@@ -61,6 +64,7 @@ class DefaultLocalDataTransferTest {
             watchlist = listOf(watchlistEntry()),
             settings = PlaybackSettings(autoplayNext = false, resumeThresholdMs = 9_000),
             themeMode = ThemeMode.INK,
+            showLiveTab = true,
             progress = mapOf("progress:abc" to 30_000L),
         )
 
@@ -72,6 +76,7 @@ class DefaultLocalDataTransferTest {
         assertEquals(1, watchlist.state.value.size)
         assertEquals(9_000, preferences.settings.first().resumeThresholdMs)
         assertEquals(ThemeMode.INK, preferences.themeMode.first())
+        assertTrue(preferences.showLiveTab.first())
         assertEquals(mapOf("progress:abc" to 30_000L), history.progressState.value)
     }
 

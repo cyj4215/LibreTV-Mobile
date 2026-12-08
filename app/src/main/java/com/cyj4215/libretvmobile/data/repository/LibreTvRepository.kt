@@ -76,6 +76,8 @@ interface SettingsRepository {
     suspend fun updatePlaybackSettings(settings: PlaybackSettings)
     suspend fun currentThemeMode(): ThemeMode
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun currentShowLiveTab(): Boolean
+    suspend fun setShowLiveTab(enabled: Boolean)
     suspend fun logout()
 }
 
@@ -230,6 +232,12 @@ class LibreTvRepository(
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         preferences.setThemeMode(mode)
+    }
+
+    override suspend fun currentShowLiveTab(): Boolean = preferences.showLiveTab.first()
+
+    override suspend fun setShowLiveTab(enabled: Boolean) {
+        preferences.setShowLiveTab(enabled)
     }
 
     override suspend fun currentPreference(): RecommendPreference {

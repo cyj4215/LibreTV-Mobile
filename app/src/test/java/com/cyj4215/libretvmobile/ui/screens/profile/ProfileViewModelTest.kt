@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -118,6 +119,25 @@ class ProfileViewModelTest {
         assertEquals("https://second.example.com", viewModel.state.value.serverUrl)
     }
 
+    @Test
+    fun showLiveTab_isLoadedAndUpdated() = profileTest {
+        val settings = FakeSettingsRepository(showLiveTab = true)
+        val viewModel = ProfileViewModel(
+            historyStore = FakeHistoryActions(emptyList()),
+            watchlistStore = FakeWatchlistActions(),
+            settings = settings,
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.showLiveTab)
+
+        viewModel.setShowLiveTab(false)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.showLiveTab)
+        assertFalse(settings.showLiveTab)
+    }
+
     private fun profileTest(block: suspend TestScope.() -> Unit) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -198,6 +218,7 @@ class ProfileViewModelTest {
 
     private class FakeSettingsRepository(
         var serverUrl: String = "https://tv.example.com",
+        var showLiveTab: Boolean = false,
         private val profile: ServerProfile? = ServerProfile(
             version = "3.1.0",
             capabilities = ServerCapabilities(
@@ -223,6 +244,12 @@ class ProfileViewModelTest {
         override suspend fun currentThemeMode(): ThemeMode = ThemeMode.PAPER
 
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
+
+        override suspend fun currentShowLiveTab(): Boolean = showLiveTab
+
+        override suspend fun setShowLiveTab(enabled: Boolean) {
+            showLiveTab = enabled
+        }
 
         override suspend fun logout() = Unit
     }
