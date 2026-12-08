@@ -1,6 +1,8 @@
-# LibreTV Mobile 3.0C
+# LibreTV Mobile 3.1.0
 
 **非官方**的 LibreTV 原生 Android 客户端，用来连接你自建的 LibreTV 服务端。
+
+3.1.0 汇总 3.0B 的片源健康与观看连续性、以及 3.0C 的诊断、更新与本地迁移。
 
 LibreTV Mobile 不提供、不存储、不分发任何影视内容。它只访问用户自行部署和授权的服务端，并通过 Android 原生界面与 Media3 播放器呈现服务端返回的资源。
 
