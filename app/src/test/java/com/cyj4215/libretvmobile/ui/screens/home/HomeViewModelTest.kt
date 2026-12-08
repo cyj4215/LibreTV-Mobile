@@ -8,18 +8,11 @@ import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.local.AppPreferences
-import com.cyj4215.libretvmobile.data.local.HistoryActions
-import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.ServerDiscoveryDefaults
-import com.cyj4215.libretvmobile.data.local.WatchlistActions
-import com.cyj4215.libretvmobile.data.local.WatchlistEntry
-import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -37,21 +30,19 @@ import java.io.File
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest {
     @Test
-    fun home_loadsRecommendationsAndRecentHistory() = homeTest {
+    fun home_loadsRecommendationsAndServerDefaults() = homeTest {
         val preferences = preferences()
         preferences.setServerUrl("https://tv.example.com")
         preferences.setServerDiscoveryDefaults(ServerDiscoveryDefaults(imageMode = ImageMode.PROXY))
-        val history = history(entry())
         val repo = FakeDiscoverRepository().apply {
             pageResults[0] = ApiResult.Success(listOf(item("繁花")))
         }
 
-        val viewModel = HomeViewModel(repo, history, preferences, FakeWatchlistActions())
+        val viewModel = HomeViewModel(repo, preferences)
         advanceUntilIdle()
 
         val state = viewModel.state.value
         assertEquals("繁花", state.items.single().title)
-        assertEquals(1, state.recentHistory.size)
         assertEquals(ImageMode.PROXY, state.imageMode)
         assertEquals("https://tv.example.com", state.serverBaseUrl)
         assertTrue(state.hasMore)
@@ -59,20 +50,18 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun home_recommendationFailure_keepsHistoryAndSearchState() = homeTest {
+    fun home_recommendationFailure_keepsServerContext() = homeTest {
         val preferences = preferences()
         preferences.setServerUrl("https://tv.example.com")
-        val history = history(entry())
         val repo = FakeDiscoverRepository().apply {
             pageResults[0] = ApiResult.NetworkFailure("网络失败")
         }
 
-        val viewModel = HomeViewModel(repo, history, preferences, FakeWatchlistActions())
+        val viewModel = HomeViewModel(repo, preferences)
         advanceUntilIdle()
 
         val state = viewModel.state.value
         assertNotNull(state.error)
-        assertEquals(1, state.recentHistory.size)
         assertEquals("https://tv.example.com", state.serverBaseUrl)
         assertFalse(state.hasMore)
     }
@@ -82,7 +71,7 @@ class HomeViewModelTest {
         val repo = FakeDiscoverRepository()
         val preferences = preferences()
         preferences.setServerUrl("https://tv.example.com")
-        val viewModel = HomeViewModel(repo, history(), preferences, FakeWatchlistActions())
+        val viewModel = HomeViewModel(repo, preferences)
         advanceUntilIdle()
 
         viewModel.selectPreference(
@@ -104,7 +93,7 @@ class HomeViewModelTest {
         val repo = FakeDiscoverRepository()
         val preferences = preferences()
         preferences.setServerUrl("https://tv.example.com")
-        val viewModel = HomeViewModel(repo, history(), preferences, FakeWatchlistActions())
+        val viewModel = HomeViewModel(repo, preferences)
         advanceUntilIdle()
 
         viewModel.setDoubanType("tv")
@@ -127,9 +116,9 @@ class HomeViewModelTest {
         val repo = FakeDiscoverRepository().apply {
             pageResults[0] = ApiResult.Success(listOf(item("A")))
         }
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         val state = viewModel.state.value
@@ -143,9 +132,9 @@ class HomeViewModelTest {
         val repo = FakeDiscoverRepository().apply {
             pageResults[0] = ApiResult.Success(listOf(item("A"), item("A")))
         }
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         assertEquals(listOf("A"), viewModel.state.value.items.map { it.title })
@@ -157,9 +146,9 @@ class HomeViewModelTest {
             pageResults[0] = ApiResult.Success(listOf(item("A"), item("B")))
             pageResults[DiscoverCatalog.DOUBAN_PAGE_SIZE] = ApiResult.Success(listOf(item("B"), item("C")))
         }
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -178,9 +167,9 @@ class HomeViewModelTest {
             pageResults[50] = ApiResult.Success(listOf(item("B")))
             pageResults[100] = ApiResult.Success(emptyList())
         }
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -198,9 +187,9 @@ class HomeViewModelTest {
             pageResults[0] = ApiResult.Success(listOf(item("A")))
             pageResults[50] = ApiResult.Success(emptyList())
         }
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -218,9 +207,9 @@ class HomeViewModelTest {
             pageResults[0] = ApiResult.Success(listOf(item("A")))
             pageResults[50] = ApiResult.Success(listOf(item("A")))
         }
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -238,9 +227,9 @@ class HomeViewModelTest {
             pageResults[0] = ApiResult.Success(listOf(item("A")))
             pageResults[50] = ApiResult.NetworkFailure("网络失败")
         }
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         viewModel.loadMore()
@@ -266,9 +255,9 @@ class HomeViewModelTest {
         val repo = FakeDiscoverRepository().apply {
             pageResults[0] = ApiResult.Success(listOf(item("A")))
         }
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         viewModel.setDoubanType("tv")
@@ -288,9 +277,9 @@ class HomeViewModelTest {
                 doubanTag = "欧美",
             ),
         )
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         viewModel.setDoubanType("tv")
@@ -302,9 +291,9 @@ class HomeViewModelTest {
     @Test
     fun setHotListId_normalizesLegacyBaidu() = homeTest {
         val repo = FakeDiscoverRepository()
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         advanceUntilIdle()
 
         viewModel.setHotListId("baidu_teleplay")
@@ -326,9 +315,9 @@ class HomeViewModelTest {
                 }
             }
         }
-        val viewModel = HomeViewModel(repo, history(), preferences().apply {
+        val viewModel = HomeViewModel(repo, preferences().apply {
             setServerUrl("https://tv.example.com")
-        }, FakeWatchlistActions())
+        })
         runCurrent()
 
         viewModel.setDoubanType("tv")
@@ -337,51 +326,6 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("新剧"), viewModel.state.value.items.map { it.title })
-    }
-
-    @Test
-    fun historyWithProgress_appearsInContinueWatching() = homeTest {
-        val preferences = preferences().apply { setServerUrl("https://tv.example.com") }
-        val watched = entry().copy(positionMs = 30_000, durationMs = 100_000)
-        val viewModel = HomeViewModel(
-            FakeDiscoverRepository(),
-            history(watched),
-            preferences,
-            FakeWatchlistActions(),
-        )
-        advanceUntilIdle()
-
-        assertEquals(listOf(watched), viewModel.state.value.continueWatching)
-    }
-
-    @Test
-    fun completedHistory_doesNotAppearInContinueWatching() = homeTest {
-        val preferences = preferences().apply { setServerUrl("https://tv.example.com") }
-        val finished = entry().copy(positionMs = 100_000, durationMs = 100_000)
-        val viewModel = HomeViewModel(
-            FakeDiscoverRepository(),
-            history(finished),
-            preferences,
-            FakeWatchlistActions(),
-        )
-        advanceUntilIdle()
-
-        assertTrue(viewModel.state.value.continueWatching.isEmpty())
-    }
-
-    @Test
-    fun watchlistEntries_areExposedInHomeState() = homeTest {
-        val preferences = preferences().apply { setServerUrl("https://tv.example.com") }
-        val saved = watchlistEntry()
-        val viewModel = HomeViewModel(
-            FakeDiscoverRepository(),
-            history(),
-            preferences,
-            FakeWatchlistActions(listOf(saved)),
-        )
-        advanceUntilIdle()
-
-        assertEquals(listOf(saved), viewModel.state.value.watchlist)
     }
 
     private fun homeTest(block: suspend TestScope.() -> Unit) = runTest {
@@ -403,43 +347,12 @@ class HomeViewModelTest {
         return AppPreferences(dataStore)
     }
 
-    private fun history(vararg entries: HistoryEntry): HistoryActions =
-        FakeHistoryActions(entries.toList())
-
-    private fun entry(): HistoryEntry = HistoryEntry(
-        title = "最近观看",
-        cover = "",
-        source = com.cyj4215.libretvmobile.data.api.SourceConfig(
-            id = "source",
-            name = "测试源",
-            url = "https://source.example.com/api.php/provide/vod",
-        ),
-        vodId = "vod-1",
-        episodes = listOf("https://cdn.example.com/1.m3u8"),
-        episodeIndex = 0,
-        positionMs = 10_000,
-        durationMs = 100_000,
-        updatedAt = 1,
-    )
-
     private fun item(title: String): RecommendItem = RecommendItem(
         id = title,
         title = title,
         cover = "",
         rating = "8.7",
         isTv = false,
-    )
-
-    private fun watchlistEntry(): WatchlistEntry = WatchlistEntry(
-        id = "source|vod-1",
-        title = "片单剧集",
-        cover = "",
-        year = "2026",
-        sourceId = "source",
-        vodId = "vod-1",
-        status = WatchlistStatus.WANT_TO_WATCH,
-        addedAt = 1,
-        updatedAt = 1,
     )
 
     private class FakeDiscoverRepository(
@@ -465,52 +378,6 @@ class HomeViewModelTest {
             return loadHandler?.invoke(preference, pageStart)
                 ?: pageResults[pageStart]
                 ?: ApiResult.Success(emptyList())
-        }
-    }
-
-    private class FakeHistoryActions(initial: List<HistoryEntry>) : HistoryActions {
-        private val state = MutableStateFlow(initial)
-        override val history: Flow<List<HistoryEntry>> = state
-
-        override suspend fun clearHistory() {
-            state.value = emptyList()
-        }
-
-        override suspend fun remove(entry: HistoryEntry) {
-            state.value = state.value.filterNot {
-                it.source.id == entry.source.id && it.vodId == entry.vodId
-            }
-        }
-
-        override suspend fun replace(entries: List<HistoryEntry>) {
-            state.value = entries
-        }
-
-        override suspend fun progress(): Map<String, Long> = emptyMap()
-
-        override suspend fun replaceProgress(values: Map<String, Long>) = Unit
-    }
-
-    private class FakeWatchlistActions(
-        initial: List<WatchlistEntry> = emptyList(),
-    ) : WatchlistActions {
-        private val state = MutableStateFlow(initial)
-        override val entries: Flow<List<WatchlistEntry>> = state
-
-        override suspend fun upsert(entry: WatchlistEntry) {
-            state.value = listOf(entry) + state.value.filterNot { it.id == entry.id }
-        }
-
-        override suspend fun remove(id: String) {
-            state.value = state.value.filterNot { it.id == id }
-        }
-
-        override suspend fun setStatus(id: String, status: WatchlistStatus) {
-            state.value = state.value.map { if (it.id == id) it.copy(status = status) else it }
-        }
-
-        override suspend fun replace(entries: List<WatchlistEntry>) {
-            state.value = entries
         }
     }
 }

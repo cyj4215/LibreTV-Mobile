@@ -8,49 +8,37 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.data.api.DiscoverCatalog
+import com.cyj4215.libretvmobile.data.api.ImageMode
 import com.cyj4215.libretvmobile.data.api.ImageUrlBuilder
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.local.AppPreferences
-import com.cyj4215.libretvmobile.data.local.HistoryEntry
-import com.cyj4215.libretvmobile.data.local.HistoryStore
-import com.cyj4215.libretvmobile.data.local.WatchlistActions
-import com.cyj4215.libretvmobile.data.local.WatchlistEntry
-import com.cyj4215.libretvmobile.data.local.WatchlistStatus
-import com.cyj4215.libretvmobile.data.local.progressFraction
-import com.cyj4215.libretvmobile.data.local.remainingLabel
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
+import com.cyj4215.libretvmobile.ui.components.DiscoverBanner
 import com.cyj4215.libretvmobile.ui.components.DiscoverCard
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
@@ -58,7 +46,6 @@ import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import com.cyj4215.libretvmobile.ui.components.PaperSectionHeader
 import com.cyj4215.libretvmobile.ui.components.PaperTabs
-import com.cyj4215.libretvmobile.ui.components.PosterCard
 
 private val sourceEntries = listOf(
     RecommendSource.DOUBAN,
@@ -67,20 +54,16 @@ private val sourceEntries = listOf(
 )
 private val sourceLabels = listOf("豆瓣热门", "豆瓣榜单", "新番放送")
 private val weekdays = listOf("全部", "周一", "周二", "周三", "周四", "周五", "周六", "周日")
+private const val BANNER_SIZE = 5
 
 @Composable
 fun HomeRoute(
     discoverRepository: DiscoverRepository,
-    historyStore: HistoryStore,
     preferences: AppPreferences,
-    watchlistStore: WatchlistActions,
     onSearch: (String) -> Unit,
-    onOpenHistory: (HistoryEntry) -> Unit,
-    onSources: () -> Unit,
-    onSettings: () -> Unit,
 ) {
     val factory = viewModelFactory {
-        initializer { HomeViewModel(discoverRepository, historyStore, preferences, watchlistStore) }
+        initializer { HomeViewModel(discoverRepository, preferences) }
     }
     val viewModel: HomeViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -92,9 +75,6 @@ fun HomeRoute(
         onPreferenceChange = viewModel::selectPreference,
         onLoadMore = viewModel::loadMore,
         onRetryLoadMore = viewModel::retryLoadMore,
-        onOpenHistory = onOpenHistory,
-        onSources = onSources,
-        onSettings = onSettings,
     )
 }
 
@@ -106,108 +86,94 @@ fun HomeScreen(
     onPreferenceChange: (RecommendPreference) -> Unit = {},
     onLoadMore: () -> Unit = {},
     onRetryLoadMore: () -> Unit = {},
-    onOpenHistory: (HistoryEntry) -> Unit = {},
-    onSources: () -> Unit = {},
-    onSettings: () -> Unit = {},
+    bannerAutoAdvanceMillis: Long = 5_000L,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     LaunchedEffect(state.preference) {
-        listState.scrollToItem(0)
+        gridState.scrollToItem(0)
     }
     AutoLoadMoreEffect(
         state = state,
-        listState = listState,
+        gridState = gridState,
         onLoadMore = onLoadMore,
     )
 
     PaperScaffold(
         title = "发现",
         subtitle = "纸上影单 · ${serverLabel(state.serverBaseUrl)}",
-        action = {
-            Row {
-                TextButton(onClick = onSources) { Text("片源") }
-                TextButton(onClick = onSettings) { Text("设置") }
-            }
-        },
     ) {
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            state = gridState,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item {
-                SearchEntry(
-                    query = query,
-                    onQueryChange = { query = it },
-                    onSearch = { onSearch(query) },
-                )
+            if (state.items.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    DiscoverBanner(
+                        items = state.items.take(BANNER_SIZE),
+                        imageCandidates = { item -> candidates(state, item) },
+                        onSearch = onSearch,
+                        autoAdvanceMillis = bannerAutoAdvanceMillis,
+                    )
+                }
             }
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 val selectedIndex = sourceEntries.indexOf(state.preference.source).coerceAtLeast(0)
                 PaperTabs(
                     labels = sourceLabels,
                     selectedIndex = selectedIndex,
                     onSelect = { index ->
-                        onPreferenceChange(
-                            state.preference.copy(
-                                source = sourceEntries[index],
-                            ),
-                        )
+                        onPreferenceChange(state.preference.copy(source = sourceEntries[index]))
                     },
                 )
             }
-            item {
-                RecommendationFilters(
-                    preference = state.preference,
-                    onPreferenceChange = onPreferenceChange,
-                )
-            }
-            if (state.continueWatching.isNotEmpty()) {
-                item {
-                    PaperSectionHeader(title = "继续观看")
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RecommendationFilters(
+                        preference = state.preference,
+                        onPreferenceChange = onPreferenceChange,
+                    )
                 }
-                item {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(
-                            state.continueWatching,
-                            key = { "continue:${it.source.id}|${it.vodId}" },
-                        ) { entry ->
-                            PosterCard(
-                                title = entry.title,
-                                posterUrl = entry.cover,
-                                subtitle = historySubtitle(entry),
-                                progress = entry.progressFraction(),
-                                onClick = { onOpenHistory(entry) },
-                            )
-                        }
-                    }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    PaperSectionHeader(
+                        title = "影单",
+                        action = {
+                            TextButton(onClick = onRefresh) { Text("刷新") }
+                        },
+                    )
+                    Text(
+                        text = "点击按片名搜索片源",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             when {
-                state.loading && state.items.isEmpty() -> item {
+                state.loading && state.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                     PaperLoadingState(message = "正在加载推荐…")
                 }
-                state.error != null && state.items.isEmpty() -> item {
+                state.error != null && state.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                     PaperErrorState(
                         message = state.error,
                         onAction = onRefresh,
                     )
                 }
-                state.items.isEmpty() && state.empty -> item {
+                state.items.isEmpty() && state.empty -> item(span = { GridItemSpan(maxLineSpan) }) {
                     PaperEmptyState(
                         title = "暂时没有推荐内容",
-                        message = "换一个推荐源，或直接搜索片名。",
+                        message = "换一个推荐源，或直接到搜索页找片名。",
                         actionLabel = "重试",
                         onAction = onRefresh,
                     )
                 }
                 else -> {
                     if (state.error != null) {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 text = state.error,
                                 color = MaterialTheme.colorScheme.error,
@@ -215,31 +181,18 @@ fun HomeScreen(
                             )
                         }
                     }
-                    item {
-                        PaperSectionHeader(
-                            title = "影单",
-                            action = {
-                                TextButton(onClick = onRefresh) { Text("刷新") }
-                            },
-                        )
-                    }
                     itemsIndexed(
                         items = state.items,
                         key = { _, item -> itemKey(item) },
-                    ) { index, item ->
+                    ) { _, item ->
                         DiscoverCard(
-                            index = index + 1,
                             item = item,
-                            imageCandidates = ImageUrlBuilder.candidates(
-                                baseUrl = state.serverBaseUrl,
-                                rawUrl = item.cover,
-                                mode = state.imageMode,
-                            ),
+                            imageCandidates = candidates(state, item),
                             onSearch = onSearch,
                         )
                     }
                     if (state.preference.source == RecommendSource.DOUBAN && state.items.isNotEmpty()) {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             PaginationFooter(
                                 state = state,
                                 onLoadMore = onLoadMore,
@@ -249,57 +202,25 @@ fun HomeScreen(
                     }
                 }
             }
-            if (state.recentHistory.isNotEmpty()) {
-                item {
-                    PaperSectionHeader(title = "最近观看")
-                }
-                item {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.recentHistory, key = { "${it.source.id}|${it.vodId}" }) { entry ->
-                            PosterCard(
-                                title = entry.title,
-                                posterUrl = entry.cover,
-                                subtitle = historySubtitle(entry),
-                                progress = entry.progressFraction(),
-                                onClick = { onOpenHistory(entry) },
-                            )
-                        }
-                    }
-                }
-            }
-            if (state.watchlist.isNotEmpty()) {
-                item {
-                    PaperSectionHeader(title = "片单")
-                }
-                item {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.watchlist, key = { "watchlist:${it.id}" }) { entry ->
-                            PosterCard(
-                                title = entry.title,
-                                posterUrl = entry.cover,
-                                subtitle = watchlistLabel(entry),
-                                onClick = { onSearch(entry.title) },
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
 
+private fun candidates(state: HomeUiState, item: RecommendItem): List<String> =
+    ImageUrlBuilder.candidates(
+        baseUrl = state.serverBaseUrl,
+        rawUrl = item.cover,
+        mode = state.imageMode,
+    )
+
 @Composable
 private fun AutoLoadMoreEffect(
     state: HomeUiState,
-    listState: LazyListState,
+    gridState: LazyGridState,
     onLoadMore: () -> Unit,
 ) {
     val shouldLoadMore by remember(
-        listState,
+        gridState,
         state.preference,
         state.hasMore,
         state.loading,
@@ -318,9 +239,11 @@ private fun AutoLoadMoreEffect(
             ) {
                 return@derivedStateOf false
             }
-            val layoutInfo = listState.layoutInfo
-            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-            val hasScrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+            val layoutInfo = gridState.layoutInfo
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                ?: return@derivedStateOf false
+            val hasScrolled = gridState.firstVisibleItemIndex > 0 ||
+                gridState.firstVisibleItemScrollOffset > 0
             hasScrolled && lastVisible >= layoutInfo.totalItemsCount - 3
         }
     }
@@ -380,30 +303,6 @@ private fun PaginationFooter(
 }
 
 @Composable
-private fun SearchEntry(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            label = { Text("搜索片名") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-        )
-        TextButton(onClick = onSearch) { Text("搜索") }
-    }
-}
-
-@Composable
 private fun RecommendationFilters(
     preference: RecommendPreference,
     onPreferenceChange: (RecommendPreference) -> Unit,
@@ -446,9 +345,7 @@ private fun RecommendationFilters(
                 selectedIndex = selected,
                 onSelect = { index ->
                     onPreferenceChange(
-                        preference.copy(
-                            bangumiWeekday = index.takeIf { it > 0 },
-                        ),
+                        preference.copy(bangumiWeekday = index.takeIf { it > 0 }),
                     )
                 },
             )
@@ -475,15 +372,6 @@ private fun RecommendationFilters(
 
 private fun itemKey(item: RecommendItem): String =
     item.id.trim().ifBlank { item.title.trim() }
-
-private fun historySubtitle(entry: HistoryEntry): String =
-    "第 ${entry.episodeIndex + 1} 集 · ${entry.remainingLabel()}"
-
-private fun watchlistLabel(entry: WatchlistEntry): String = when (entry.status) {
-    WatchlistStatus.WANT_TO_WATCH -> "想看"
-    WatchlistStatus.WATCHING -> "在看"
-    WatchlistStatus.COMPLETED -> "看完"
-}
 
 private fun serverLabel(baseUrl: String): String =
     baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/').ifBlank { "未连接" }

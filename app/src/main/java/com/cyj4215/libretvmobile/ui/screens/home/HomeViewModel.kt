@@ -9,27 +9,17 @@ import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.local.AppPreferences
-import com.cyj4215.libretvmobile.data.local.HistoryActions
-import com.cyj4215.libretvmobile.data.local.HistoryEntry
-import com.cyj4215.libretvmobile.data.local.WatchlistActions
-import com.cyj4215.libretvmobile.data.local.WatchlistEntry
-import com.cyj4215.libretvmobile.data.local.progressFraction
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class HomeUiState(
     val preference: RecommendPreference = RecommendPreference(RecommendSource.HOT_LIST),
-    val recentHistory: List<HistoryEntry> = emptyList(),
-    val continueWatching: List<HistoryEntry> = emptyList(),
-    val watchlist: List<WatchlistEntry> = emptyList(),
     val items: List<RecommendItem> = emptyList(),
     val loading: Boolean = true,
     val loadingMore: Boolean = false,
@@ -44,9 +34,7 @@ data class HomeUiState(
 
 class HomeViewModel(
     private val discoverRepository: DiscoverRepository,
-    historyStore: HistoryActions,
     private val preferences: AppPreferences,
-    watchlistStore: WatchlistActions,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
@@ -56,33 +44,8 @@ class HomeViewModel(
     private var loadJob: Job? = null
 
     init {
-        historyStore.history
-            .onEach { history ->
-                _state.update {
-                    it.copy(
-                        recentHistory = history,
-                        continueWatching = continueWatching(history),
-                    )
-                }
-            }
-            .launchIn(viewModelScope)
-        watchlistStore.entries
-            .onEach { entries ->
-                _state.update { it.copy(watchlist = entries.take(MAX_WATCHLIST)) }
-            }
-            .launchIn(viewModelScope)
         viewModelScope.launch { loadInitial() }
     }
-
-    private fun continueWatching(history: List<HistoryEntry>): List<HistoryEntry> =
-        history
-            .filter { entry ->
-                entry.positionMs > 5_000 &&
-                    entry.durationMs > 0 &&
-                    entry.progressFraction() < 0.95f
-            }
-            .sortedByDescending(HistoryEntry::updatedAt)
-            .take(MAX_CONTINUE_WATCHING)
 
     fun refresh() {
         reload(_state.value.preference, persist = false)
@@ -279,9 +242,4 @@ class HomeViewModel(
 
     private fun keyOf(item: RecommendItem): String =
         item.id.trim().ifBlank { item.title.trim() }
-
-    private companion object {
-        const val MAX_CONTINUE_WATCHING = 5
-        const val MAX_WATCHLIST = 10
-    }
 }

@@ -8,10 +8,6 @@ import com.cyj4215.libretvmobile.data.api.ImageMode
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
-import com.cyj4215.libretvmobile.data.api.SourceConfig
-import com.cyj4215.libretvmobile.data.local.HistoryEntry
-import com.cyj4215.libretvmobile.data.local.WatchlistEntry
-import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +32,7 @@ class HomeScreenTest {
                         imageMode = ImageMode.DIRECT,
                     ),
                     onSearch = { searched = it },
+                    bannerAutoAdvanceMillis = 0L,
                 )
             }
         }
@@ -43,6 +40,62 @@ class HomeScreenTest {
         composeRule.onNodeWithText("繁花").performClick()
 
         assertEquals("繁花", searched)
+    }
+
+    @Test
+    fun discoverPage_hasNoSearchField() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        preference = RecommendPreference(RecommendSource.DOUBAN),
+                        items = listOf(item("繁花")),
+                        loading = false,
+                    ),
+                    bannerAutoAdvanceMillis = 0L,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("搜索片名").assertDoesNotExist()
+    }
+
+    @Test
+    fun discoverPage_hasNoHistoryOrWatchlistSections() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        preference = RecommendPreference(RecommendSource.DOUBAN),
+                        items = listOf(item("繁花")),
+                        loading = false,
+                    ),
+                    bannerAutoAdvanceMillis = 0L,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("最近观看").assertDoesNotExist()
+        composeRule.onNodeWithText("继续观看").assertDoesNotExist()
+        composeRule.onNodeWithText("片单").assertDoesNotExist()
+    }
+
+    @Test
+    fun banner_showsSearchAction() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        preference = RecommendPreference(RecommendSource.DOUBAN),
+                        items = listOf(item("繁花")),
+                        loading = false,
+                    ),
+                    bannerAutoAdvanceMillis = 0L,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("搜索片源 ›").assertIsDisplayed()
     }
 
     @Test
@@ -61,6 +114,7 @@ class HomeScreenTest {
                         loading = false,
                     ),
                     onPreferenceChange = { selected = it },
+                    bannerAutoAdvanceMillis = 0L,
                 )
             }
         }
@@ -83,6 +137,7 @@ class HomeScreenTest {
                         ),
                         loading = false,
                     ),
+                    bannerAutoAdvanceMillis = 0L,
                 )
             }
         }
@@ -106,6 +161,7 @@ class HomeScreenTest {
                         hasMore = true,
                     ),
                     onLoadMore = { called = true },
+                    bannerAutoAdvanceMillis = 0L,
                 )
             }
         }
@@ -129,6 +185,7 @@ class HomeScreenTest {
                         loadMoreError = "网络失败",
                     ),
                     onRetryLoadMore = { retried = true },
+                    bannerAutoAdvanceMillis = 0L,
                 )
             }
         }
@@ -151,6 +208,7 @@ class HomeScreenTest {
                         hasMore = true,
                     ),
                     onLoadMore = { called = true },
+                    bannerAutoAdvanceMillis = 0L,
                 )
             }
         }
@@ -159,86 +217,6 @@ class HomeScreenTest {
 
         assertFalse(called)
     }
-
-    @Test
-    fun continueWatchingSection_visibleWhenProgressExists() {
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        preference = RecommendPreference(RecommendSource.DOUBAN),
-                        continueWatching = listOf(historyEntry()),
-                        loading = false,
-                    ),
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("继续观看").assertIsDisplayed()
-        composeRule.onNodeWithText("剩余 6 分钟").assertIsDisplayed()
-    }
-
-    @Test
-    fun watchlistSection_visibleWhenEntriesExist() {
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        preference = RecommendPreference(RecommendSource.DOUBAN),
-                        watchlist = listOf(watchlistEntry()),
-                        loading = false,
-                    ),
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("片单").assertIsDisplayed()
-    }
-
-    @Test
-    fun historyCard_showsProgressInsteadOfOnlyEpisode() {
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        preference = RecommendPreference(RecommendSource.DOUBAN),
-                        recentHistory = listOf(historyEntry()),
-                        loading = false,
-                    ),
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("剩余 6 分钟", substring = true).assertIsDisplayed()
-    }
-
-    private fun historyEntry(): HistoryEntry = HistoryEntry(
-        title = "测试历史",
-        cover = "",
-        source = SourceConfig(
-            id = "source",
-            name = "测试源",
-            url = "https://source.example.com/api.php/provide/vod",
-        ),
-        vodId = "vod-1",
-        episodes = listOf("https://cdn.example.com/1.m3u8"),
-        episodeIndex = 0,
-        positionMs = 240_000,
-        durationMs = 600_000,
-        updatedAt = 1,
-    )
-
-    private fun watchlistEntry(): WatchlistEntry = WatchlistEntry(
-        id = "source|vod-1",
-        title = "片单剧集",
-        cover = "",
-        year = "2026",
-        sourceId = "source",
-        vodId = "vod-1",
-        status = WatchlistStatus.WANT_TO_WATCH,
-        addedAt = 1,
-        updatedAt = 1,
-    )
 
     private fun item(title: String): RecommendItem = RecommendItem(
         id = title,
