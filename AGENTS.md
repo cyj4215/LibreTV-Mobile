@@ -22,6 +22,7 @@
 ## 验证
 
 - 使用仓库的 Gradle wrapper；提交前至少运行：`./gradlew testDebugUnitTest lint assembleDebug`；发布前运行 `assembleRelease` 并验证 APK 签名。
+- 本机默认 `java` 是 JDK 11，会直接构建失败；跑 Gradle 前先 `export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`（或同名 JDK 17）。
 - 每个功能至少验证：正常路径、网络失败、会话失效、空结果或无片源。
 - 修改播放器后验证 HLS、MP4、续播、切集、全屏/PiP 和代理重试。
 - 不能本地运行时，说明原因并列出 CI 应执行的命令。
