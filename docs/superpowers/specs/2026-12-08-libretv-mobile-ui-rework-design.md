@@ -1,7 +1,7 @@
 # LibreTV Mobile UI 重排设计（发现页 / 我的 / 搜索 / 底部导航）
 
 - 日期：2026-12-08
-- 状态：已实现（feature/libretv-mobile-ui-rework）
+- 状态：已实现，已合并到 `main` 并随 v3.2.0 发布
 - 前置规格：
   - `docs/superpowers/specs/2026-12-07-libretv-mobile-design.md`
   - `docs/superpowers/specs/2026-12-07-libretv-mobile-2.0-design.md`
