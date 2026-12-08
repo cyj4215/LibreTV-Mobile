@@ -135,7 +135,6 @@ fun SettingsRoute(
         onThemeModeChanged = viewModel::setThemeMode,
         onOpenSources = onOpenSources,
         onOpenLiveSources = onOpenLiveSources,
-        onClearHistory = viewModel::clearHistory,
         onCopyDiagnostics = {
             val text = viewModel.diagnosticsText()
             if (text == null) {
@@ -225,7 +224,6 @@ fun SettingsScreen(
     onThemeModeChanged: (ThemeMode) -> Unit = {},
     onOpenSources: () -> Unit = {},
     onOpenLiveSources: () -> Unit = {},
-    onClearHistory: () -> Unit = {},
     onCopyDiagnostics: () -> Unit = {},
     onCheckForUpdate: () -> Unit = {},
     onOpenRelease: (String) -> Unit = {},
@@ -233,7 +231,6 @@ fun SettingsScreen(
     onImportData: () -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
-    var confirmClearHistory by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
@@ -371,10 +368,6 @@ fun SettingsScreen(
                                     },
                                 )
                             }
-                            OutlinedButton(
-                                onClick = { confirmClearHistory = true },
-                                enabled = state.historyCount > 0,
-                            ) { Text("清空观看记录") }
                         }
                     }
 
@@ -443,18 +436,6 @@ fun SettingsScreen(
         }
     }
 
-    if (confirmClearHistory) {
-        ConfirmDialog(
-            title = "清空观看记录",
-            message = "将删除最近观看和续播进度，无法撤销。",
-            confirmLabel = "清空",
-            onConfirm = {
-                confirmClearHistory = false
-                onClearHistory()
-            },
-            onDismiss = { confirmClearHistory = false },
-        )
-    }
     if (confirmLogout) {
         ConfirmDialog(
             title = "退出登录",

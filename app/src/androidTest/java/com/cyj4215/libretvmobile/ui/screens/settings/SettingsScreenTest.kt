@@ -18,6 +18,17 @@ class SettingsScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun settings_hasNoClearHistoryButton() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SettingsScreen(state = successState())
+            }
+        }
+
+        composeRule.onNodeWithText("清空观看记录").assertDoesNotExist()
+    }
+
+    @Test
     fun settingsScreen_themeOptionsAreDisplayed() {
         composeRule.setContent {
             LibreTvMobileTheme {

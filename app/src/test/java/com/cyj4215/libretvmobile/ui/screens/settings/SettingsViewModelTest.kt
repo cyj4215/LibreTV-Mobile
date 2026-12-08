@@ -56,24 +56,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun clearHistory_removesAllLocalHistory() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        Dispatchers.setMain(dispatcher)
-        try {
-            val history = FakeHistoryActions(listOf(history()))
-            val viewModel = SettingsViewModel(FakeSettingsRepository(), history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
-            advanceUntilIdle()
-
-            viewModel.clearHistory()
-            advanceUntilIdle()
-
-            assertTrue(history.state.value.isEmpty())
-        } finally {
-            Dispatchers.resetMain()
-        }
-    }
-
-    @Test
     fun themeChange_updatesUiState() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

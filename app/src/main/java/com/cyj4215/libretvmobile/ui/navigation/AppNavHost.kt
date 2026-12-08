@@ -148,7 +148,6 @@ internal fun AppNavHost(
                 repository = container.repository,
                 recentSearchStore = container.recentSearchStore,
                 initialQuery = query,
-                onBack = { navController.popBackStack() },
                 onOpenItem = { item -> navController.navigate(Routes.detail(item)) },
                 onConfigureSources = { navController.navigate(Routes.SOURCES) },
             )

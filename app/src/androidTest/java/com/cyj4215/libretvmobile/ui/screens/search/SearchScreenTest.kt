@@ -15,6 +15,38 @@ class SearchScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun searchButton_triggersSearch() {
+        var searched = false
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SearchScreen(
+                    query = "繁花",
+                    state = SearchUiState.Idle(emptyList()),
+                    onSearch = { searched = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("搜索").performClick()
+
+        assertTrue(searched)
+    }
+
+    @Test
+    fun searchPage_hasNoBackButton() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SearchScreen(
+                    query = "繁花",
+                    state = SearchUiState.Idle(emptyList()),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("返回").assertDoesNotExist()
+    }
+
+    @Test
     fun noSources_showsConfigurationAction() {
         var configureTapped = false
         composeRule.setContent {

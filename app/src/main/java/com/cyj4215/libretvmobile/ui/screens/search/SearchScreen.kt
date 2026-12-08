@@ -54,7 +54,6 @@ fun SearchRoute(
     repository: SearchRepository,
     recentSearchStore: RecentSearchActions,
     initialQuery: String,
-    onBack: () -> Unit,
     onOpenItem: (SearchItem) -> Unit,
     onConfigureSources: () -> Unit,
 ) {
@@ -82,7 +81,6 @@ fun SearchRoute(
         },
         onRemoveRecent = viewModel::removeRecentQuery,
         onClearRecent = viewModel::clearRecentQueries,
-        onBack = onBack,
         onOpenItem = onOpenItem,
         onConfigureSources = onConfigureSources,
     )
@@ -99,7 +97,6 @@ fun SearchScreen(
     onRecentQuery: (String) -> Unit = {},
     onRemoveRecent: (String) -> Unit = {},
     onClearRecent: () -> Unit = {},
-    onBack: () -> Unit = {},
     onOpenItem: (SearchItem) -> Unit = {},
     onConfigureSources: () -> Unit = {},
 ) {
@@ -116,17 +113,18 @@ fun SearchScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = onBack) { Text("返回") }
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChanged,
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    label = { Text("搜索") },
+                    label = { Text("搜索片名") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 )
+                TextButton(onClick = onSearch) { Text("搜索") }
             }
 
             when (state) {

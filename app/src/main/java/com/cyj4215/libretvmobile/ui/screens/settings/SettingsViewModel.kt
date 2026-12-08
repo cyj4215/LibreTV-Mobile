@@ -74,13 +74,6 @@ class SettingsViewModel(
         }
     }
 
-    fun clearHistory() {
-        viewModelScope.launch {
-            historyStore.clearHistory()
-            reload()
-        }
-    }
-
     fun logout() {
         viewModelScope.launch {
             repository.logout()
