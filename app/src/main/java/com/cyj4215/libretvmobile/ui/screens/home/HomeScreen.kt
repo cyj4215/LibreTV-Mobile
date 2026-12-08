@@ -137,21 +137,6 @@ fun HomeScreen(
                     )
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    PaperSectionHeader(
-                        title = "影单",
-                        action = {
-                            TextButton(onClick = onRefresh) { Text("刷新") }
-                        },
-                    )
-                    Text(
-                        text = "点击按片名搜索片源",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
             when {
                 state.loading && state.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                     PaperLoadingState(message = "正在加载推荐…")
@@ -171,6 +156,21 @@ fun HomeScreen(
                     )
                 }
                 else -> {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            PaperSectionHeader(
+                                title = "影单",
+                                action = {
+                                    TextButton(onClick = onRefresh) { Text("刷新") }
+                                },
+                            )
+                            Text(
+                                text = "点击按片名搜索片源",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     if (state.error != null) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(

@@ -63,6 +63,27 @@ class HomeScreenTest {
     }
 
     @Test
+    fun errorState_hidesSectionHeader() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        preference = RecommendPreference(RecommendSource.DOUBAN),
+                        items = emptyList(),
+                        loading = false,
+                        error = "网络失败",
+                        empty = true,
+                    ),
+                    bannerAutoAdvanceMillis = 0L,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("网络失败").assertIsDisplayed()
+        composeRule.onNodeWithText("影单").assertDoesNotExist()
+    }
+
+    @Test
     fun emptyRecommendations_showEmptyStateWithoutBanner() {
         composeRule.setContent {
             LibreTvMobileTheme {

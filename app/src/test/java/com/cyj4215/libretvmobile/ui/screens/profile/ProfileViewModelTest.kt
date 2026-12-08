@@ -100,6 +100,24 @@ class ProfileViewModelTest {
         assertEquals("3.1.0", viewModel.state.value.serverVersion)
     }
 
+    @Test
+    fun refresh_reloadsServerUrl() = profileTest {
+        val settings = FakeSettingsRepository(serverUrl = "https://first.example.com")
+        val viewModel = ProfileViewModel(
+            historyStore = FakeHistoryActions(emptyList()),
+            watchlistStore = FakeWatchlistActions(),
+            settings = settings,
+        )
+        advanceUntilIdle()
+        assertEquals("https://first.example.com", viewModel.state.value.serverUrl)
+
+        settings.serverUrl = "https://second.example.com"
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals("https://second.example.com", viewModel.state.value.serverUrl)
+    }
+
     private fun profileTest(block: suspend TestScope.() -> Unit) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -179,7 +197,7 @@ class ProfileViewModelTest {
     }
 
     private class FakeSettingsRepository(
-        private val serverUrl: String = "https://tv.example.com",
+        var serverUrl: String = "https://tv.example.com",
         private val profile: ServerProfile? = ServerProfile(
             version = "3.1.0",
             capabilities = ServerCapabilities(
