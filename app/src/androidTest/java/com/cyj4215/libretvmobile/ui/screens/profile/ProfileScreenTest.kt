@@ -44,6 +44,18 @@ class ProfileScreenTest {
     }
 
     @Test
+    fun loadingState_showsNoEmptyHint() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = ProfileUiState(loading = true))
+            }
+        }
+
+        composeRule.onNodeWithText("还没有播放记录").assertDoesNotExist()
+        composeRule.onNodeWithText("正在读取观看记录…").assertIsDisplayed()
+    }
+
+    @Test
     fun emptyHistory_showsEmptyHint() {
         composeRule.setContent {
             LibreTvMobileTheme {

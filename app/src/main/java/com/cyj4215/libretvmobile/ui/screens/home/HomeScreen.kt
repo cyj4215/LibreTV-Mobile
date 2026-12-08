@@ -31,7 +31,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.data.api.DiscoverCatalog
-import com.cyj4215.libretvmobile.data.api.ImageMode
 import com.cyj4215.libretvmobile.data.api.ImageUrlBuilder
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
@@ -110,7 +109,7 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (state.items.isNotEmpty()) {
+            if (state.items.size >= 2) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     DiscoverBanner(
                         items = state.items.take(BANNER_SIZE),

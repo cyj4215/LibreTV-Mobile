@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 
 @Composable
@@ -32,6 +33,7 @@ fun DiscoverCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .testTag("discover-card")
             .clickable { onSearch(item.title) }
             .semantics(mergeDescendants = true) {},
     ) {

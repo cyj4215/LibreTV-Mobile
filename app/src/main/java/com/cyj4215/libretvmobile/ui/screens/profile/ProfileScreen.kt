@@ -40,7 +40,6 @@ import com.cyj4215.libretvmobile.BuildConfig
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistActions
-import com.cyj4215.libretvmobile.data.local.WatchlistEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.local.progressFraction
 import com.cyj4215.libretvmobile.data.local.remainingLabel
@@ -49,6 +48,7 @@ import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
 import com.cyj4215.libretvmobile.ui.components.FallbackAsyncImage
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperListRow
+import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import com.cyj4215.libretvmobile.ui.components.PaperSectionHeader
 import com.cyj4215.libretvmobile.ui.components.PosterCard
@@ -134,7 +134,11 @@ fun ProfileScreen(
                     },
                 )
             }
-            if (state.history.isEmpty()) {
+            if (state.loading) {
+                item {
+                    PaperLoadingState(message = "正在读取观看记录…")
+                }
+            } else if (state.history.isEmpty()) {
                 item {
                     PaperEmptyState(
                         title = "还没有播放记录",

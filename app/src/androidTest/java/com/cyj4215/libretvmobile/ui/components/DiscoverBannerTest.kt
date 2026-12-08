@@ -52,6 +52,62 @@ class DiscoverBannerTest {
     }
 
     @Test
+    fun banner_tappingPosterInvokesSearch() {
+        var searched: String? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                DiscoverBanner(
+                    items = listOf(item("繁花"), item("沙丘 2")),
+                    imageCandidates = { emptyList() },
+                    onSearch = { searched = it },
+                    autoAdvanceMillis = 0L,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("繁花").performClick()
+
+        assertEquals("繁花", searched)
+    }
+
+    @Test
+    fun banner_withoutCover_keepsTitleAndAction() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                DiscoverBanner(
+                    items = listOf(item("无封面").copy(cover = ""), item("沙丘 2")),
+                    imageCandidates = { emptyList() },
+                    onSearch = {},
+                    autoAdvanceMillis = 0L,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("无封面").assertExists()
+        composeRule.onNodeWithText("搜索片源 ›").assertExists()
+    }
+
+    @Test
+    fun banner_singleItem_doesNotAutoAdvance() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                DiscoverBanner(
+                    items = listOf(item("繁花")),
+                    imageCandidates = { emptyList() },
+                    onSearch = {},
+                    autoAdvanceMillis = 5_000L,
+                )
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(6_000L)
+
+        composeRule.onNodeWithText("繁花").assertExists()
+        composeRule.onAllNodesWithText("搜索片源 ›").assertCountEquals(1)
+    }
+
+    @Test
     fun banner_emptyList_rendersNothing() {
         composeRule.setContent {
             LibreTvMobileTheme {

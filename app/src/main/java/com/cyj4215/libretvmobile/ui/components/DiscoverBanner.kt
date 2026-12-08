@@ -1,6 +1,7 @@
 package com.cyj4215.libretvmobile.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,7 +101,11 @@ private fun BannerPage(
     imageCandidates: List<String>,
     onSearch: (String) -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable { onSearch(item.title) },
+    ) {
         FallbackAsyncImage(
             candidates = imageCandidates,
             contentDescription = "",

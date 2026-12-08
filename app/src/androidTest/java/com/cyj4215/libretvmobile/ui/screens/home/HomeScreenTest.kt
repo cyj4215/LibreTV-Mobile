@@ -2,6 +2,7 @@ package com.cyj4215.libretvmobile.ui.screens.home
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.cyj4215.libretvmobile.data.api.ImageMode
@@ -37,9 +38,48 @@ class HomeScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("繁花").performClick()
+        composeRule.onNodeWithTag("discover-card").performClick()
 
         assertEquals("繁花", searched)
+    }
+
+    @Test
+    fun singleRecommendation_rendersGridWithoutBanner() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        preference = RecommendPreference(RecommendSource.DOUBAN),
+                        items = listOf(item("繁花")),
+                        loading = false,
+                    ),
+                    bannerAutoAdvanceMillis = 0L,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("搜索片源 ›").assertDoesNotExist()
+        composeRule.onNodeWithText("繁花").assertExists()
+    }
+
+    @Test
+    fun emptyRecommendations_showEmptyStateWithoutBanner() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        preference = RecommendPreference(RecommendSource.DOUBAN),
+                        items = emptyList(),
+                        loading = false,
+                        empty = true,
+                    ),
+                    bannerAutoAdvanceMillis = 0L,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("暂时没有推荐内容").assertIsDisplayed()
+        composeRule.onNodeWithText("搜索片源 ›").assertDoesNotExist()
     }
 
     @Test
@@ -87,7 +127,7 @@ class HomeScreenTest {
                 HomeScreen(
                     state = HomeUiState(
                         preference = RecommendPreference(RecommendSource.DOUBAN),
-                        items = listOf(item("繁花")),
+                        items = listOf(item("繁花"), item("沙丘 2")),
                         loading = false,
                     ),
                     bannerAutoAdvanceMillis = 0L,
