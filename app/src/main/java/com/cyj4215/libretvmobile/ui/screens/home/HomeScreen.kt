@@ -1,20 +1,32 @@
 package com.cyj4215.libretvmobile.ui.screens.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,9 +34,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -44,7 +61,11 @@ import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import com.cyj4215.libretvmobile.ui.components.PaperSectionHeader
+import com.cyj4215.libretvmobile.ui.components.PaperTabFlow
 import com.cyj4215.libretvmobile.ui.components.PaperTabs
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import java.time.LocalDate
 
 private val sourceEntries = listOf(
     RecommendSource.DOUBAN,
@@ -60,9 +81,10 @@ fun HomeRoute(
     discoverRepository: DiscoverRepository,
     preferences: AppPreferences,
     onSearch: (String) -> Unit,
+    dataChanged: Flow<Unit> = emptyFlow(),
 ) {
     val factory = viewModelFactory {
-        initializer { HomeViewModel(discoverRepository, preferences) }
+        initializer { HomeViewModel(discoverRepository, preferences, dataChanged) }
     }
     val viewModel: HomeViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -88,6 +110,7 @@ fun HomeScreen(
     bannerAutoAdvanceMillis: Long = 5_000L,
 ) {
     val gridState = rememberLazyGridState()
+    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.preference) {
         gridState.scrollToItem(0)
     }
@@ -99,7 +122,7 @@ fun HomeScreen(
 
     PaperScaffold(
         title = "发现",
-        subtitle = "纸上影单 · ${serverLabel(state.serverBaseUrl)}",
+        subtitle = "${todayLabel()} · ${serverLabel(state.serverBaseUrl)}",
     ) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -111,12 +134,14 @@ fun HomeScreen(
         ) {
             if (state.items.size >= 2) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    DiscoverBanner(
-                        items = state.items.take(BANNER_SIZE),
-                        imageCandidates = { item -> candidates(state, item) },
-                        onSearch = onSearch,
-                        autoAdvanceMillis = bannerAutoAdvanceMillis,
-                    )
+                    key(state.preference) {
+                        DiscoverBanner(
+                            items = state.items.take(BANNER_SIZE),
+                            imageCandidates = { item -> candidates(state, item) },
+                            onSearch = onSearch,
+                            autoAdvanceMillis = bannerAutoAdvanceMillis,
+                        )
+                    }
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -131,10 +156,48 @@ fun HomeScreen(
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RecommendationFilters(
-                        preference = state.preference,
-                        onPreferenceChange = onPreferenceChange,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = filterSummary(state.preference),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { filtersExpanded = !filtersExpanded }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (filtersExpanded) "收起筛选" else "筛选")
+                            Icon(
+                                imageVector = if (filtersExpanded) {
+                                    Icons.Outlined.ExpandLess
+                                } else {
+                                    Icons.Outlined.ExpandMore
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = filtersExpanded,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        RecommendationFilters(
+                            preference = state.preference,
+                            onPreferenceChange = onPreferenceChange,
+                        )
+                    }
                 }
             }
             when {
@@ -308,7 +371,7 @@ private fun RecommendationFilters(
 ) {
     when (preference.source) {
         RecommendSource.DOUBAN -> {
-            PaperTabs(
+            PaperTabFlow(
                 labels = listOf("电影", "剧集"),
                 selectedIndex = if (preference.doubanType == "tv") 1 else 0,
                 onSelect = { index ->
@@ -323,7 +386,7 @@ private fun RecommendationFilters(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                PaperTabs(
+                PaperTabFlow(
                     labels = group.tags,
                     selectedIndex = group.tags.indexOf(preference.doubanTag),
                     onSelect = { index ->
@@ -339,7 +402,7 @@ private fun RecommendationFilters(
         }
         RecommendSource.BANGUMI -> {
             val selected = preference.bangumiWeekday ?: 0
-            PaperTabs(
+            PaperTabFlow(
                 labels = weekdays,
                 selectedIndex = selected,
                 onSelect = { index ->
@@ -353,7 +416,7 @@ private fun RecommendationFilters(
             val selected = DiscoverCatalog.hotLists
                 .indexOfFirst { it.id == preference.hotListId }
                 .coerceAtLeast(0)
-            PaperTabs(
+            PaperTabFlow(
                 labels = DiscoverCatalog.hotLists.map { it.label },
                 selectedIndex = selected,
                 onSelect = { index ->
@@ -369,8 +432,39 @@ private fun RecommendationFilters(
     }
 }
 
+private fun filterSummary(preference: RecommendPreference): String = when (preference.source) {
+    RecommendSource.DOUBAN -> {
+        val type = if (preference.doubanType == "tv") "剧集" else "电影"
+        val tag = preference.doubanTag.ifBlank { DiscoverCatalog.DEFAULT_DOUBAN_TAG }
+        "$type · $tag"
+    }
+    RecommendSource.BANGUMI -> {
+        preference.bangumiWeekday?.let { weekdays.getOrNull(it) } ?: "全部"
+    }
+    RecommendSource.HOT_LIST -> {
+        DiscoverCatalog.hotLists
+            .firstOrNull { it.id == preference.hotListId }
+            ?.label
+            ?: DiscoverCatalog.DEFAULT_HOT_LIST_ID
+    }
+}
+
 private fun itemKey(item: RecommendItem): String =
     item.id.trim().ifBlank { item.title.trim() }
 
 private fun serverLabel(baseUrl: String): String =
     baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/').ifBlank { "未连接" }
+
+private fun todayLabel(): String {
+    val date = LocalDate.now()
+    val weekday = when (date.dayOfWeek.value) {
+        1 -> "周一"
+        2 -> "周二"
+        3 -> "周三"
+        4 -> "周四"
+        5 -> "周五"
+        6 -> "周六"
+        else -> "周日"
+    }
+    return "${date.monthValue}月${date.dayOfMonth}日 $weekday"
+}

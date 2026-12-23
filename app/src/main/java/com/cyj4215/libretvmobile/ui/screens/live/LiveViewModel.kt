@@ -8,9 +8,13 @@ import com.cyj4215.libretvmobile.data.api.LiveEpg
 import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.player.PlaybackRequest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -34,17 +38,23 @@ sealed interface LiveUiState {
 
 class LiveViewModel(
     private val repository: LiveRepository,
+    dataChanged: Flow<Unit> = emptyFlow(),
 ) : ViewModel() {
     private val _state = MutableStateFlow<LiveUiState>(LiveUiState.Loading)
     val state: StateFlow<LiveUiState> = _state.asStateFlow()
     private val epgInFlight = mutableSetOf<String>()
+    private var refreshJob: Job? = null
 
     init {
         refresh()
+        viewModelScope.launch {
+            dataChanged.collect { refresh() }
+        }
     }
 
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             _state.value = LiveUiState.Loading
             when (val result = repository.loadCatalog()) {
                 is ApiResult.Success -> {

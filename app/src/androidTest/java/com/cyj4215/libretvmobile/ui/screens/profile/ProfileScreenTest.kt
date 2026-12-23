@@ -11,6 +11,7 @@ import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistStatus
+import com.cyj4215.libretvmobile.data.local.watchlistCanonicalId
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,6 +82,8 @@ class ProfileScreenTest {
         }
 
         composeRule.onNodeWithContentDescription("删除 测试历史").performClick()
+        composeRule.onNodeWithText("删除播放记录").assertIsDisplayed()
+        composeRule.onNodeWithText("删除").performClick()
 
         assertEquals("vod-1", removed?.vodId)
     }
@@ -129,6 +132,63 @@ class ProfileScreenTest {
     }
 
     @Test
+    fun emptyWatchlist_alwaysShowsSectionAndHint() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state())
+            }
+        }
+
+        composeRule.onNodeWithText("我的片单").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("还没有片单条目，可在影片详情页选择「想看」「在看」或「看完」加入。")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("管理").assertDoesNotExist()
+    }
+
+    @Test
+    fun watchlistCard_clickSearchesByTitle() {
+        var query: String? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(
+                    state = state(watchlist = listOf(watchlistEntry())),
+                    onSearch = { query = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("片单剧集").performClick()
+
+        assertEquals("片单剧集", query)
+    }
+
+    @Test
+    fun watchlistManager_changesStatusAndRemovesEntry() {
+        val entry = watchlistEntry()
+        var statusChange: Pair<String, WatchlistStatus>? = null
+        var removedId: String? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(
+                    state = state(watchlist = listOf(entry)),
+                    onSetWatchlistStatus = { id, status -> statusChange = id to status },
+                    onRemoveWatchlist = { removedId = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("管理").performClick()
+        composeRule.onNodeWithText("管理片单").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("将 片单剧集 设为 在看").performClick()
+        assertEquals(entry.id to WatchlistStatus.WATCHING, statusChange)
+        composeRule.onNodeWithContentDescription("移除 片单剧集").performClick()
+        assertEquals(entry.id, removedId)
+        composeRule.onNodeWithText("关闭").performClick()
+        composeRule.onNodeWithText("管理片单").assertDoesNotExist()
+    }
+
+    @Test
     fun entries_openTargetScreens() {
         var sources = 0
         var liveSources = 0
@@ -165,8 +225,7 @@ class ProfileScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("显示直播入口").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("显示直播入口").assertIsOff().performClick()
+        composeRule.onNodeWithText("显示直播入口").assertIsDisplayed().assertIsOff().performClick()
 
         assertEquals(true, enabled)
     }
@@ -179,7 +238,29 @@ class ProfileScreenTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("显示直播入口").assertIsOn()
+        composeRule.onNodeWithText("显示直播入口").assertIsOn()
+    }
+
+    @Test
+    fun historyRow_withoutCover_showsTitleInitialPlaceholder() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(history = listOf(entry())))
+            }
+        }
+
+        composeRule.onNodeWithText("测").assertIsDisplayed()
+    }
+
+    @Test
+    fun continueWatchingCard_withoutCover_showsTitleInitialPlaceholder() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(continueWatching = listOf(entry())))
+            }
+        }
+
+        composeRule.onNodeWithText("测").assertIsDisplayed()
     }
 
     private fun state(
@@ -216,7 +297,7 @@ class ProfileScreenTest {
     )
 
     private fun watchlistEntry(): WatchlistEntry = WatchlistEntry(
-        id = "source|vod-1",
+        id = watchlistCanonicalId("片单剧集"),
         title = "片单剧集",
         cover = "",
         year = "2026",

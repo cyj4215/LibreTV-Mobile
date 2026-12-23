@@ -120,6 +120,8 @@ class VodPlayerController(
 
     override fun togglePlayPause() {
         if (player.playbackState == Player.STATE_ENDED) {
+            // Replaying a finished item must arm completion handling again.
+            endedHandled = false
             player.seekToDefaultPosition()
             player.play()
             return
@@ -183,6 +185,10 @@ class VodPlayerController(
 
     override fun setControlsVisible(visible: Boolean) {
         _state.update { it.copy(controlsVisible = visible) }
+    }
+
+    override fun setControlsInteraction(active: Boolean) {
+        _state.update { it.copy(controlsInteractionHeld = active) }
     }
 
     override fun playIndex(index: Int) {
@@ -311,11 +317,18 @@ class VodPlayerController(
     }
 
     private fun handlePlaybackError(error: PlaybackException) {
+        val errorKind = error.toPlaybackErrorKind(mode)
+        if (PlayerFallbackPlanner.shouldFailFast(errorKind)) {
+            showFailure(error, webFallbackAvailable = false)
+            return
+        }
         if (
-            currentRoute?.kind == MediaKind.HLS &&
-            currentRouteWasUnknown &&
-            !progressiveFallbackTried &&
-            !proxyAttempted
+            PlayerFallbackPlanner.shouldTryProgressiveFallback(
+                errorKind = errorKind,
+                isUnknownHlsRoute = currentRoute?.kind == MediaKind.HLS && currentRouteWasUnknown,
+                alreadyTriedProgressive = progressiveFallbackTried,
+                alreadyProxied = proxyAttempted,
+            )
         ) {
             progressiveFallbackTried = true
             showMessage("清单解析失败，正在尝试视频直链")

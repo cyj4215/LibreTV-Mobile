@@ -68,8 +68,42 @@ class LiveSourcesViewModel(
         }
     }
 
-    private suspend fun loadCurrent() {
-        _state.value = LiveSourcesUiState.Success(repository.currentSources())
+    fun updateManual(id: String, name: String, url: String, epg: String?) {
+        if (url.isBlank()) {
+            showWarning("直播源地址不能为空")
+            return
+        }
+        viewModelScope.launch {
+            val warning = runCatching {
+                repository.updateManualSource(
+                    id = id,
+                    name = name.trim(),
+                    url = url.trim(),
+                    epg = epg?.trim()?.takeIf(String::isNotEmpty),
+                )
+            }.exceptionOrNull()?.message
+            loadCurrent(warning = warning)
+        }
+    }
+
+    fun deleteManual(id: String) {
+        viewModelScope.launch {
+            val warning = runCatching { repository.deleteManualSource(id) }
+                .exceptionOrNull()?.message
+            loadCurrent(warning = warning)
+        }
+    }
+
+    private fun showWarning(message: String) {
+        val current = _state.value as? LiveSourcesUiState.Success ?: return
+        _state.value = current.copy(warning = message)
+    }
+
+    private suspend fun loadCurrent(warning: String? = null) {
+        _state.value = LiveSourcesUiState.Success(
+            sources = repository.currentSources(),
+            warning = warning,
+        )
     }
 
     private fun ApiResult<*>.message(): String = when (this) {

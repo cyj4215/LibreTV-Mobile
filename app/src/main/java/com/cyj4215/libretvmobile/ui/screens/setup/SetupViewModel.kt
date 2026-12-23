@@ -59,6 +59,14 @@ class SetupViewModel(
         _passwordInput.value = value
     }
 
+    fun changeServer() {
+        if (loading) return
+        pendingBaseUrl = _serverInput.value.trim()
+        _passwordRequired.value = false
+        _passwordInput.value = ""
+        _state.value = SetupUiState.Idle
+    }
+
     fun connect() {
         if (loading) return
         val server = _serverInput.value.trim()

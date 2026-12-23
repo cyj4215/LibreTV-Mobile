@@ -8,11 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -35,8 +36,10 @@ import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
-import com.cyj4215.libretvmobile.ui.components.ErrorState
-import com.cyj4215.libretvmobile.ui.components.LoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperButton
+import com.cyj4215.libretvmobile.ui.components.PaperErrorState
+import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -60,6 +63,7 @@ fun SourcesRoute(
         onToggle = viewModel::toggle,
         onAddManual = viewModel::addManual,
         onTest = viewModel::test,
+        onTestAll = viewModel::testAll,
         onUpdateManual = viewModel::updateManual,
         onDeleteManual = viewModel::deleteManual,
     )
@@ -75,43 +79,56 @@ fun SourcesScreen(
     onTest: (String) -> Unit = {},
     onUpdateManual: (String, String, String, String) -> Unit = { _, _, _, _ -> },
     onDeleteManual: (String) -> Unit = {},
+    onTestAll: () -> Unit = {},
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<SourceConfig?>(null) }
     var deleteTarget by remember { mutableStateOf<SourceConfig?>(null) }
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack) { Text("返回") }
-                Text(
-                    text = "片源管理",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                TextButton(onClick = onRefresh) { Text("刷新") }
-                TextButton(onClick = { showAddDialog = true }) { Text("添加") }
-            }
-
-            when (state) {
-                is SourcesUiState.Loading -> LoadingState(
-                    message = "正在加载片源…",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                is SourcesUiState.Error -> ErrorState(
-                    message = state.message,
-                    modifier = Modifier.padding(20.dp),
-                    onAction = onRefresh,
-                )
-                is SourcesUiState.Success -> {
+    PaperScaffold(
+        title = "片源管理",
+        leading = { TextButton(onClick = onBack) { Text("返回") } },
+        action = {
+            TextButton(onClick = { showAddDialog = true }) { Text("添加") }
+        },
+    ) {
+        when (state) {
+            is SourcesUiState.Loading -> PaperLoadingState(
+                message = "正在加载片源…",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            is SourcesUiState.Error -> PaperErrorState(
+                message = state.message,
+                modifier = Modifier.padding(20.dp),
+                onAction = onRefresh,
+            )
+            is SourcesUiState.Success -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = when {
+                            state.testingAll -> "正在逐个测试片源"
+                            state.testingIds.isNotEmpty() -> "正在测试单个片源"
+                            else -> "逐个测试片源可用性"
+                        },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = onRefresh) { Text("刷新") }
+                    TextButton(
+                        onClick = onTestAll,
+                        enabled = !state.testingAll &&
+                            state.testingIds.isEmpty() &&
+                            state.sources.isNotEmpty(),
+                    ) {
+                        Text(if (state.testingAll) "正在测试…" else "测试全部")
+                    }
+                }
                     if (state.warning != null) {
                         Text(
                             text = state.warning,
@@ -144,6 +161,7 @@ fun SourcesScreen(
                                     source = source,
                                     health = state.healthBySourceId[source.id],
                                     testing = source.id in state.testingIds,
+                                    testAllRunning = state.testingAll,
                                     onToggle = onToggle,
                                     onTest = onTest,
                                     onEdit = { editTarget = source },
@@ -153,7 +171,6 @@ fun SourcesScreen(
                         }
                     }
                 }
-            }
         }
     }
 
@@ -202,6 +219,7 @@ private fun SourceRow(
     source: SourceConfig,
     health: SourceHealth?,
     testing: Boolean,
+    testAllRunning: Boolean,
     onToggle: (String, Boolean) -> Unit,
     onTest: (String) -> Unit,
     onEdit: () -> Unit,
@@ -215,6 +233,15 @@ private fun SourceRow(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = source.enabled,
+                        role = Role.Switch,
+                        onValueChange = { onToggle(source.id, it) },
+                    )
+                    .semantics(mergeDescendants = true) {}
+                    .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -259,7 +286,7 @@ private fun SourceRow(
                 }
                 Switch(
                     checked = source.enabled,
-                    onCheckedChange = { onToggle(source.id, it) },
+                    onCheckedChange = null,
                 )
             }
             Row(
@@ -269,7 +296,7 @@ private fun SourceRow(
             ) {
                 TextButton(
                     onClick = { onTest(source.id) },
-                    enabled = !testing,
+                    enabled = !testing && !testAllRunning,
                 ) {
                     Text(if (testing) "测试中…" else "测试")
                 }
@@ -329,7 +356,7 @@ private fun SourceDialog(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     TextButton(onClick = onDismiss) { Text("取消") }
-                    Button(
+                    PaperButton(
                         onClick = { onConfirm(name, url, detail) },
                         enabled = url.isNotBlank(),
                     ) { Text(confirmLabel) }

@@ -39,14 +39,17 @@ import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import com.cyj4215.libretvmobile.ui.components.PaperSectionHeader
 import com.cyj4215.libretvmobile.ui.components.PaperTabs
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 fun LiveRoute(
     repository: LiveRepository,
     onOpenChannel: (PlaybackRequest.Live) -> Unit,
+    dataChanged: Flow<Unit> = emptyFlow(),
 ) {
     val factory = viewModelFactory {
-        initializer { LiveViewModel(repository) }
+        initializer { LiveViewModel(repository, dataChanged) }
     }
     val viewModel: LiveViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -113,7 +116,7 @@ fun LiveScreen(
                             onValueChange = onQueryChanged,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("搜索频道或节目") },
+                            label = { Text("搜索频道") },
                         )
                     }
                     item {
@@ -170,7 +173,7 @@ fun LiveScreen(
                         item {
                             PaperEmptyState(
                                 title = "没有匹配频道",
-                                message = "换一个分组或关键词。",
+                                message = "换一个分组或关键词。按节目名称搜索前，需先浏览频道加载节目单。",
                             )
                         }
                     } else {
@@ -249,7 +252,7 @@ private fun LiveChannelRow(
         IconButton(onClick = onFavorite) {
             Icon(
                 imageVector = if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                contentDescription = if (favorite) "取消收藏" else "收藏",
+                contentDescription = if (favorite) "取消收藏 ${channel.name}" else "收藏 ${channel.name}",
             )
         }
     }

@@ -11,6 +11,7 @@ import com.cyj4215.libretvmobile.player.PlaybackRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -55,6 +56,22 @@ class LiveViewModelTest {
             viewModel.setQuery("新闻")
 
             assertEquals(listOf("cctv1"), viewModel.visibleChannels().map { it.id })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun liveQuery_programNameDoesNotMatchBeforeEpgLoaded() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val viewModel = LiveViewModel(repository())
+            advanceUntilIdle()
+
+            viewModel.setQuery("新闻")
+
+            assertTrue(viewModel.visibleChannels().isEmpty())
         } finally {
             Dispatchers.resetMain()
         }
@@ -195,8 +212,73 @@ class LiveViewModelTest {
         }
     }
 
+    @Test
+    fun dataChanged_refreshesCatalogAndSources() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = repository()
+            val dataChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+            val viewModel = LiveViewModel(repo, dataChanged)
+            advanceUntilIdle()
+            assertEquals(1, repo.loadCatalogCalls)
+            assertEquals(listOf("cctv1", "hunan"), viewModel.state.value.channelIds())
+
+            val imported = channel("imported", "导入频道", "导入", "https://stream.example/imported.m3u8")
+            repo.catalog = LiveCatalog(
+                channels = listOf(imported),
+                groups = listOf("导入"),
+                failedSources = 0,
+            )
+            dataChanged.tryEmit(Unit)
+            advanceUntilIdle()
+
+            assertEquals(2, repo.loadCatalogCalls)
+            val state = viewModel.state.value as LiveUiState.Content
+            assertEquals(listOf("imported"), state.channels.map { it.id })
+            assertEquals(listOf("导入"), state.groups)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun dataChanged_cancelsInFlightRefreshAndDropsStaleCatalog() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = repository()
+            val gate = CompletableDeferred<Unit>()
+            repo.firstLoadGate = gate
+            val dataChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+            val viewModel = LiveViewModel(repo, dataChanged)
+            advanceUntilIdle()
+            assertEquals(1, repo.loadCatalogCalls)
+
+            val imported = channel("imported", "导入频道", "导入", "https://stream.example/imported.m3u8")
+            repo.catalog = LiveCatalog(
+                channels = listOf(imported),
+                groups = listOf("导入"),
+                failedSources = 0,
+            )
+            dataChanged.tryEmit(Unit)
+            advanceUntilIdle()
+            // Release the stale first response; the cancelled refresh must not overwrite.
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(2, repo.loadCatalogCalls)
+            assertEquals(listOf("imported"), viewModel.state.value.channelIds())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun epgErrors(viewModel: LiveViewModel): Set<String> =
         (viewModel.state.value as LiveUiState.Content).epgErrors
+
+    private fun LiveUiState.channelIds(): List<String> =
+        (this as LiveUiState.Content).channels.map { it.id }
 
     private fun repository(
         epgResult: ApiResult<LiveEpg> = ApiResult.Success(
@@ -244,6 +326,8 @@ class LiveViewModelTest {
     ) : LiveRepository {
         var epgCalls = 0
         var epgGate: CompletableDeferred<Unit>? = null
+        var loadCatalogCalls = 0
+        var firstLoadGate: CompletableDeferred<Unit>? = null
         private var favoriteValues = emptySet<String>()
 
         override suspend fun currentSources(): List<LiveSourceConfig> = emptyList()
@@ -253,10 +337,19 @@ class LiveViewModelTest {
 
         override suspend fun addManualSource(name: String, url: String, epg: String?) = Unit
 
+        override suspend fun updateManualSource(id: String, name: String, url: String, epg: String?) = Unit
+
+        override suspend fun deleteManualSource(id: String) = Unit
+
         override suspend fun setSourceEnabled(id: String, enabled: Boolean) = Unit
 
-        override suspend fun loadCatalog(force: Boolean): ApiResult<LiveCatalog> =
-            ApiResult.Success(catalog)
+        override suspend fun loadCatalog(force: Boolean): ApiResult<LiveCatalog> {
+            loadCatalogCalls++
+            // Capture before waiting so a stale first call would return the old catalog.
+            val result = ApiResult.Success(catalog)
+            if (loadCatalogCalls == 1) firstLoadGate?.await()
+            return result
+        }
 
         override suspend fun loadEpg(source: LiveSourceConfig, channel: LiveChannel): ApiResult<LiveEpg> {
             epgCalls++

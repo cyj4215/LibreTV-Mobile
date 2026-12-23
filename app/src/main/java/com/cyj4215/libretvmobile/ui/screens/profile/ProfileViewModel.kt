@@ -6,6 +6,7 @@ import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistActions
 import com.cyj4215.libretvmobile.data.local.WatchlistEntry
+import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.local.progressFraction
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,14 @@ class ProfileViewModel(
 
     fun clearHistory() {
         viewModelScope.launch { historyStore.clearHistory() }
+    }
+
+    fun setWatchlistStatus(id: String, status: WatchlistStatus) {
+        viewModelScope.launch { watchlistStore.setStatus(id, status) }
+    }
+
+    fun removeWatchlist(id: String) {
+        viewModelScope.launch { watchlistStore.remove(id) }
     }
 
     fun setShowLiveTab(enabled: Boolean) {

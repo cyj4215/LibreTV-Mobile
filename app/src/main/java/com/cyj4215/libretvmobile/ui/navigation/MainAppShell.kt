@@ -1,21 +1,30 @@
 package com.cyj4215.libretvmobile.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 
 enum class AppDestination(val route: String) {
     DISCOVER("discover"),
@@ -55,22 +64,40 @@ fun MainAppShell(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (selected != null) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    visibleDestinations.forEach { destination ->
-                        NavigationBarItem(
-                            selected = selected == destination,
-                            onClick = { onNavigate(destination) },
-                            icon = {
-                                Icon(
-                                    imageVector = destination.icon(),
-                                    contentDescription = null,
-                                )
-                            },
-                            label = { Text(destination.label()) },
-                        )
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp,
+                    ) {
+                        visibleDestinations.forEach { destination ->
+                            val isSelected = selected == destination
+                            NavigationBarItem(
+                                selected = isSelected,
+                                onClick = { onNavigate(destination) },
+                                icon = {
+                                    Icon(
+                                        imageVector = destination.icon(isSelected),
+                                        contentDescription = null,
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = destination.label(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -93,9 +120,9 @@ private fun AppDestination.label(): String = when (this) {
     AppDestination.PROFILE -> "我的"
 }
 
-private fun AppDestination.icon() = when (this) {
-    AppDestination.DISCOVER -> Icons.Outlined.Home
-    AppDestination.SEARCH -> Icons.Outlined.Search
-    AppDestination.LIVE -> Icons.Outlined.LiveTv
-    AppDestination.PROFILE -> Icons.Outlined.Person
+private fun AppDestination.icon(selected: Boolean) = when (this) {
+    AppDestination.DISCOVER -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+    AppDestination.SEARCH -> if (selected) Icons.Filled.Search else Icons.Outlined.Search
+    AppDestination.LIVE -> if (selected) Icons.Filled.LiveTv else Icons.Outlined.LiveTv
+    AppDestination.PROFILE -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
 }

@@ -52,6 +52,7 @@ data class PlayerUiState(
     val qualityLabel: String? = null,
     val currentProgram: String? = null,
     val nextProgram: String? = null,
+    val controlsInteractionHeld: Boolean = false,
 ) {
     val progressFraction: Float
         get() {

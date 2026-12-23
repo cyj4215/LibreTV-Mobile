@@ -17,4 +17,22 @@ class PlayerLifecyclePolicyTest {
         assertTrue(PlayerLifecyclePolicy.shouldResumeOnStart(pausedByLifecycle = true))
         assertFalse(PlayerLifecyclePolicy.shouldResumeOnStart(pausedByLifecycle = false))
     }
+
+    @Test
+    fun playingOrBufferingPlayerResumesAfterBackgroundTrip() {
+        // Buffering reports isPlaying=false, but playWhenReady stays true.
+        val pausedByLifecycle = PlayerLifecyclePolicy.shouldPauseOnStop(playWhenReady = true)
+
+        assertTrue(pausedByLifecycle)
+        assertTrue(PlayerLifecyclePolicy.shouldResumeOnStart(pausedByLifecycle))
+    }
+
+    @Test
+    fun userPausedPlayerDoesNotResumeAfterBackgroundTrip() {
+        // A manual pause clears playWhenReady; returning must not start playback again.
+        val pausedByLifecycle = PlayerLifecyclePolicy.shouldPauseOnStop(playWhenReady = false)
+
+        assertFalse(pausedByLifecycle)
+        assertFalse(PlayerLifecyclePolicy.shouldResumeOnStart(pausedByLifecycle))
+    }
 }

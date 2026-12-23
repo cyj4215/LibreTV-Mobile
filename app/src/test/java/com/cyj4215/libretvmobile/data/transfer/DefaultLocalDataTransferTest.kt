@@ -1,7 +1,11 @@
 package com.cyj4215.libretvmobile.data.transfer
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.api.RecommendPreference
+import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.HistoryActions
@@ -17,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -31,6 +36,9 @@ class DefaultLocalDataTransferTest {
         preferences.updateSettings(PlaybackSettings(autoplayNext = false))
         preferences.setThemeMode(ThemeMode.INK)
         preferences.setShowLiveTab(true)
+        preferences.setRecommendPreference(
+            RecommendPreference(source = RecommendSource.HOT_LIST, hotListId = "douban_movie_weekly"),
+        )
         val transfer = DefaultLocalDataTransfer(
             preferences = preferences,
             history = MemoryHistory(listOf(historyEntry())).apply {
@@ -48,6 +56,10 @@ class DefaultLocalDataTransferTest {
         assertEquals(false, snapshot.settings.autoplayNext)
         assertEquals(ThemeMode.INK, snapshot.themeMode)
         assertTrue(snapshot.showLiveTab)
+        assertEquals(
+            RecommendPreference(source = RecommendSource.HOT_LIST, hotListId = "douban_movie_weekly"),
+            snapshot.recommendPreference,
+        )
         assertEquals(mapOf("progress:abc" to 30_000L), snapshot.progress)
     }
 
@@ -66,6 +78,11 @@ class DefaultLocalDataTransferTest {
             themeMode = ThemeMode.INK,
             showLiveTab = true,
             progress = mapOf("progress:abc" to 30_000L),
+            recommendPreference = RecommendPreference(
+                source = RecommendSource.DOUBAN,
+                doubanType = "tv",
+                doubanTag = "国产剧",
+            ),
         )
 
         transfer.import(snapshot)
@@ -77,17 +94,173 @@ class DefaultLocalDataTransferTest {
         assertEquals(9_000, preferences.settings.first().resumeThresholdMs)
         assertEquals(ThemeMode.INK, preferences.themeMode.first())
         assertTrue(preferences.showLiveTab.first())
+        assertEquals(
+            RecommendPreference(source = RecommendSource.DOUBAN, doubanType = "tv", doubanTag = "国产剧"),
+            preferences.recommendPreference.first(),
+        )
         assertEquals(mapOf("progress:abc" to 30_000L), history.progressState.value)
     }
 
+    @Test
+    fun importFailure_restoresWrittenStoresAndLeavesLaterStoresUntouched() = runTest {
+        val preferences = preferences()
+        val oldSource = source()
+        val oldLiveSource = liveSource()
+        val oldHistory = historyEntry()
+        val oldWatchlist = watchlistEntry()
+        val oldSettings = PlaybackSettings(
+            autoplayNext = true,
+            resumeEnabled = true,
+            resumeThresholdMs = 5_000,
+        )
+        preferences.setSources(listOf(oldSource))
+        preferences.setLiveSources(listOf(oldLiveSource))
+        preferences.updateSettings(oldSettings)
+        preferences.setThemeMode(ThemeMode.PAPER)
+        preferences.setShowLiveTab(false)
+        preferences.setRecommendPreference(
+            RecommendPreference(source = RecommendSource.BANGUMI, bangumiWeekday = 2),
+        )
+        val history = MemoryHistory(listOf(oldHistory)).apply {
+            progressState.value = mapOf("progress:old" to 30_000L)
+        }
+        val watchlist = MemoryWatchlist(listOf(oldWatchlist), failReplaceOnCall = 1)
+        val transfer = DefaultLocalDataTransfer(preferences, history, watchlist)
+        val snapshot = newSnapshot()
+
+        val failure = runCatching { transfer.import(snapshot) }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertEquals("simulated watchlist replace failure", failure?.message)
+        assertEquals(listOf(oldSource), preferences.sources.first())
+        assertEquals(listOf(oldLiveSource), preferences.liveSources.first())
+        assertEquals(listOf(oldHistory), history.state.value)
+        assertEquals(mapOf("progress:old" to 30_000L), history.progressState.value)
+        assertEquals(listOf(oldWatchlist), watchlist.state.value)
+        assertEquals(oldSettings, preferences.settings.first())
+        assertEquals(ThemeMode.PAPER, preferences.themeMode.first())
+        assertFalse(preferences.showLiveTab.first())
+        assertEquals(
+            RecommendPreference(source = RecommendSource.BANGUMI, bangumiWeekday = 2),
+            preferences.recommendPreference.first(),
+        )
+    }
+
+    @Test
+    fun importFailure_onPreferenceWrite_restoresPreferencesAndMemoryStores() = runTest {
+        val store = FailingDataStore(preferenceDataStore())
+        val preferences = AppPreferences(store)
+        val oldSource = source()
+        val oldLiveSource = liveSource()
+        val oldHistory = historyEntry()
+        val oldWatchlist = watchlistEntry()
+        val oldSettings = PlaybackSettings(
+            autoplayNext = true,
+            resumeEnabled = true,
+            resumeThresholdMs = 5_000,
+        )
+        preferences.setSources(listOf(oldSource))
+        preferences.setLiveSources(listOf(oldLiveSource))
+        preferences.updateSettings(oldSettings)
+        preferences.setThemeMode(ThemeMode.PAPER)
+        preferences.setShowLiveTab(false)
+        preferences.setRecommendPreference(
+            RecommendPreference(source = RecommendSource.BANGUMI, bangumiWeekday = 2),
+        )
+        val history = MemoryHistory(listOf(oldHistory)).apply {
+            progressState.value = mapOf("progress:old" to 30_000L)
+        }
+        val watchlist = MemoryWatchlist(listOf(oldWatchlist))
+        val transfer = DefaultLocalDataTransfer(preferences, history, watchlist)
+        // Let sources/liveSources/settings/theme/recommendPreference succeed, then fail on showLiveTab.
+        store.remainingUpdatesBeforeFailure = 5
+
+        val failure = runCatching { transfer.import(newSnapshot()) }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertEquals("simulated preference write failure", failure?.message)
+        assertEquals(listOf(oldSource), preferences.sources.first())
+        assertEquals(listOf(oldLiveSource), preferences.liveSources.first())
+        assertEquals(listOf(oldHistory), history.state.value)
+        assertEquals(mapOf("progress:old" to 30_000L), history.progressState.value)
+        assertEquals(listOf(oldWatchlist), watchlist.state.value)
+        assertEquals(oldSettings, preferences.settings.first())
+        assertEquals(ThemeMode.PAPER, preferences.themeMode.first())
+        assertFalse(preferences.showLiveTab.first())
+        assertEquals(
+            RecommendPreference(source = RecommendSource.BANGUMI, bangumiWeekday = 2),
+            preferences.recommendPreference.first(),
+        )
+    }
+
+    @Test
+    fun importFailure_rollbackIsBestEffortAndKeepsPrimaryError() = runTest {
+        val preferences = preferences()
+        val oldSource = source()
+        val oldLiveSource = liveSource()
+        val oldHistory = historyEntry()
+        val oldWatchlist = watchlistEntry()
+        preferences.setSources(listOf(oldSource))
+        preferences.setLiveSources(listOf(oldLiveSource))
+        // Import's history replace succeeds (call 1); the rollback replace fails (call 2).
+        val history = MemoryHistory(listOf(oldHistory), failReplaceOnCall = 2).apply {
+            progressState.value = mapOf("progress:old" to 30_000L)
+        }
+        val watchlist = MemoryWatchlist(listOf(oldWatchlist), failReplaceOnCall = 1)
+        val transfer = DefaultLocalDataTransfer(preferences, history, watchlist)
+        val newHistory = historyEntry().copy(title = "新历史", vodId = "vod-2")
+        val snapshot = newSnapshot().copy(history = listOf(newHistory))
+
+        val failure = runCatching { transfer.import(snapshot) }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertEquals("simulated watchlist replace failure", failure?.message)
+        assertEquals(1, failure?.suppressed?.size)
+        assertEquals("simulated history replace failure", failure?.suppressed?.firstOrNull()?.message)
+        // Earlier stores still restore; the history entry whose rollback failed stays imported.
+        assertEquals(listOf(oldSource), preferences.sources.first())
+        assertEquals(listOf(oldLiveSource), preferences.liveSources.first())
+        assertEquals(listOf(newHistory), history.state.value)
+        assertEquals(mapOf("progress:old" to 30_000L), history.progressState.value)
+        assertEquals(listOf(oldWatchlist), watchlist.state.value)
+        assertEquals(PlaybackSettings(), preferences.settings.first())
+        assertEquals(ThemeMode.PAPER, preferences.themeMode.first())
+        assertFalse(preferences.showLiveTab.first())
+    }
+
     private fun TestScope.preferences(): AppPreferences {
+        return AppPreferences(preferenceDataStore())
+    }
+
+    private fun TestScope.preferenceDataStore(): DataStore<Preferences> {
         val dir = Files.createTempDirectory("transfer-preferences").toFile()
-        val dataStore = PreferenceDataStoreFactory.create(
+        return PreferenceDataStoreFactory.create(
             scope = backgroundScope,
             produceFile = { File(dir, "preferences.preferences_pb") },
         )
-        return AppPreferences(dataStore)
     }
+
+    private fun newSnapshot(): LocalDataSnapshot = LocalDataSnapshot(
+        sources = listOf(
+            source().copy(
+                id = "new-source",
+                name = "新源",
+                url = "https://new.example.com/api.php/provide/vod",
+            ),
+        ),
+        liveSources = listOf(liveSource().copy(id = "new-live", url = "https://new.example.com/list.m3u")),
+        history = listOf(historyEntry().copy(title = "新历史", vodId = "vod-2")),
+        watchlist = listOf(watchlistEntry().copy(id = "source|vod-2", title = "新片单", vodId = "vod-2")),
+        settings = PlaybackSettings(autoplayNext = false, resumeThresholdMs = 9_000),
+        themeMode = ThemeMode.INK,
+        showLiveTab = true,
+        progress = mapOf("progress:new" to 99_000L),
+        recommendPreference = RecommendPreference(
+            source = RecommendSource.DOUBAN,
+            doubanType = "movie",
+            doubanTag = "热门",
+        ),
+    )
 
     private fun source(): SourceConfig = SourceConfig(
         id = "source",
@@ -125,10 +298,14 @@ class DefaultLocalDataTransferTest {
         updatedAt = 1,
     )
 
-    private class MemoryHistory(initial: List<HistoryEntry>) : HistoryActions {
+    private class MemoryHistory(
+        initial: List<HistoryEntry>,
+        private val failReplaceOnCall: Int? = null,
+    ) : HistoryActions {
         val state = MutableStateFlow(initial)
         val progressState = MutableStateFlow<Map<String, Long>>(emptyMap())
         override val history: Flow<List<HistoryEntry>> = state
+        private var replaceCalls = 0
 
         override suspend fun clearHistory() {
             state.value = emptyList()
@@ -139,6 +316,8 @@ class DefaultLocalDataTransferTest {
         }
 
         override suspend fun replace(entries: List<HistoryEntry>) {
+            replaceCalls++
+            if (replaceCalls == failReplaceOnCall) error("simulated history replace failure")
             state.value = entries
         }
 
@@ -149,9 +328,13 @@ class DefaultLocalDataTransferTest {
         }
     }
 
-    private class MemoryWatchlist(initial: List<WatchlistEntry>) : WatchlistActions {
+    private class MemoryWatchlist(
+        initial: List<WatchlistEntry>,
+        private val failReplaceOnCall: Int? = null,
+    ) : WatchlistActions {
         val state = MutableStateFlow(initial)
         override val entries: Flow<List<WatchlistEntry>> = state
+        private var replaceCalls = 0
 
         override suspend fun upsert(entry: WatchlistEntry) {
             state.value = listOf(entry) + state.value.filterNot { it.id == entry.id }
@@ -166,7 +349,30 @@ class DefaultLocalDataTransferTest {
         }
 
         override suspend fun replace(entries: List<WatchlistEntry>) {
+            replaceCalls++
+            if (replaceCalls == failReplaceOnCall) error("simulated watchlist replace failure")
             state.value = entries
+        }
+    }
+
+    private class FailingDataStore(
+        private val delegate: DataStore<Preferences>,
+    ) : DataStore<Preferences> {
+        var remainingUpdatesBeforeFailure: Int? = null
+        override val data: Flow<Preferences> = delegate.data
+
+        override suspend fun updateData(
+            transform: suspend (t: Preferences) -> Preferences,
+        ): Preferences {
+            val remaining = remainingUpdatesBeforeFailure
+            if (remaining != null) {
+                if (remaining <= 0) {
+                    remainingUpdatesBeforeFailure = null
+                    error("simulated preference write failure")
+                }
+                remainingUpdatesBeforeFailure = remaining - 1
+            }
+            return delegate.updateData(transform)
         }
     }
 }

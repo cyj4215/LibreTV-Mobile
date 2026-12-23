@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,9 +44,18 @@ fun LiveControls(
     onRotate: () -> Unit,
     onPip: () -> Unit,
     onWebFallback: () -> Unit,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var aspectMenuVisible by remember { mutableStateOf(false) }
+    var moreMenuVisible by remember { mutableStateOf(false) }
+    val anyMenuOpen = aspectMenuVisible || moreMenuVisible
+    LaunchedEffect(anyMenuOpen) {
+        onMenuExpandedChange(anyMenuOpen)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onMenuExpandedChange(false) }
+    }
 
     Column(
         modifier = modifier
@@ -55,7 +66,7 @@ fun LiveControls(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0x77000000), MaterialTheme.shapes.medium)
+                .background(Color(0xA6000000), MaterialTheme.shapes.medium)
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -152,10 +163,36 @@ fun LiveControls(
                     }
                 }
 
-                TextButton(onClick = onRotate) { Text("旋转") }
-                TextButton(onClick = onPip) { Text("小窗") }
-                if (state.webFallbackAvailable) {
-                    TextButton(onClick = onWebFallback) { Text("网页兼容播放") }
+                Box {
+                    TextButton(onClick = { moreMenuVisible = true }) { Text("更多") }
+                    DropdownMenu(
+                        expanded = moreMenuVisible,
+                        onDismissRequest = { moreMenuVisible = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("旋转") },
+                            onClick = {
+                                moreMenuVisible = false
+                                onRotate()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("小窗") },
+                            onClick = {
+                                moreMenuVisible = false
+                                onPip()
+                            },
+                        )
+                        if (state.webFallbackAvailable) {
+                            DropdownMenuItem(
+                                text = { Text("网页兼容播放") },
+                                onClick = {
+                                    moreMenuVisible = false
+                                    onWebFallback()
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }

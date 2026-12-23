@@ -65,8 +65,13 @@ fun PlayerScreen(
         if (liveChannels.isNotEmpty()) channelSheetVisible = true
     }
 
-    LaunchedEffect(state.isPlaying, state.controlsVisible, state.errorMessage) {
-        if (state.isPlaying && state.controlsVisible && state.errorMessage == null) {
+    LaunchedEffect(
+        state.isPlaying,
+        state.controlsVisible,
+        state.errorMessage,
+        state.controlsInteractionHeld,
+    ) {
+        if (shouldAutoHideControls(state)) {
             delay(3_000)
             session.setControlsVisible(false)
         }
@@ -157,6 +162,7 @@ fun PlayerScreen(
                     onRotate = onRotate,
                     onPip = onPip,
                     onWebFallback = onWebFallback,
+                    onMenuExpandedChange = session::setControlsInteraction,
                 )
             } else {
                 VodControls(
@@ -172,6 +178,7 @@ fun PlayerScreen(
                     onRotate = onRotate,
                     onPip = onPip,
                     onWebFallback = onWebFallback,
+                    onMenuExpandedChange = session::setControlsInteraction,
                 )
             }
         }

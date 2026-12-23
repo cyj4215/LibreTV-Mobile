@@ -71,7 +71,7 @@ fun DiscoverCard(
                 text = item.title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
             )
             Text(
                 text = metaLabel(item),

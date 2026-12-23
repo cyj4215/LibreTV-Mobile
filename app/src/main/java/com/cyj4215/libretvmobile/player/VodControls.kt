@@ -17,6 +17,7 @@ fun VodControls(
     onRotate: () -> Unit,
     onPip: () -> Unit,
     onWebFallback: () -> Unit,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     PlayerControls(
@@ -32,6 +33,7 @@ fun VodControls(
         onRotate = onRotate,
         onPip = onPip,
         onWebFallback = onWebFallback,
+        onMenuExpandedChange = onMenuExpandedChange,
         modifier = modifier,
     )
 }

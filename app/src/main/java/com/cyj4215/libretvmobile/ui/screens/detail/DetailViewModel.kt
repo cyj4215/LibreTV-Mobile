@@ -11,6 +11,7 @@ import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.local.WatchlistActions
 import com.cyj4215.libretvmobile.data.local.WatchlistEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistStatus
+import com.cyj4215.libretvmobile.data.local.watchlistCanonicalId
 import com.cyj4215.libretvmobile.data.repository.DetailRepository
 import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.ui.screens.search.SearchGrouping
@@ -18,6 +19,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface DetailUiState {
@@ -30,9 +34,16 @@ sealed interface DetailUiState {
         val sourceError: String? = null,
         val alternativesLoading: Boolean = false,
         val alternativesError: String? = null,
+        val watchlistStatus: WatchlistStatus? = null,
         val watchlistMessage: String? = null,
     ) : DetailUiState
-    data class Error(val message: String) : DetailUiState
+    data class Error(
+        val message: String,
+        val alternatives: List<SearchItem> = emptyList(),
+        val alternativesLoading: Boolean = false,
+        val alternativesError: String? = null,
+        val alternativesLoaded: Boolean = false,
+    ) : DetailUiState
 }
 
 class DetailViewModel(
@@ -47,8 +58,21 @@ class DetailViewModel(
     private var alternativesJob: Job? = null
     private var switchJob: Job? = null
     private var failedSourceItem: SearchItem? = null
+    private var watchlistEntries: List<WatchlistEntry> = emptyList()
 
     init {
+        watchlistStore.entries
+            .onEach { entries ->
+                watchlistEntries = entries
+                _state.update { current ->
+                    if (current is DetailUiState.Success) {
+                        current.copy(watchlistStatus = currentWatchlistStatus(current))
+                    } else {
+                        current
+                    }
+                }
+            }
+            .launchIn(viewModelScope)
         load(initialItem, refreshAlternatives = true)
     }
 
@@ -85,6 +109,9 @@ class DetailViewModel(
                             currentItem = item,
                         ),
                         alternativesLoading = true,
+                        watchlistStatus = watchlistStatusFor(
+                            title = result.value.info.title.ifBlank { item.name },
+                        ),
                     )
                     startAlternativesLoad(item)
                 }
@@ -96,9 +123,18 @@ class DetailViewModel(
     }
 
     fun findAlternatives() {
-        val success = _state.value as? DetailUiState.Success ?: return
-        _state.value = success.copy(alternativesLoading = true, alternativesError = null)
-        startAlternativesLoad(success.currentItem)
+        when (val current = _state.value) {
+            is DetailUiState.Success -> {
+                _state.value = current.copy(alternativesLoading = true, alternativesError = null)
+                startAlternativesLoad(current.currentItem)
+            }
+            is DetailUiState.Error -> {
+                if (current.alternativesLoading) return
+                _state.value = current.copy(alternativesLoading = true, alternativesError = null)
+                startAlternativesLoad(activeItem)
+            }
+            else -> Unit
+        }
     }
 
     fun retrySourceSwitch() {
@@ -120,38 +156,69 @@ class DetailViewModel(
 
     fun addToWatchlist(status: WatchlistStatus) {
         val current = _state.value as? DetailUiState.Success ?: return
+        val item = current.currentItem
+        val previousStatus = current.watchlistStatus
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val source = repository.resolveSource(current.currentItem)
+            val source = repository.resolveSource(item)
+            val title = current.detail.info.title.ifBlank { item.name }
             val entry = WatchlistEntry(
-                id = watchlistId(
-                    sourceId = source?.id,
-                    vodId = current.currentItem.vodId,
-                    title = current.detail.info.title.ifBlank { current.currentItem.name },
-                ),
-                title = current.detail.info.title.ifBlank { current.currentItem.name },
-                cover = current.detail.info.cover.ifBlank { current.currentItem.pic },
-                year = current.detail.info.year.ifBlank { current.currentItem.year },
+                id = watchlistCanonicalId(title),
+                title = title,
+                cover = current.detail.info.cover.ifBlank { item.pic },
+                year = current.detail.info.year.ifBlank { item.year },
                 sourceId = source?.id,
-                vodId = current.currentItem.vodId.takeIf { source != null },
+                vodId = item.vodId.takeIf { source != null },
                 status = status,
                 addedAt = now,
                 updatedAt = now,
             )
             watchlistStore.upsert(entry)
             val latest = _state.value as? DetailUiState.Success ?: return@launch
-            _state.value = latest.copy(watchlistMessage = "已加入片单：${status.label()}")
+            if (latest.currentItem != item) return@launch
+            val label = status.label()
+            _state.value = latest.copy(
+                watchlistStatus = status,
+                watchlistMessage = if (previousStatus == null) {
+                    "已加入片单：$label"
+                } else {
+                    "已更新片单：$label"
+                },
+            )
         }
     }
 
-    private fun watchlistId(sourceId: String?, vodId: String, title: String): String =
-        if (sourceId != null) "$sourceId|$vodId" else "title:${normalizeTitle(title)}"
+    fun removeFromWatchlist() {
+        val current = _state.value as? DetailUiState.Success ?: return
+        if (current.watchlistStatus == null) return
+        val item = current.currentItem
+        val id = currentWatchlistId(current)
+        viewModelScope.launch {
+            watchlistStore.remove(id)
+            val latest = _state.value as? DetailUiState.Success ?: return@launch
+            if (latest.currentItem != item) return@launch
+            _state.value = latest.copy(
+                watchlistStatus = null,
+                watchlistMessage = "已移出片单",
+            )
+        }
+    }
 
-    private fun normalizeTitle(value: String): String =
-        java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
-            .lowercase(java.util.Locale.ROOT)
-            .filter { Character.isLetterOrDigit(it) }
-            .ifEmpty { value.trim() }
+    private fun currentWatchlistId(state: DetailUiState.Success): String = watchlistIdFor(
+        title = state.detail.info.title.ifBlank { state.currentItem.name },
+    )
+
+    private fun currentWatchlistStatus(state: DetailUiState.Success): WatchlistStatus? =
+        watchlistStatusFor(state.detail.info.title.ifBlank { state.currentItem.name })
+
+    private fun watchlistStatusFor(title: String): WatchlistStatus? {
+        val canonicalId = watchlistCanonicalId(title)
+        return watchlistEntries.firstOrNull { entry ->
+            entry.id == canonicalId || watchlistCanonicalId(entry.title) == canonicalId
+        }?.status
+    }
+
+    private fun watchlistIdFor(title: String): String = watchlistCanonicalId(title)
 
     private fun WatchlistStatus.label(): String = when (this) {
         WatchlistStatus.WANT_TO_WATCH -> "想看"
@@ -192,7 +259,7 @@ class DetailViewModel(
             when (val result = repository.detail(item)) {
                 is ApiResult.Success -> {
                     if (result.value.episodes.isEmpty()) {
-                        _state.value = DetailUiState.Error("该资源没有可播放剧集")
+                        failDetail(item, "该资源没有可播放剧集", findAlternatives = true)
                         return@launch
                     }
                     _state.value = DetailUiState.Success(
@@ -200,14 +267,37 @@ class DetailViewModel(
                         currentItem = item,
                         alternatives = emptyList(),
                         alternativesLoading = refreshAlternatives,
+                        watchlistStatus = watchlistStatusFor(
+                            title = result.value.info.title.ifBlank { item.name },
+                        ),
                     )
                     if (refreshAlternatives) startAlternativesLoad(item)
                 }
-                is ApiResult.HttpFailure -> _state.value = DetailUiState.Error(result.message)
-                is ApiResult.NetworkFailure -> _state.value = DetailUiState.Error(result.message)
-                is ApiResult.ParseFailure -> _state.value = DetailUiState.Error(result.message)
+                is ApiResult.HttpFailure -> failDetail(
+                    item = item,
+                    message = result.message,
+                    findAlternatives = result.code != 401,
+                )
+                is ApiResult.NetworkFailure -> failDetail(
+                    item = item,
+                    message = result.message,
+                    findAlternatives = false,
+                )
+                is ApiResult.ParseFailure -> failDetail(
+                    item = item,
+                    message = result.message,
+                    findAlternatives = true,
+                )
             }
         }
+    }
+
+    private fun failDetail(item: SearchItem, message: String, findAlternatives: Boolean) {
+        _state.value = DetailUiState.Error(
+            message = message,
+            alternativesLoading = findAlternatives,
+        )
+        if (findAlternatives) startAlternativesLoad(item)
     }
 
     private fun restoreFailedSwitch(previousItem: SearchItem, failedItem: SearchItem, message: String) {
@@ -221,31 +311,60 @@ class DetailViewModel(
         alternativesJob?.cancel()
         alternativesJob = viewModelScope.launch {
             val result = loadAlternatives(item)
-            val success = _state.value as? DetailUiState.Success ?: return@launch
-            if (success.currentItem != item) return@launch
-            _state.value = when (result) {
-                is ApiResult.Success -> success.copy(
-                    alternatives = mergeAlternatives(
-                        previousItem = null,
-                        existing = success.alternatives,
-                        currentItem = item,
-                        loaded = result.value,
-                    ),
-                    alternativesLoading = false,
-                    alternativesError = null,
-                )
-                is ApiResult.HttpFailure -> success.copy(
-                    alternativesLoading = false,
-                    alternativesError = result.message,
-                )
-                is ApiResult.NetworkFailure -> success.copy(
-                    alternativesLoading = false,
-                    alternativesError = result.message,
-                )
-                is ApiResult.ParseFailure -> success.copy(
-                    alternativesLoading = false,
-                    alternativesError = result.message,
-                )
+            if (activeItem != item) return@launch
+            when (val current = _state.value) {
+                is DetailUiState.Success -> {
+                    if (current.currentItem != item) return@launch
+                    _state.value = when (result) {
+                        is ApiResult.Success -> current.copy(
+                            alternatives = mergeAlternatives(
+                                previousItem = null,
+                                existing = current.alternatives,
+                                currentItem = item,
+                                loaded = result.value,
+                            ),
+                            alternativesLoading = false,
+                            alternativesError = null,
+                        )
+                        is ApiResult.HttpFailure -> current.copy(
+                            alternativesLoading = false,
+                            alternativesError = result.message,
+                        )
+                        is ApiResult.NetworkFailure -> current.copy(
+                            alternativesLoading = false,
+                            alternativesError = result.message,
+                        )
+                        is ApiResult.ParseFailure -> current.copy(
+                            alternativesLoading = false,
+                            alternativesError = result.message,
+                        )
+                    }
+                }
+                is DetailUiState.Error -> {
+                    _state.value = when (result) {
+                        is ApiResult.Success -> current.copy(
+                            alternatives = result.value
+                                .filterNot { sameSource(it, item) }
+                                .distinctBy { it.sourceKey to it.vodId },
+                            alternativesLoading = false,
+                            alternativesError = null,
+                            alternativesLoaded = true,
+                        )
+                        is ApiResult.HttpFailure -> current.copy(
+                            alternativesLoading = false,
+                            alternativesError = result.message,
+                        )
+                        is ApiResult.NetworkFailure -> current.copy(
+                            alternativesLoading = false,
+                            alternativesError = result.message,
+                        )
+                        is ApiResult.ParseFailure -> current.copy(
+                            alternativesLoading = false,
+                            alternativesError = result.message,
+                        )
+                    }
+                }
+                else -> Unit
             }
         }
     }

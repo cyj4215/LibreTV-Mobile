@@ -54,8 +54,20 @@ class PlaybackRepository(
         val position = historyStore.progressFor(url)
         if (position <= settings.resumeThresholdMs) return 0
         val entry = historyStore.history.first().firstOrNull { it.contains(url) }
-        val duration = entry?.durationMs ?: 0
-        if (duration > 10_000 && position >= duration - 10_000) return 0
+        if (entry != null) {
+            // A history entry only stores the duration of the episode it last saved.
+            // Apply the near-end suppression only when that entry still describes this
+            // URL and position; otherwise another (shorter) episode would hide progress.
+            val entryMatchesProgress = entry.positionMs == position &&
+                entry.episodes.getOrNull(entry.episodeIndex) == url
+            if (
+                entryMatchesProgress &&
+                entry.durationMs > 10_000 &&
+                position >= entry.durationMs - 10_000
+            ) {
+                return 0
+            }
+        }
         return position
     }
 

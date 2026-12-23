@@ -10,6 +10,7 @@ import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.local.WatchlistActions
 import com.cyj4215.libretvmobile.data.local.WatchlistEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistStatus
+import com.cyj4215.libretvmobile.data.local.watchlistCanonicalId
 import com.cyj4215.libretvmobile.data.repository.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -138,6 +139,54 @@ class ProfileViewModelTest {
         assertFalse(settings.showLiveTab)
     }
 
+    @Test
+    fun watchlist_isExposedFromStore() = profileTest {
+        val entry = watchlistEntry()
+        val viewModel = ProfileViewModel(
+            historyStore = FakeHistoryActions(emptyList()),
+            watchlistStore = FakeWatchlistActions(listOf(entry)),
+            settings = FakeSettingsRepository(),
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(entry), viewModel.state.value.watchlist)
+    }
+
+    @Test
+    fun setWatchlistStatus_updatesStoredEntry() = profileTest {
+        val entry = watchlistEntry(status = WatchlistStatus.WANT_TO_WATCH)
+        val watchlist = FakeWatchlistActions(listOf(entry))
+        val viewModel = ProfileViewModel(
+            historyStore = FakeHistoryActions(emptyList()),
+            watchlistStore = watchlist,
+            settings = FakeSettingsRepository(),
+        )
+        advanceUntilIdle()
+
+        viewModel.setWatchlistStatus(entry.id, WatchlistStatus.WATCHING)
+        advanceUntilIdle()
+
+        assertEquals(WatchlistStatus.WATCHING, viewModel.state.value.watchlist.single().status)
+    }
+
+    @Test
+    fun removeWatchlist_removesEntry() = profileTest {
+        val kept = watchlistEntry(title = "保留")
+        val removed = watchlistEntry(title = "移除", vodId = "vod-2")
+        val watchlist = FakeWatchlistActions(listOf(kept, removed))
+        val viewModel = ProfileViewModel(
+            historyStore = FakeHistoryActions(emptyList()),
+            watchlistStore = watchlist,
+            settings = FakeSettingsRepository(),
+        )
+        advanceUntilIdle()
+
+        viewModel.removeWatchlist(removed.id)
+        advanceUntilIdle()
+
+        assertEquals(listOf(kept), viewModel.state.value.watchlist)
+    }
+
     private fun profileTest(block: suspend TestScope.() -> Unit) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -168,6 +217,22 @@ class ProfileViewModelTest {
         positionMs = positionMs,
         durationMs = durationMs,
         updatedAt = updatedAt,
+    )
+
+    private fun watchlistEntry(
+        title: String = "片单剧集",
+        vodId: String = "vod-1",
+        status: WatchlistStatus = WatchlistStatus.WANT_TO_WATCH,
+    ): WatchlistEntry = WatchlistEntry(
+        id = watchlistCanonicalId(title),
+        title = title,
+        cover = "",
+        year = "2026",
+        sourceId = "source",
+        vodId = vodId,
+        status = status,
+        addedAt = 1,
+        updatedAt = 1,
     )
 
     private class FakeHistoryActions(initial: List<HistoryEntry>) : HistoryActions {

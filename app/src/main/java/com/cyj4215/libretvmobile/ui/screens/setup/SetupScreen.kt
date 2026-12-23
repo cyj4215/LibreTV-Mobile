@@ -10,10 +10,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,13 +31,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.data.repository.ConnectionRepository
-import com.cyj4215.libretvmobile.ui.components.ErrorState
-import com.cyj4215.libretvmobile.ui.components.LoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperErrorState
+import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperButton
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 
 @Composable
 fun SetupRoute(
     repository: ConnectionRepository,
+    sessionExpired: Boolean = false,
     onConnected: () -> Unit,
 ) {
     val factory = viewModelFactory {
@@ -57,8 +63,10 @@ fun SetupRoute(
         serverUrl = serverUrl,
         password = password,
         passwordRequired = passwordRequired,
+        sessionExpired = sessionExpired,
         onServerChanged = viewModel::onServerChanged,
         onPasswordChanged = viewModel::onPasswordChanged,
+        onChangeServer = viewModel::changeServer,
         onConnect = viewModel::connect,
         onLogin = viewModel::login,
         onRetry = if (passwordRequired) viewModel::login else viewModel::connect,
@@ -71,8 +79,10 @@ fun SetupScreen(
     serverUrl: String,
     password: String,
     passwordRequired: Boolean,
+    sessionExpired: Boolean = false,
     onServerChanged: (String) -> Unit = {},
     onPasswordChanged: (String) -> Unit = {},
+    onChangeServer: () -> Unit = {},
     onConnect: () -> Unit = {},
     onLogin: () -> Unit = {},
     onRetry: () -> Unit = {},
@@ -90,6 +100,15 @@ fun SetupScreen(
                 .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
+            if (sessionExpired) {
+                Text(
+                    text = "登录已过期，请重新输入访问密码。登录后若正在播放会自动回到原播放位置。",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
             OutlinedTextField(
                 value = serverUrl,
                 onValueChange = onServerChanged,
@@ -98,6 +117,9 @@ fun SetupScreen(
                 singleLine = true,
                 label = { Text("服务器地址") },
                 placeholder = { Text("https://tv.example.com") },
+                leadingIcon = {
+                    Icon(imageVector = Icons.Outlined.Language, contentDescription = null)
+                },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Next,
@@ -123,6 +145,9 @@ fun SetupScreen(
                     enabled = !busy,
                     singleLine = true,
                     label = { Text("访问密码") },
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Outlined.Lock, contentDescription = null)
+                    },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
@@ -135,10 +160,16 @@ fun SetupScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(
+                    onClick = onChangeServer,
+                    enabled = !busy,
+                ) {
+                    Text("更换服务器")
+                }
             }
 
             if (state is SetupUiState.Error) {
-                ErrorState(
+                PaperErrorState(
                     message = state.message,
                     actionLabel = if (passwordRequired) "重新登录" else "重试",
                     onAction = if (state.canRetry) onRetry else null,
@@ -146,12 +177,12 @@ fun SetupScreen(
             }
 
             if (busy) {
-                LoadingState(
+                PaperLoadingState(
                     message = if (state is SetupUiState.LoggingIn) "正在登录…" else "正在连接服务器…",
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                Button(
+                PaperButton(
                     onClick = if (passwordRequired) onLogin else onConnect,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

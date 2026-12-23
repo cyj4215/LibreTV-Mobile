@@ -4,6 +4,8 @@ import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.LiveChannel
 import com.cyj4215.libretvmobile.data.api.LiveEpg
 import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.repository.LiveCatalog
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import kotlinx.coroutines.Dispatchers
@@ -98,10 +100,113 @@ class LiveSourcesViewModelTest {
         }
     }
 
+    @Test
+    fun updateManual_rejectsBlankUrlWithoutCallingRepository() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val source = liveSource("manual")
+            val repo = FakeLiveRepository(current = mutableListOf(source))
+            val viewModel = LiveSourcesViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.updateManual(source.id, "新名称", "   ", null)
+            advanceUntilIdle()
+
+            assertEquals(0, repo.updateCalls)
+            val state = viewModel.state.value as LiveSourcesUiState.Success
+            assertEquals("直播源地址不能为空", state.warning)
+            assertEquals(listOf(source), state.sources)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun updateManual_passesTrimmedValuesAndReloadsSources() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val source = liveSource("manual")
+            val repo = FakeLiveRepository(current = mutableListOf(source))
+            val viewModel = LiveSourcesViewModel(repo)
+            advanceUntilIdle()
+            val newUrl = "https://live.example/renamed.m3u"
+
+            viewModel.updateManual(source.id, " 新名称 ", " $newUrl ", " https://e/new.xml ")
+            advanceUntilIdle()
+
+            assertEquals(1, repo.updateCalls)
+            assertEquals(
+                UpdateCall(source.id, "新名称", newUrl, "https://e/new.xml"),
+                repo.lastUpdate,
+            )
+            val state = viewModel.state.value as LiveSourcesUiState.Success
+            assertNull(state.warning)
+            val updated = state.sources.single()
+            assertEquals("新名称", updated.name)
+            assertEquals(newUrl, updated.url)
+            assertEquals(UrlNormalizer.sourceId(newUrl), updated.id)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun updateManual_failureShowsWarningAndKeepsSources() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val source = liveSource("manual")
+            val repo = FakeLiveRepository(current = mutableListOf(source))
+            repo.updateError = "该直播源地址已存在"
+            val viewModel = LiveSourcesViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.updateManual(source.id, "手动源", "https://live.example/existing.m3u", null)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as LiveSourcesUiState.Success
+            assertEquals("该直播源地址已存在", state.warning)
+            assertEquals(listOf(source), state.sources)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun deleteManual_removesSourceThroughRepository() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val source = liveSource("manual")
+            val repo = FakeLiveRepository(current = mutableListOf(source))
+            val viewModel = LiveSourcesViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.deleteManual(source.id)
+            advanceUntilIdle()
+
+            assertEquals(1, repo.deleteCalls)
+            val state = viewModel.state.value as LiveSourcesUiState.Success
+            assertTrue(state.sources.isEmpty())
+            assertNull(state.warning)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun liveSource(id: String): LiveSourceConfig = LiveSourceConfig(
         id = id,
         name = id,
         url = "https://live.example/$id.m3u",
+    )
+
+    private data class UpdateCall(
+        val id: String,
+        val name: String,
+        val url: String,
+        val epg: String?,
     )
 
     private class FakeLiveRepository(
@@ -110,6 +215,10 @@ class LiveSourcesViewModelTest {
         var refreshResult: ApiResult<List<LiveSourceConfig>> = ApiResult.Success(current)
         var addCalls = 0
         var lastEpg: String? = null
+        var updateCalls = 0
+        var lastUpdate: UpdateCall? = null
+        var updateError: String? = null
+        var deleteCalls = 0
 
         override suspend fun currentSources(): List<LiveSourceConfig> = current
 
@@ -130,6 +239,27 @@ class LiveSourcesViewModelTest {
                 url = url,
                 epg = epg,
             )
+        }
+
+        override suspend fun updateManualSource(id: String, name: String, url: String, epg: String?) {
+            updateCalls++
+            lastUpdate = UpdateCall(id, name, url, epg)
+            updateError?.let { throw IllegalArgumentException(it) }
+            val index = current.indexOfFirst { it.id == id }
+            if (index >= 0) {
+                val existing = current[index]
+                current[index] = existing.copy(
+                    id = UrlNormalizer.sourceId(url),
+                    name = name.ifBlank { existing.name },
+                    url = url,
+                    epg = epg,
+                )
+            }
+        }
+
+        override suspend fun deleteManualSource(id: String) {
+            deleteCalls++
+            current.removeAll { it.id == id }
         }
 
         override suspend fun setSourceEnabled(id: String, enabled: Boolean) {

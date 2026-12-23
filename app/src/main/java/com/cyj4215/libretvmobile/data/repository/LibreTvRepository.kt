@@ -385,7 +385,13 @@ class LibreTvRepository(
                 }
             }
             is ApiResult.HttpFailure -> {
-                recordSourceFailure(id, "http_${result.code}")
+                if (result.code == 401) {
+                    // Session expiry is not a source failure: surface it through the shared
+                    // session-expired path so the user can re-login.
+                    clearExpiredSession()
+                } else {
+                    recordSourceFailure(id, "http_${result.code}")
+                }
                 result
             }
             is ApiResult.NetworkFailure -> {

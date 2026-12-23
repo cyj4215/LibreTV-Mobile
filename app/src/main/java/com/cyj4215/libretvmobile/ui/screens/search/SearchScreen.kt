@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,14 +41,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import coil3.compose.AsyncImage
 import com.cyj4215.libretvmobile.data.api.SearchFailure
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.local.RecentSearchActions
 import com.cyj4215.libretvmobile.data.repository.SearchRepository
-import com.cyj4215.libretvmobile.ui.components.ErrorState
-import com.cyj4215.libretvmobile.ui.components.LoadingState
+import com.cyj4215.libretvmobile.ui.components.CoverImage
+import com.cyj4215.libretvmobile.ui.components.PaperErrorState
+import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
+import com.cyj4215.libretvmobile.ui.components.PaperButton
 
 @Composable
 fun SearchRoute(
@@ -72,6 +74,10 @@ fun SearchRoute(
         query = query,
         state = state,
         onQueryChanged = { query = it },
+        onClearQuery = {
+            query = ""
+            viewModel.clearQuery()
+        },
         onSearch = { viewModel.search(query) },
         onRetry = viewModel::retry,
         onRetryFailed = viewModel::retryFailedSources,
@@ -91,6 +97,7 @@ fun SearchScreen(
     query: String,
     state: SearchUiState,
     onQueryChanged: (String) -> Unit = {},
+    onClearQuery: () -> Unit = {},
     onSearch: () -> Unit = {},
     onRetry: () -> Unit = {},
     onRetryFailed: () -> Unit = {},
@@ -121,10 +128,26 @@ fun SearchScreen(
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     label = { Text("搜索片名") },
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
+                    },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = onClearQuery) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "清除搜索词",
+                                )
+                            }
+                        }
+                    },
                 )
-                TextButton(onClick = onSearch) { Text("搜索") }
+                PaperButton(
+                    onClick = onSearch,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                ) { Text("搜索") }
             }
 
             when (state) {
@@ -170,7 +193,7 @@ fun SearchScreen(
                         }
                     }
                 }
-                is SearchUiState.Loading -> LoadingState(
+                is SearchUiState.Loading -> PaperLoadingState(
                     message = "正在搜索多个片源…",
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -185,7 +208,7 @@ fun SearchScreen(
                     )
                     TextButton(onClick = onRetry) { Text("重试") }
                 }
-                is SearchUiState.Error -> ErrorState(
+                is SearchUiState.Error -> PaperErrorState(
                     message = state.message,
                     modifier = Modifier.padding(horizontal = 20.dp),
                     onAction = onRetry,
@@ -227,12 +250,20 @@ fun SearchScreen(
                         )
                     }
                     if (state.groups.isEmpty()) {
-                        Text(
-                            text = "没有找到相关影片",
+                        PaperEmptyState(
+                            title = "没有找到相关影片",
+                            message = "可以换个关键词，或到片源管理检查可用片源。",
                             modifier = Modifier.padding(horizontal = 20.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            actionLabel = "去片源管理",
+                            onAction = onConfigureSources,
                         )
                     } else {
+                        Text(
+                            text = "找到 ${state.movieCount} 部影片 · ${state.sourceCount} 个来源",
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
@@ -284,20 +315,13 @@ private fun SearchGroupRow(
             val posterModifier = Modifier
                 .size(width = 76.dp, height = 108.dp)
                 .clip(RoundedCornerShape(8.dp))
-            if (group.preferredItem.pic.isBlank()) {
-                Text(
-                    text = group.title.take(1),
-                    modifier = posterModifier,
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-            } else {
-                AsyncImage(
-                    model = group.preferredItem.pic,
-                    contentDescription = group.title,
-                    modifier = posterModifier,
-                    contentScale = ContentScale.Crop,
-                )
-            }
+            CoverImage(
+                rawUrl = group.preferredItem.pic,
+                contentDescription = group.title,
+                modifier = posterModifier,
+                contentScale = ContentScale.Crop,
+                fallbackText = group.title.take(1),
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(5.dp),

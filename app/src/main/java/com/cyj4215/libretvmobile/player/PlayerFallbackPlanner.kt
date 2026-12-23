@@ -57,4 +57,23 @@ object PlayerFallbackPlanner {
         }
         return FallbackAction.WaitForUser
     }
+
+    /**
+     * Unknown-extension HLS URLs may actually be progressive media. Only fall back to the
+     * progressive route for manifest/network failures; auth and HTTP status failures must go
+     * straight to the matching recovery card instead of issuing another media request.
+     */
+    fun shouldTryProgressiveFallback(
+        errorKind: PlaybackErrorKind,
+        isUnknownHlsRoute: Boolean,
+        alreadyTriedProgressive: Boolean,
+        alreadyProxied: Boolean,
+    ): Boolean = isUnknownHlsRoute &&
+        !alreadyTriedProgressive &&
+        !alreadyProxied &&
+        (errorKind == PlaybackErrorKind.MANIFEST || errorKind == PlaybackErrorKind.NETWORK)
+
+    /** Session expiry must show the re-login recovery card without proxy/progressive retries. */
+    fun shouldFailFast(errorKind: PlaybackErrorKind): Boolean =
+        errorKind == PlaybackErrorKind.SESSION
 }

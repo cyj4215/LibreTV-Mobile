@@ -437,6 +437,35 @@ class LibreTvRepositoryTest {
     }
 
     @Test
+    fun testSource_http401_clearsSessionWithoutRecordingSourceFailure() = runTest {
+        val support = createSupport()
+        val source = source("待测源", "https://a.example.com/api.php/provide/vod")
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setSources(listOf(source))
+        support.sessionStore.saveCookie("ltv_session=abc")
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.HttpFailure(401, "需要登录")
+        val health = FakeSourceHealthActions()
+        var expiredEmitted = false
+        val repository = LibreTvRepository(
+            apiFactory = { _, _, _ -> api },
+            preferences = support.preferences,
+            sessionStore = support.sessionStore,
+            sourceHealthStore = health,
+            onSessionExpired = { expiredEmitted = true },
+        )
+
+        val result = repository.testSource(source.id)
+
+        assertTrue(result is ApiResult.HttpFailure)
+        assertEquals(401, (result as ApiResult.HttpFailure).code)
+        assertTrue(expiredEmitted)
+        assertNull(support.sessionStore.readCookie())
+        assertTrue(health.state.value.isEmpty())
+        assertEquals("https://tv.example.com", support.preferences.serverUrl.first())
+    }
+
+    @Test
     fun updateManualSource_changesNameAndUrlWithoutDuplicating() = runTest {
         val support = createSupport()
         val manual = source(

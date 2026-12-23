@@ -13,8 +13,10 @@ import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.SearchResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.SourceListPayload
 import com.cyj4215.libretvmobile.data.api.SubscriptionConfig
+import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
@@ -150,6 +152,141 @@ class LiveRepositoryTest {
 
         assertTrue(result is ApiResult.Success)
         assertEquals(listOf(manual.url), support.preferences.liveSources.first().map { it.url })
+    }
+
+    @Test
+    fun updateManualSource_changesNameUrlEpgAndRecomputesId() = runTest {
+        val support = support()
+        val manual = liveSource("manual", "https://live.example/manual.m3u", "https://e/old.xml")
+            .copy(name = "旧名字")
+        val server = liveSource("server", "https://live.example/server.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        support.preferences.setLiveSources(listOf(manual, server))
+        val repository = support.repository(FakeApi())
+        val newUrl = "https://live.example/renamed.m3u"
+
+        repository.updateManualSource(manual.id, " 新名字 ", newUrl, "   ")
+
+        val sources = support.preferences.liveSources.first()
+        assertEquals(2, sources.size)
+        val updated = sources.first { it.id == UrlNormalizer.sourceId(newUrl) }
+        assertEquals("新名字", updated.name)
+        assertEquals(newUrl, updated.url)
+        assertNull(updated.epg)
+        assertEquals(setOf(SourceOrigin.MANUAL), updated.origins)
+        assertEquals(server, sources.first { it.id == server.id })
+    }
+
+    @Test
+    fun updateManualSource_blankNameKeepsExistingName() = runTest {
+        val support = support()
+        val manual = liveSource("manual", "https://live.example/manual.m3u").copy(name = "原名称")
+        support.preferences.setLiveSources(listOf(manual))
+        val repository = support.repository(FakeApi())
+
+        repository.updateManualSource(manual.id, "   ", manual.url, null)
+
+        assertEquals("原名称", support.preferences.liveSources.first().single().name)
+    }
+
+    @Test
+    fun updateManualSource_rejectsServerOwnedSource() = runTest {
+        val support = support()
+        val server = liveSource("server", "https://live.example/server.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        support.preferences.setLiveSources(listOf(server))
+        val repository = support.repository(FakeApi())
+
+        var failed = false
+        try {
+            repository.updateManualSource(server.id, "改名", "https://live.example/other.m3u", null)
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertEquals(listOf(server), support.preferences.liveSources.first())
+    }
+
+    @Test
+    fun updateManualSource_rejectsDuplicateUrl() = runTest {
+        val support = support()
+        val manual = liveSource("manual", "https://live.example/manual.m3u")
+        val other = liveSource("other", "https://live.example/other.m3u")
+        support.preferences.setLiveSources(listOf(manual, other))
+        val repository = support.repository(FakeApi())
+
+        var failed = false
+        try {
+            // Trailing slash canonicalizes to the same address as the existing source.
+            repository.updateManualSource(manual.id, "改名", "https://live.example/other.m3u/", null)
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertEquals(listOf(manual, other), support.preferences.liveSources.first())
+    }
+
+    @Test
+    fun updateManualSource_rejectsBlankUrl() = runTest {
+        val support = support()
+        val manual = liveSource("manual", "https://live.example/manual.m3u")
+        support.preferences.setLiveSources(listOf(manual))
+        val repository = support.repository(FakeApi())
+
+        var failed = false
+        try {
+            repository.updateManualSource(manual.id, "改名", "   ", null)
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertEquals(listOf(manual), support.preferences.liveSources.first())
+    }
+
+    @Test
+    fun deleteManualSource_removesManualOnlySource() = runTest {
+        val support = support()
+        val manual = liveSource("manual", "https://live.example/manual.m3u")
+        val server = liveSource("server", "https://live.example/server.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        support.preferences.setLiveSources(listOf(manual, server))
+        val repository = support.repository(FakeApi())
+
+        repository.deleteManualSource(manual.id)
+
+        assertEquals(listOf(server), support.preferences.liveSources.first())
+    }
+
+    @Test
+    fun deleteManualSource_onSharedEntryRemovesOnlyManualOrigin() = runTest {
+        val support = support()
+        val shared = liveSource("shared", "https://live.example/shared.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.MANUAL))
+        support.preferences.setLiveSources(listOf(shared))
+        val repository = support.repository(FakeApi())
+
+        repository.deleteManualSource(shared.id)
+
+        val remaining = support.preferences.liveSources.first().single()
+        assertEquals(shared.id, remaining.id)
+        assertEquals(shared.url, remaining.url)
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), remaining.origins)
+    }
+
+    @Test
+    fun deleteManualSource_ignoresServerOwnedSource() = runTest {
+        val support = support()
+        val server = liveSource("server", "https://live.example/server.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        support.preferences.setLiveSources(listOf(server))
+        val repository = support.repository(FakeApi())
+
+        repository.deleteManualSource(server.id)
+
+        assertEquals(listOf(server), support.preferences.liveSources.first())
     }
 
     private suspend fun TestScope.support(): Support {

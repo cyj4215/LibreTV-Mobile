@@ -22,6 +22,7 @@ fun FallbackAsyncImage(
     contentDescription: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    fallbackText: String = contentDescription.take(1),
 ) {
     var index by remember(candidates) { mutableIntStateOf(0) }
     var exhausted by remember(candidates) { mutableStateOf(false) }
@@ -32,7 +33,7 @@ fun FallbackAsyncImage(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = contentDescription.take(1),
+                text = fallbackText,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.titleLarge,
             )

@@ -12,8 +12,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,10 +31,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import kotlinx.coroutines.flow.collectLatest
 import androidx.navigation.navArgument
 import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.data.api.ImageMode
 import com.cyj4215.libretvmobile.data.repository.ConnectionRepository
 import com.cyj4215.libretvmobile.di.AppContainer
 import com.cyj4215.libretvmobile.player.PlaybackContract
 import com.cyj4215.libretvmobile.player.PlaybackRequest
+import com.cyj4215.libretvmobile.ui.components.CoverImageConfig
+import com.cyj4215.libretvmobile.ui.components.LocalCoverImageConfig
 import com.cyj4215.libretvmobile.ui.screens.detail.DetailRoute
 import com.cyj4215.libretvmobile.ui.screens.settings.SettingsRoute
 import com.cyj4215.libretvmobile.ui.screens.sources.SourcesRoute
@@ -80,6 +87,7 @@ internal fun AppNavHost(
     val showLiveTab by container.preferences.showLiveTab.collectAsStateWithLifecycle(
         initialValue = false,
     )
+    var sessionExpiredNotice by remember { mutableStateOf(false) }
     val currentTopLevel = AppDestination.fromRoute(backStackEntry?.destination?.route)
     BackHandler(enabled = currentTopLevel != null && currentTopLevel != AppDestination.DISCOVER) {
         navController.navigate(Routes.DISCOVER) {
@@ -89,12 +97,22 @@ internal fun AppNavHost(
     }
     LaunchedEffect(container) {
         container.sessionExpired.collectLatest {
+            sessionExpiredNotice = true
             navController.navigate(Routes.SETUP) {
                 popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
             }
         }
     }
+    val coverBaseUrl by container.preferences.serverUrl.collectAsStateWithLifecycle(initialValue = "")
+    val coverDefaults by container.preferences.serverDiscoveryDefaults.collectAsStateWithLifecycle(
+        initialValue = null,
+    )
+    val coverConfig = CoverImageConfig(
+        baseUrl = coverBaseUrl,
+        imageMode = coverDefaults?.imageMode ?: ImageMode.DIRECT,
+    )
+    CompositionLocalProvider(LocalCoverImageConfig provides coverConfig) {
     MainAppShell(
         currentRoute = backStackEntry?.destination?.route,
         showLiveTab = showLiveTab,
@@ -123,7 +141,9 @@ internal fun AppNavHost(
             }
             SetupRoute(
                 repository = setupRepository,
+                sessionExpired = sessionExpiredNotice,
                 onConnected = {
+                    sessionExpiredNotice = false
                     container.playbackRecoveryStore.consume()?.let(launchPlayback)
                     navController.navigate(Routes.DISCOVER) {
                         popUpTo(Routes.SETUP) { inclusive = true }
@@ -140,6 +160,7 @@ internal fun AppNavHost(
                     discoverRepository = container.discoverRepository,
                     preferences = container.preferences,
                     onSearch = { query -> navController.navigate(Routes.search(query)) },
+                    dataChanged = container.dataChanged,
                 )
             }
         }
@@ -198,6 +219,7 @@ internal fun AppNavHost(
                 onOpenChannel = { request ->
                     context.startActivity(PlaybackContract.toIntent(context, request))
                 },
+                dataChanged = container.dataChanged,
             )
         }
 
@@ -237,10 +259,12 @@ internal fun AppNavHost(
                 onOpenSources = { navController.navigate(Routes.SOURCES) },
                 onOpenLiveSources = { navController.navigate(Routes.LIVE_SOURCES) },
                 onLoggedOut = {
+                    sessionExpiredNotice = false
                     navController.navigate(Routes.SETUP) {
                         popUpTo(0) { inclusive = true }
                     }
                 },
+                onImported = container::notifyDataChanged,
             )
         }
 
@@ -250,6 +274,7 @@ internal fun AppNavHost(
                 onBack = { navController.popBackStack() },
             )
         }
+    }
     }
     }
 }

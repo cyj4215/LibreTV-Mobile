@@ -58,6 +58,49 @@ class SearchGroupingTest {
         assertEquals(2, groups.single().sources.size)
     }
 
+    @Test
+    fun groupSearchResults_sourceWithoutYearMergesIntoKnownYearGroup() {
+        val groups = SearchGrouping.group(
+            listOf(
+                item("繁花", "源 A", "a", "1", year = "2023"),
+                item("繁花", "源 B", "b", "2"),
+            ),
+        )
+
+        assertEquals(1, groups.size)
+        assertEquals(2, groups.single().sources.size)
+        assertEquals("2023", groups.single().preferredItem.year)
+    }
+
+    @Test
+    fun groupSearchResults_blankYearFirst_isCompletedByLaterKnownYear() {
+        val groups = SearchGrouping.group(
+            listOf(
+                item("繁花", "源 A", "a", "1"),
+                item("繁花", "源 B", "b", "2", year = "2023"),
+            ),
+        )
+
+        assertEquals(1, groups.size)
+        assertEquals(2, groups.single().sources.size)
+        assertEquals("繁花", groups.single().title)
+    }
+
+    @Test
+    fun groupSearchResults_missingYearDoesNotMergeDistinctKnownYears() {
+        val groups = SearchGrouping.group(
+            listOf(
+                item("同名影片", "源 A", "a", "1", year = "2020"),
+                item("同名影片", "源 B", "b", "2", year = "2022"),
+                item("同名影片", "源 C", "c", "3"),
+            ),
+        )
+
+        assertEquals(2, groups.size)
+        assertEquals(listOf("2020", "2022"), groups.map { it.preferredItem.year })
+        assertEquals(listOf(2, 1), groups.map { it.sources.size })
+    }
+
     private fun item(
         title: String,
         sourceName: String,

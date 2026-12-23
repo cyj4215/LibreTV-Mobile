@@ -11,9 +11,12 @@ import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -35,6 +38,7 @@ data class HomeUiState(
 class HomeViewModel(
     private val discoverRepository: DiscoverRepository,
     private val preferences: AppPreferences,
+    dataChanged: Flow<Unit> = emptyFlow(),
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
@@ -45,6 +49,9 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch { loadInitial() }
+        viewModelScope.launch {
+            dataChanged.collect { loadInitial() }
+        }
     }
 
     fun refresh() {

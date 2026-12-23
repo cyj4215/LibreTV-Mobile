@@ -5,6 +5,7 @@
 ## 事实源
 
 - 产品范围、接口、取舍：`docs/superpowers/specs/2026-12-07-libretv-mobile-design.md`。
+- 产品定位与长期原则：`PRODUCT.md`；视觉与组件规范：`DESIGN.md`（frontmatter token 为规范值）。
 - 代码结构、构建命令以仓库实际文件为准；新增或变更命令后同步更新本文件。
 
 ## 技术方向
@@ -30,3 +31,15 @@
 ## 许可
 
 - 仓库使用 GPL-3.0；复用第三方代码时保留版权、来源和许可证说明。
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+When the user types `/graphify`, invoke the `skill` tool with `skill: "graphify"` before doing anything else.
+
+Rules:
+- ALWAYS read graphify-out/GRAPH_REPORT.md before reading any source files, running grep/glob searches, or answering codebase questions. The graph is your primary map of the codebase.
+- IF graphify-out/wiki/index.md EXISTS, navigate it instead of reading raw files
+- For cross-module "how does X relate to Y" questions, prefer `graphify query "<question>"`, `graphify path "<A>" "<B>"`, or `graphify explain "<concept>"` over grep — these traverse the graph's EXTRACTED + INFERRED edges instead of scanning files
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).

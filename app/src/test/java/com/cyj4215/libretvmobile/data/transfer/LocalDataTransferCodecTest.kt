@@ -1,6 +1,8 @@
 package com.cyj4215.libretvmobile.data.transfer
 
 import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.api.RecommendPreference
+import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
@@ -33,6 +35,33 @@ class LocalDataTransferCodecTest {
         val decoded = LocalDataTransferCodec.decode(LocalDataTransferCodec.encode(snapshot))
 
         assertEquals(snapshot.progress, decoded.getOrThrow().progress)
+    }
+
+    @Test
+    fun encodeDecode_roundTripsRecommendPreference() {
+        val snapshot = snapshot().copy(
+            recommendPreference = RecommendPreference(
+                source = RecommendSource.DOUBAN,
+                doubanType = "tv",
+                doubanTag = "国产剧",
+                bangumiWeekday = 3,
+                hotListId = "douban_tv_weekly",
+            ),
+        )
+
+        val decoded = LocalDataTransferCodec.decode(LocalDataTransferCodec.encode(snapshot))
+
+        assertEquals(snapshot.recommendPreference, decoded.getOrThrow().recommendPreference)
+    }
+
+    @Test
+    fun decode_legacyFileWithoutRecommendPreference_succeedsWithNull() {
+        val legacy = """{"version":1,"sources":[],"liveSources":[],"history":[],"watchlist":[],"settings":{},"themeMode":"PAPER"}"""
+
+        val decoded = LocalDataTransferCodec.decode(legacy)
+
+        assertTrue(decoded.isSuccess)
+        assertEquals(null, decoded.getOrThrow().recommendPreference)
     }
 
     @Test
@@ -105,6 +134,10 @@ class LocalDataTransferCodecTest {
         ),
         themeMode = ThemeMode.INK,
         showLiveTab = true,
+        recommendPreference = RecommendPreference(
+            source = RecommendSource.HOT_LIST,
+            hotListId = "douban_movie_weekly",
+        ),
     )
 
     private fun sourceConfig(

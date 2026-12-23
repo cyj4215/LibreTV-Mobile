@@ -2,6 +2,7 @@ package com.cyj4215.libretvmobile.data.local
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.Locale
 
 enum class WatchlistStatus {
     WANT_TO_WATCH,
@@ -31,6 +33,38 @@ data class WatchlistEntry(
     val addedAt: Long,
     val updatedAt: Long,
 )
+
+private const val WATCHLIST_TITLE_ID_PREFIX = "title:"
+
+/** Normalized title used as the single watchlist identity across sources. */
+fun normalizeWatchlistTitle(value: String): String =
+    java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+        .lowercase(Locale.ROOT)
+        .filter { Character.isLetterOrDigit(it) }
+        .ifEmpty { value.trim() }
+
+/** Canonical watchlist id: one entry per normalized title, regardless of source. */
+fun watchlistCanonicalId(title: String): String =
+    "$WATCHLIST_TITLE_ID_PREFIX${normalizeWatchlistTitle(title)}"
+
+/**
+ * Collapses legacy per-source duplicates into one canonical entry per title:
+ * metadata/status/updatedAt follow the newest entry, addedAt keeps the earliest.
+ */
+internal fun mergeWatchlistEntries(entries: List<WatchlistEntry>): List<WatchlistEntry> {
+    if (entries.isEmpty()) return emptyList()
+    val groups = LinkedHashMap<String, MutableList<WatchlistEntry>>()
+    entries.forEach { entry ->
+        groups.getOrPut(watchlistCanonicalId(entry.title)) { mutableListOf() } += entry
+    }
+    return groups.map { (canonicalId, group) ->
+        val latest = group.maxByOrNull(WatchlistEntry::updatedAt) ?: group.first()
+        latest.copy(
+            id = canonicalId,
+            addedAt = group.minOf(WatchlistEntry::addedAt),
+        )
+    }.sortedByDescending(WatchlistEntry::updatedAt)
+}
 
 interface WatchlistActions {
     val entries: Flow<List<WatchlistEntry>>
@@ -52,54 +86,88 @@ class WatchlistStore internal constructor(
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
         .map { preferences ->
-            WatchlistCodec.decode(preferences[Keys.ENTRIES].orEmpty())
-                .sortedByDescending(WatchlistEntry::updatedAt)
+            mergeWatchlistEntries(WatchlistCodec.decode(preferences[Keys.ENTRIES].orEmpty()))
         }
 
     override suspend fun upsert(entry: WatchlistEntry) {
         dataStore.edit { preferences ->
             val current = WatchlistCodec.decode(preferences[Keys.ENTRIES].orEmpty())
-            val previous = current.firstOrNull { it.id == entry.id }
-            val merged = listOf(
-                entry.copy(addedAt = previous?.addedAt ?: entry.addedAt),
-            ) + current.filterNot { it.id == entry.id }
-            preferences[Keys.ENTRIES] = WatchlistCodec.encode(merged)
+            val canonicalId = watchlistCanonicalId(entry.title)
+            val group = current.filter { watchlistCanonicalId(it.title) == canonicalId }
+            val earliestAdded = (group.map { it.addedAt } + entry.addedAt).minOrNull()
+                ?: entry.addedAt
+            val incoming = entry.copy(id = canonicalId, addedAt = earliestAdded)
+            val others = current.filterNot { watchlistCanonicalId(it.title) == canonicalId }
+            writeEntries(preferences, listOf(incoming) + others)
         }
     }
 
     override suspend fun remove(id: String) {
         dataStore.edit { preferences ->
-            val updated = WatchlistCodec.decode(preferences[Keys.ENTRIES].orEmpty())
-                .filterNot { it.id == id }
-            if (updated.isEmpty()) {
-                preferences.remove(Keys.ENTRIES)
+            val current = WatchlistCodec.decode(preferences[Keys.ENTRIES].orEmpty())
+            val canonicalId = resolveCanonicalId(current, id)
+            val remaining = if (canonicalId == null) {
+                current
             } else {
-                preferences[Keys.ENTRIES] = WatchlistCodec.encode(updated)
+                current.filterNot { watchlistCanonicalId(it.title) == canonicalId }
             }
+            writeEntries(preferences, remaining)
         }
     }
 
     override suspend fun setStatus(id: String, status: WatchlistStatus) {
         dataStore.edit { preferences ->
-            val updated = WatchlistCodec.decode(preferences[Keys.ENTRIES].orEmpty()).map {
-                if (it.id == id) {
-                    it.copy(status = status, updatedAt = System.currentTimeMillis())
+            val current = WatchlistCodec.decode(preferences[Keys.ENTRIES].orEmpty())
+            val canonicalId = resolveCanonicalId(current, id)
+            val updated = if (canonicalId == null) {
+                current
+            } else {
+                val group = current.filter { watchlistCanonicalId(it.title) == canonicalId }
+                if (group.isEmpty()) {
+                    current
                 } else {
-                    it
+                    val latest = group.maxByOrNull(WatchlistEntry::updatedAt) ?: group.first()
+                    val changed = latest.copy(
+                        id = canonicalId,
+                        status = status,
+                        addedAt = group.minOf(WatchlistEntry::addedAt),
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                    current.filterNot { watchlistCanonicalId(it.title) == canonicalId } + changed
                 }
             }
-            preferences[Keys.ENTRIES] = WatchlistCodec.encode(updated)
+            writeEntries(preferences, updated)
         }
     }
 
     override suspend fun replace(entries: List<WatchlistEntry>) {
         dataStore.edit { preferences ->
-            if (entries.isEmpty()) {
-                preferences.remove(Keys.ENTRIES)
-            } else {
-                preferences[Keys.ENTRIES] = WatchlistCodec.encode(entries)
-            }
+            writeEntries(preferences, entries)
         }
+    }
+
+    private fun writeEntries(
+        preferences: MutablePreferences,
+        entries: List<WatchlistEntry>,
+    ) {
+        val merged = mergeWatchlistEntries(entries)
+        if (merged.isEmpty()) {
+            preferences.remove(Keys.ENTRIES)
+        } else {
+            preferences[Keys.ENTRIES] = WatchlistCodec.encode(merged)
+        }
+    }
+
+    private fun resolveCanonicalId(entries: List<WatchlistEntry>, id: String): String? {
+        val trimmed = id.trim()
+        if (trimmed.isEmpty()) return null
+        entries.firstOrNull { it.id == trimmed }?.let { entry ->
+            return watchlistCanonicalId(entry.title)
+        }
+        if (trimmed.startsWith(WATCHLIST_TITLE_ID_PREFIX)) {
+            return watchlistCanonicalId(trimmed.removePrefix(WATCHLIST_TITLE_ID_PREFIX))
+        }
+        return null
     }
 
     private object Keys {

@@ -7,6 +7,7 @@ import com.cyj4215.libretvmobile.data.api.SearchResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.local.RecentSearchActions
 import com.cyj4215.libretvmobile.data.repository.SearchRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -305,6 +306,74 @@ class SearchViewModelTest {
         }
     }
 
+    @Test
+    fun resultSummary_countsMoviesAndDistinctSources() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSearchRepository()
+            repository.results += ApiResult.Success(
+                SearchResult(
+                    items = listOf(
+                        item("影片一", "源 A", "a", "1"),
+                        item("影片一", "源 B", "b", "2"),
+                        item("影片二", "源 A", "a", "3"),
+                        item("影片三", "源 C", "", "4"),
+                        item("影片三", "源 D", "", "5"),
+                    ),
+                    failedSources = 0,
+                ),
+            )
+            val viewModel = SearchViewModel(repository, FakeRecentSearchStore())
+
+            viewModel.search("影片")
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SearchUiState.Success
+            assertEquals(3, state.movieCount)
+            assertEquals(4, state.sourceCount)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun clearQuery_cancelsInFlightSearchAndReturnsToIdle() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val gate = CompletableDeferred<Unit>()
+            val repository = FakeSearchRepository()
+            repository.gate = gate
+            repository.results += ApiResult.Success(SearchResult(emptyList(), 0))
+            val recent = FakeRecentSearchStore()
+            val viewModel = SearchViewModel(repository, recent)
+
+            viewModel.search("关键词")
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value is SearchUiState.Loading)
+            assertEquals(listOf("关键词"), recent.state.value)
+
+            viewModel.clearQuery()
+            advanceUntilIdle()
+            val idle = viewModel.state.value as SearchUiState.Idle
+            assertEquals(listOf("关键词"), idle.recentQueries)
+            assertEquals(listOf("关键词"), recent.state.value)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value is SearchUiState.Idle)
+            assertEquals(listOf("关键词"), recent.state.value)
+            assertEquals(1, repository.calls.size)
+
+            viewModel.retry()
+            advanceUntilIdle()
+            assertEquals(1, repository.calls.size)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun source(name: String, key: String): SourceConfig = SourceConfig(
         id = "source-$key",
         key = key,
@@ -337,6 +406,7 @@ class SearchViewModelTest {
         val results = ArrayDeque<ApiResult<SearchResult>>()
         val calls = mutableListOf<String>()
         val searchCalls = mutableListOf<Pair<String, List<SourceConfig>?>>()
+        var gate: CompletableDeferred<Unit>? = null
 
         override suspend fun hasEnabledSources(): Boolean = enabled
 
@@ -348,6 +418,7 @@ class SearchViewModelTest {
         ): ApiResult<SearchResult> {
             calls += keyword
             searchCalls += keyword to sources
+            gate?.await()
             return results.removeFirst()
         }
     }

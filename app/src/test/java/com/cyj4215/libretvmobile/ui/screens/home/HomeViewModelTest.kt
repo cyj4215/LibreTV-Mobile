@@ -13,6 +13,7 @@ import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -326,6 +327,56 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("新剧"), viewModel.state.value.items.map { it.title })
+    }
+
+    @Test
+    fun dataChanged_reloadsImportedPreferenceServerContextAndItems() = homeTest {
+        val preferences = preferences()
+        preferences.setServerUrl("https://old.example.com")
+        preferences.setServerDiscoveryDefaults(ServerDiscoveryDefaults(imageMode = ImageMode.DIRECT))
+        val repo = FakeDiscoverRepository().apply {
+            pageResults[0] = ApiResult.Success(listOf(item("旧推荐")))
+        }
+        val dataChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val viewModel = HomeViewModel(repo, preferences, dataChanged)
+        advanceUntilIdle()
+        assertEquals(listOf("旧推荐"), viewModel.state.value.items.map { it.title })
+
+        // Simulate the preferences refreshed after an imported data snapshot.
+        preferences.setServerUrl("https://new.example.com")
+        preferences.setServerDiscoveryDefaults(ServerDiscoveryDefaults(imageMode = ImageMode.PROXY))
+        repo.preference = RecommendPreference(
+            source = RecommendSource.HOT_LIST,
+            hotListId = "douban_tv_chinese",
+        )
+        repo.pageResults[0] = ApiResult.Success(listOf(item("导入推荐")))
+        dataChanged.tryEmit(Unit)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals("https://new.example.com", state.serverBaseUrl)
+        assertEquals(ImageMode.PROXY, state.imageMode)
+        assertEquals(RecommendSource.HOT_LIST, state.preference.source)
+        assertEquals("douban_tv_chinese", state.preference.hotListId)
+        assertEquals(listOf("导入推荐"), state.items.map { it.title })
+        assertEquals(listOf(0, 0), repo.requestedPageStarts)
+
+        // Repeated change events reload again with the newest preference.
+        repo.preference = RecommendPreference(
+            source = RecommendSource.DOUBAN,
+            doubanType = "tv",
+            doubanTag = "国产剧",
+        )
+        repo.pageResults[0] = ApiResult.Success(listOf(item("再次导入")))
+        dataChanged.tryEmit(Unit)
+        advanceUntilIdle()
+
+        val latest = viewModel.state.value
+        assertEquals(RecommendSource.DOUBAN, latest.preference.source)
+        assertEquals("tv", latest.preference.doubanType)
+        assertEquals("国产剧", latest.preference.doubanTag)
+        assertEquals(listOf("再次导入"), latest.items.map { it.title })
+        assertEquals(listOf(0, 0, 0), repo.requestedPageStarts)
     }
 
     private fun homeTest(block: suspend TestScope.() -> Unit) = runTest {

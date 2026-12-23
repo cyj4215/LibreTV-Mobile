@@ -105,6 +105,25 @@ class PlaybackRepositoryTest {
         assertEquals(0, repository.restorePosition(request.episodes.first()))
     }
 
+    @Test
+    fun restorePosition_keepsLongEpisodeProgressAfterShortEpisodeWasSaved() = runTest {
+        val support = createSupport()
+        val request = request()
+        val repository = support.repository()
+        repository.createHistoryEntry(request)
+        val longEpisode = request.episodes[0]
+        val shortEpisode = request.episodes[1]
+
+        // Long episode (40 min) watched to 30:00, then short episode (20 min) to 10:00.
+        repository.savePosition(longEpisode, 1_800_000, 2_400_000)
+        repository.ensureHistoryEntry(request.copy(initialIndex = 1))
+        repository.savePosition(shortEpisode, 600_000, 1_200_000)
+
+        // The short episode's duration must not suppress the long episode's resume.
+        assertEquals(1_800_000, repository.restorePosition(longEpisode))
+        assertEquals(600_000, repository.restorePosition(shortEpisode))
+    }
+
     private fun TestScope.createSupport(): Support {
         val dir = Files.createTempDirectory("libretv-playback").toFile()
         val preferencesStore = PreferenceDataStoreFactory.create(

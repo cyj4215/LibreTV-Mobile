@@ -1,10 +1,16 @@
 package com.cyj4215.libretvmobile.ui.screens.live
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 
@@ -27,4 +33,87 @@ class LiveSourcesScreenTest {
         composeRule.onNodeWithText("M3U 地址").assertIsDisplayed()
         composeRule.onNodeWithText("EPG 地址（可选）").assertIsDisplayed()
     }
+
+    @Test
+    fun manualSource_showsEditAndDelete_serverSourceHidesThem() {
+        val manual = liveSource("manual", "手动直播", "https://live.example/manual.m3u")
+        val server = liveSource("server", "服务端直播", "https://live.example/server.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveSourcesScreen(state = LiveSourcesUiState.Success(listOf(manual, server)))
+            }
+        }
+
+        composeRule.onNodeWithText("手动直播").assertIsDisplayed()
+        composeRule.onNodeWithText("服务端直播").assertIsDisplayed()
+        composeRule.onAllNodesWithText("编辑").assertCountEquals(1)
+        composeRule.onAllNodesWithText("删除").assertCountEquals(1)
+    }
+
+    @Test
+    fun editManualSource_prefillsFieldsAndSavesChanges() {
+        val manual = liveSource(
+            id = "manual",
+            name = "手动直播",
+            url = "https://live.example/manual.m3u",
+            epg = "https://e/manual.xml",
+        )
+        var saved: List<String?>? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveSourcesScreen(
+                    state = LiveSourcesUiState.Success(listOf(manual)),
+                    onUpdateManual = { id, name, url, epg ->
+                        saved = listOf(id, name, url, epg)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("编辑").performClick()
+        composeRule.onNodeWithText("编辑直播源").assertIsDisplayed()
+        composeRule.onNodeWithText("https://live.example/manual.m3u").assertIsDisplayed()
+        composeRule.onNodeWithText("https://e/manual.xml").assertIsDisplayed()
+        composeRule.onNodeWithText("保存").performClick()
+
+        assertEquals(
+            listOf("manual", "手动直播", "https://live.example/manual.m3u", "https://e/manual.xml"),
+            saved,
+        )
+    }
+
+    @Test
+    fun deleteManualSource_requiresConfirmation() {
+        val manual = liveSource("manual", "手动直播", "https://live.example/manual.m3u")
+        var deleted: String? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveSourcesScreen(
+                    state = LiveSourcesUiState.Success(listOf(manual)),
+                    onDeleteManual = { deleted = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.onNodeWithText("删除直播源").assertIsDisplayed()
+        assertNull(deleted)
+
+        composeRule.onNodeWithText("确认删除").performClick()
+
+        assertEquals("manual", deleted)
+    }
+
+    private fun liveSource(
+        id: String,
+        name: String,
+        url: String,
+        epg: String? = null,
+    ): LiveSourceConfig = LiveSourceConfig(
+        id = id,
+        name = name,
+        url = url,
+        epg = epg,
+    )
 }

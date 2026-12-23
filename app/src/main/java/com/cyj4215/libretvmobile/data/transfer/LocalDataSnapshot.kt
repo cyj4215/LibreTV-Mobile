@@ -1,6 +1,7 @@
 package com.cyj4215.libretvmobile.data.transfer
 
 import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
@@ -17,4 +18,5 @@ data class LocalDataSnapshot(
     val themeMode: ThemeMode = ThemeMode.PAPER,
     val showLiveTab: Boolean = false,
     val progress: Map<String, Long> = emptyMap(),
+    val recommendPreference: RecommendPreference? = null,
 )

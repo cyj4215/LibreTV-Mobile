@@ -45,6 +45,8 @@ interface PlaybackSession {
 
     fun setControlsVisible(visible: Boolean)
 
+    fun setControlsInteraction(active: Boolean)
+
     fun toggleControls()
 
     fun retryCurrent()

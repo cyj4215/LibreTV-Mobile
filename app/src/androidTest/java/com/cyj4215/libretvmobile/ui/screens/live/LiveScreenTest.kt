@@ -1,5 +1,6 @@
 package com.cyj4215.libretvmobile.ui.screens.live
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -139,6 +140,31 @@ class LiveScreenTest {
         composeRule.onNodeWithText("重试节目单").performClick()
 
         assertEquals(channel, retried)
+    }
+
+    @Test
+    fun searchFieldAndEmptyState_explainProgramSearchNeedsLoadedEpg() {
+        val channel = channel("CCTV-1")
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveScreen(
+                    state = LiveUiState.Content(
+                        channels = listOf(channel),
+                        groups = listOf("央视"),
+                        sources = emptyList(),
+                        failedSources = 0,
+                        query = "新闻",
+                    ),
+                    visibleChannels = emptyList(),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("搜索频道").assertIsDisplayed()
+        composeRule.onNodeWithText("没有匹配频道").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("换一个分组或关键词。按节目名称搜索前，需先浏览频道加载节目单。")
+            .assertIsDisplayed()
     }
 
     private fun channel(name: String): LiveChannel = LiveChannel(

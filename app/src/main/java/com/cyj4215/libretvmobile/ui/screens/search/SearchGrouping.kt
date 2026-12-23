@@ -12,22 +12,42 @@ data class SearchGroup(
 
 object SearchGrouping {
     fun group(items: List<SearchItem>): List<SearchGroup> {
-        val groups = LinkedHashMap<String, MutableList<SearchItem>>()
+        val groupsByTitle = LinkedHashMap<String, MutableList<TitleGroup>>()
         items.forEach { item ->
-            val key = "${normalizeTitle(item.name)}|${item.year.trim()}"
-            val group = groups.getOrPut(key) { mutableListOf() }
-            val sourceKey = "${item.sourceKey.ifBlank { item.sourceName }}|${item.vodId}"
-            if (group.none { "${it.sourceKey.ifBlank { it.sourceName }}|${it.vodId}" == sourceKey }) {
-                group += item
+            val titleKey = normalizeTitle(item.name)
+            val year = item.year.trim()
+            val titleGroups = groupsByTitle.getOrPut(titleKey) { mutableListOf() }
+            val target = findGroup(titleGroups, year) ?: TitleGroup(year).also { titleGroups += it }
+            if (target.year.isEmpty() && year.isNotEmpty()) {
+                target.year = year
             }
+            target.add(item)
         }
-        return groups.values.map { group ->
-            val preferred = group.first()
+        return groupsByTitle.values.flatten().map { group ->
+            val preferred = group.items.first()
             SearchGroup(
                 title = preferred.name.trim().ifEmpty { "未命名影片" },
                 preferredItem = preferred,
-                sources = group,
+                sources = group.items,
             )
+        }
+    }
+
+    private fun findGroup(groups: List<TitleGroup>, year: String): TitleGroup? {
+        if (groups.isEmpty()) return null
+        if (year.isEmpty()) return groups.first()
+        return groups.firstOrNull { it.year == year }
+            ?: groups.firstOrNull { it.year.isEmpty() }
+    }
+
+    private class TitleGroup(var year: String) {
+        val items = mutableListOf<SearchItem>()
+
+        fun add(item: SearchItem) {
+            val sourceKey = "${item.sourceKey.ifBlank { item.sourceName }}|${item.vodId}"
+            if (items.none { "${it.sourceKey.ifBlank { it.sourceName }}|${it.vodId}" == sourceKey }) {
+                items += item
+            }
         }
     }
 

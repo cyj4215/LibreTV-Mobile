@@ -427,6 +427,7 @@ class PlayerGestureOverlayTest {
         canChangeSpeed: Boolean = true,
         isLive: Boolean = false,
         durationMs: Long = 120_000,
+        errorMessage: String? = null,
     ): Recorder {
         val recorder = Recorder()
         composeRule.setContent {
@@ -453,7 +454,7 @@ class PlayerGestureOverlayTest {
                         },
                 ) {
                     PlayerGestureOverlay(
-                        state = testState(durationMs = durationMs),
+                        state = testState(durationMs = durationMs, errorMessage = errorMessage),
                         canSeek = canSeek,
                         canChangeSpeed = canChangeSpeed,
                         isLive = isLive,
@@ -471,7 +472,24 @@ class PlayerGestureOverlayTest {
         return recorder
     }
 
-    private fun testState(durationMs: Long): PlayerUiState = PlayerUiState(
+    @Test
+    fun errorState_gesturesDoNotTriggerCallbacksOrConsume() {
+        val recorder = setOverlay(errorMessage = "播放失败")
+        composeRule.onNodeWithTag(OVERLAY_TAG).performTouchInput {
+            doubleClick(Offset(width * 0.15f, height * 0.5f))
+            click(center)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertTrue(recorder.seekCalls.isEmpty())
+            assertEquals(0, recorder.playPauseCalls)
+            assertEquals(0, recorder.tapCalls)
+            assertTrue(recorder.consumedEvents.none { it })
+        }
+    }
+
+    private fun testState(durationMs: Long, errorMessage: String? = null): PlayerUiState = PlayerUiState(
         title = "测试视频",
         episodeIndex = 0,
         episodeCount = 1,
@@ -483,7 +501,7 @@ class PlayerGestureOverlayTest {
         speed = 1f,
         aspectMode = AspectMode.FIT,
         controlsVisible = false,
-        errorMessage = null,
+        errorMessage = errorMessage,
     )
 
     private class Recorder {

@@ -3,6 +3,7 @@ package com.cyj4215.libretvmobile.data.transfer
 import com.cyj4215.libretvmobile.data.local.HistoryCodec
 import com.cyj4215.libretvmobile.data.local.LiveSourceCodec
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
+import com.cyj4215.libretvmobile.data.local.RecommendPreferenceCodec
 import com.cyj4215.libretvmobile.data.local.SourceCodec
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.local.WatchlistCodec
@@ -45,6 +46,7 @@ object LocalDataTransferCodec {
                 }.getOrDefault(ThemeMode.PAPER),
                 showLiveTab = root.optBoolean("showLiveTab", false),
                 progress = decodeProgress(root.optJSONObject("progress")),
+                recommendPreference = decodeRecommendPreference(root.opt("recommendPreference")),
             )
         }
     }
@@ -69,6 +71,9 @@ object LocalDataTransferCodec {
         )
         put("themeMode", snapshot.themeMode.name)
         put("showLiveTab", snapshot.showLiveTab)
+        snapshot.recommendPreference?.let { preference ->
+            put("recommendPreference", JSONObject(RecommendPreferenceCodec.encode(preference)))
+        }
         put(
             "progress",
             JSONObject().apply {
@@ -85,6 +90,13 @@ object LocalDataTransferCodec {
             resumeThresholdMs = raw.optLong("resumeThresholdMs", 5_000).coerceAtLeast(0),
         )
     }
+
+    private fun decodeRecommendPreference(raw: Any?): com.cyj4215.libretvmobile.data.api.RecommendPreference? =
+        when (raw) {
+            is JSONObject -> RecommendPreferenceCodec.decode(raw.toString())
+            is String -> RecommendPreferenceCodec.decode(raw)
+            else -> null
+        }
 
     private fun arrayText(root: JSONObject, name: String): String =
         root.optJSONArray(name)?.toString().orEmpty()

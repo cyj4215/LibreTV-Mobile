@@ -153,6 +153,10 @@ class LivePlayerController(
         _state.update { it.copy(controlsVisible = visible) }
     }
 
+    override fun setControlsInteraction(active: Boolean) {
+        _state.update { it.copy(controlsInteractionHeld = active) }
+    }
+
     override fun retryCurrent() {
         retryCurrent(forceProxy = false)
     }
@@ -259,11 +263,18 @@ class LivePlayerController(
     }
 
     private fun handlePlaybackError(error: PlaybackException) {
+        val errorKind = error.toPlaybackErrorKind(mode)
+        if (PlayerFallbackPlanner.shouldFailFast(errorKind)) {
+            showFailure(error, webFallbackAvailable = false)
+            return
+        }
         if (
-            currentRoute?.kind == MediaKind.HLS &&
-            currentRouteWasUnknown &&
-            !progressiveFallbackTried &&
-            !proxyAttempted
+            PlayerFallbackPlanner.shouldTryProgressiveFallback(
+                errorKind = errorKind,
+                isUnknownHlsRoute = currentRoute?.kind == MediaKind.HLS && currentRouteWasUnknown,
+                alreadyTriedProgressive = progressiveFallbackTried,
+                alreadyProxied = proxyAttempted,
+            )
         ) {
             progressiveFallbackTried = true
             showMessage("清单解析失败，正在尝试视频直链")

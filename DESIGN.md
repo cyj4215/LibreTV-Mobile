@@ -1,0 +1,281 @@
+---
+name: LibreTV Mobile
+description: 纸上影单：纸白底、墨黑字、细线与衬线标题的 Android 原生影音客户端；播放器区域为全黑影院。
+colors:
+  paper: "#F4F1E8"
+  ink: "#111111"
+  paper-surface: "#FBFAF6"
+  paper-muted: "#686868"
+  paper-line: "#C8C4BA"
+  paper-variant: "#E7E3D9"
+  paper-outline-variant: "#DDD9CF"
+  paper-container-low: "#F8F5EE"
+  paper-container: "#F2EFE6"
+  paper-container-high: "#ECE8DE"
+  paper-container-highest: "#E5E1D6"
+  paper-dim: "#E9E5DB"
+  paper-tertiary: "#5F5C54"
+  paper-tertiary-container: "#E3DFD5"
+  paper-error-container: "#F6DEDB"
+  ink-background: "#0B0B0B"
+  ink-text: "#F3F1EA"
+  ink-surface: "#141414"
+  ink-muted: "#A6A39B"
+  ink-line: "#2D2D2A"
+  ink-variant: "#20201D"
+  ink-outline-variant: "#3A3935"
+  ink-container-low: "#111110"
+  ink-container: "#171715"
+  ink-container-high: "#1F1E1B"
+  ink-container-highest: "#272622"
+  ink-container-lowest: "#080808"
+  ink-surface-bright: "#32312D"
+  ink-tertiary: "#CFCABC"
+  ink-tertiary-container: "#3B3833"
+  ink-error-container: "#93000A"
+  error-light: "#B3261E"
+  error-dark: "#FFB4AB"
+  player-black: "#000000"
+  player-scrim: "rgba(0, 0, 0, 0.65)"
+  player-panel: "rgba(0, 0, 0, 0.67)"
+  player-muted: "rgba(255, 255, 255, 0.8)"
+  player-track: "rgba(255, 255, 255, 0.13)"
+  player-buffered: "rgba(255, 255, 255, 0.4)"
+  rating-scrim: "rgba(0, 0, 0, 0.65)"
+  banner-scrim: "rgba(0, 0, 0, 0.65)"
+typography:
+  display:
+    fontFamily: "serif"
+  headline:
+    fontFamily: "serif"
+  title-large:
+    fontFamily: "serif"
+  title-medium:
+    fontFamily: "serif"
+  title-small:
+    fontFamily: "serif"
+  body:
+    fontFamily: "sans-serif"
+  label:
+    fontFamily: "sans-serif"
+rounded:
+  xs: "6px"
+  sm: "8px"
+  md: "10px"
+  lg: "12px"
+spacing:
+  xxs: "2px"
+  xs: "4px"
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  xl: "12px"
+  2xl: "16px"
+  3xl: "20px"
+  4xl: "24px"
+  5xl: "28px"
+components:
+  primary-button:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.sm}"
+    padding: "12px 20px"
+  outlined-button:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    padding: "12px 20px"
+  input-field:
+    textColor: "{colors.ink}"
+    rounded: "{rounded.xs}"
+  paper-tabs:
+    textColor: "{colors.ink}"
+  bottom-navigation:
+    backgroundColor: "{colors.paper-surface}"
+    textColor: "{colors.ink}"
+  discover-banner:
+    backgroundColor: "{colors.player-black}"
+    textColor: "#FFFFFF"
+    rounded: "{rounded.lg}"
+  discover-card:
+    backgroundColor: "{colors.paper-variant}"
+    rounded: "{rounded.md}"
+  poster-card:
+    backgroundColor: "{colors.paper-variant}"
+    rounded: "{rounded.md}"
+    width: "132px"
+  detail-poster:
+    rounded: "{rounded.md}"
+    width: "112px"
+    height: "168px"
+  rating-badge:
+    backgroundColor: "{colors.rating-scrim}"
+    textColor: "#FFFFFF"
+    rounded: "{rounded.xs}"
+    padding: "2px 6px"
+  player-top-bar:
+    backgroundColor: "{colors.player-scrim}"
+    textColor: "#FFFFFF"
+    padding: "2px 4px"
+  player-bottom-panel:
+    backgroundColor: "{colors.player-panel}"
+    textColor: "#FFFFFF"
+    padding: "8px 10px"
+  error-card:
+    backgroundColor: "{colors.paper-surface}"
+    textColor: "{colors.error-light}"
+    rounded: "{rounded.md}"
+  dialog-sheet:
+    backgroundColor: "{colors.paper-container-high}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+---
+
+# Design System: LibreTV Mobile
+
+## Overview
+**Creative North Star: "The Paper Cinema / 素纸放映室"**
+
+LibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”当作走进一间黑暗放映室。内容页面停留在纸白底色上：墨黑文字、衬线标题、细分隔线，封面与海报是主要的色彩来源；一旦进入播放器，整屏切换为纯黑影院，白色控件浮在视频之上。两种场域泾渭分明，读者在“阅读片单”与“观看影片”之间切换。
+
+视觉语言保持克制的编辑感：层级来自衬线/无衬线的字体分工、纸切般的控件几何、暖纸容器色阶与细线分区，而不是阴影、渐变或彩色卡片墙。纸白主题为默认，墨黑主题是同等完整的深色方案，二者通过对应的纸/墨 token 成对切换；危险与错误只用警示红点出。
+
+**Key Characteristics:**
+- 纸白底 + 墨黑字的编辑式内容页面，封面/海报提供画面色彩
+- 所有标题级角色（display–titleSmall）使用衬线；正文、标签与按钮使用无衬线
+- Material 3 容器、菜单、弹窗与导航使用完整暖纸色阶，不回退到默认冷紫容器色
+- 纸切几何：动作按钮 8dp、输入/菜单 6dp、卡片/海报 10dp、弹窗/轮播 12dp
+- 平面细线分层，无自定义阴影
+- 纯黑全屏播放器 + 半透明黑控制条与白色控件
+- 单色墨印：错误红只做警示；支持纸上影单、墨黑与跟随系统三个主题选项
+
+## Colors
+单色墨印的纸/墨双主题：纸白是内容页的底色，墨黑承载文字与主操作，灰线负责分区；暖纸容器色阶让卡片、菜单、弹窗与导航指示器融入同一张纸。播放器切回纯黑与白色控制层，红色只做警示。
+
+### Primary
+- **墨黑 Ink** (#111111): 纸白主题的 primary、主要文字色与填充按钮背景；也用于选中的 PaperTabs 下划线与选中态片单按钮。
+- **纸白 Paper** (#F4F1E8): 纸白主题页面背景，同时作为墨黑主色上的反色文字色（填充按钮文字、onPrimary）。
+- **纸切容器 Paper Containers**：primaryContainer 与 secondaryContainer 使用纸影 #E7E3D9，onPrimaryContainer/onSecondaryContainer 使用墨黑，服务于底部导航指示器、选中态与主题容器。
+- **暗色主色 Ink Text** (#F3F1EA): 墨黑主题的 primary、onBackground 与 onSurface，用于深色底上的正文、图标与按钮。
+
+### Neutral
+- **纸面 Paper Surface** (#FBFAF6): 纸白主题的 surface、surfaceContainerLowest 与 surfaceBright，用于底部导航容器、卡片与输入底色。
+- **纸灰 Paper Muted** (#686868): 纸白主题的次要文字、说明、元信息与未选中 tab 文本。
+- **纸线 Paper Line** (#C8C4BA): 纸白主题的 outline、分隔线、未选中轮播指示点与描边按钮边框。
+- **纸影 Paper Variant** (#E7E3D9): 封面/海报占位底色、片名首字兜底底色与选中容器（surfaceVariant）。
+- **暖纸容器阶 Paper Containers**：surfaceContainerLow #F8F5EE、surfaceContainer #F2EFE6、surfaceContainerHigh #ECE8DE、surfaceContainerHighest #E5E1D6、surfaceDim #E9E5DB、outlineVariant #DDD9CF；用于菜单、对话框、卡片、列表分隔与层叠层次，避免 M3 默认冷紫表面。
+- **纸墨辅助色**：tertiary #5F5C54 与 tertiaryContainer #E3DFD5 为暖中性强调；errorContainer #F6DEDB 用于错误容器底色。
+- **暗色底组 Ink Surfaces**: 墨黑主题页面背景 #0B0B0B、surface #141414、surfaceVariant #20201D、outline #2D2D2A、次要文字 #A6A39B，对应纸白主题的纸白/纸面/纸影/纸线/纸灰。
+- **暗色容器阶 Ink Containers**：surfaceContainerLowest #080808、Low #111110、Container #171715、High #1F1E1B、Highest #272622、surfaceBright #32312D、outlineVariant #3A3935；tertiary #CFCABC、tertiaryContainer #3B3833、errorContainer #93000A。
+- **播放器遮罩**: 顶部控制条使用半透明黑 rgba(0, 0, 0, 0.65)（#A6000000），底部控制面板使用 rgba(0, 0, 0, 0.67)（#AA000000）；评分角标使用 0.65 黑，Banner 压暗遮罩使用 0.65 黑。
+- **播放器层次**: 控制条次要文字为白色 0.8（#CCFFFFFF），缓冲进度与轨道为白色 0.4/0.13，主图标与时间文字为纯白；继续观看进度条使用白色前景与 0.5 黑轨道。
+
+### Error
+- **警示红 Error** (#B3261E): 纸白主题的错误文案、HTTP 明文安全警告与失败提示；onError 为白色，errorContainer #F6DEDB 配 onErrorContainer #410E0B。
+- **暗色警示红** (#FFB4AB): 墨黑主题的错误色；onError #690005，errorContainer #93000A 配 onErrorContainer #FFDAD6。
+
+### Named Rules
+**The Ink-on-Paper Rule.** 内容界面只使用纸/墨两族颜色与警示红；正文、标题和主操作由墨黑或纸白表达，封面与海报是内容页唯一的多彩色源。
+
+**The Error-Only Red Rule.** 错误红只用于错误消息、危险提示与 HTTP 警告，不用于装饰、选中态或普通按钮。
+
+**The Warm-Container Rule.** 所有 Material 3 容器、菜单、弹窗、导航指示与卡片都使用纸/墨容器色阶；不向默认冷紫容器色回退，也不用彩色渐变制造层次。
+
+## Typography
+**Display / Body / Label Fonts:** 衬线（serif）用于 displayLarge 到 titleSmall 的全部标题级角色，系统无衬线（sans-serif）用于 bodyLarge 及以下正文、标签与控件。字号、字重、行距与字距继承 Material 3 `Typography()` 默认 type scale，仅覆盖 `fontFamily`。
+
+### Hierarchy
+- **Display** (serif, displayLarge/Medium/Small): 保留的展示级角色，当前页面未直接使用。
+- **Headline** (serif): 页面标题与站点刊头。PaperScaffold 标题使用 headlineMedium，详情页影片标题使用 headlineSmall，“我的”页服务器域名使用 headlineSmall。
+- **Title** (serif, titleLarge/Medium/Small): 分区标题、弹窗标题、卡片标题与列表项标题。PaperSectionHeader 与对话框标题使用 titleLarge；详情小节、Live 频道、片源名称与海报卡/历史条目标题使用 titleMedium 或 titleSmall。
+- **Body** (sans-serif): 正文与元信息。主要说明用 bodyMedium，紧凑元信息用 bodySmall，长文本与输入内容用 bodyLarge。
+- **Label** (sans-serif): 按钮、标签、序号与状态信息，常用 labelLarge/labelMedium/labelSmall；PaperTabs 标签用 labelLarge（选中 SemiBold，未选中 Normal），序号与时间用 labelMedium。
+- **Measure**: 卡片标题与列表行标题最多 2 行、超出省略；元信息通常 1–2 行；不在正文里手写固定字号。
+
+### Named Rules
+**The Serif Title Rule.** 所有标题级角色（display 到 titleSmall）使用衬线字体；正文、说明、标签和按钮一律使用无衬线字体。
+
+**The Scale-Not-Size Rule.** 字号与行高沿用 Material 3 type scale 的角色映射，不逐屏手写字号；层级通过字体角色与颜色区分。
+
+## Layout
+手机优先的单栏结构，无平板/横屏专用布局或 WindowSizeClass 分支。
+
+- **页面框架**: `PaperScaffold` 由顶栏与内容区组成。顶栏横向内边距 20dp、纵向 18dp，标题与副标题间距 5dp，底部以 1dp `outline` 细分隔线收口；内容填满剩余高度。
+- **内容边距**: 发现页网格左右 16dp、上下 12dp；详情/我的/设置等列表左右 20dp；搜索页左右 12dp；播放器控件覆盖层四周 12dp。
+- **节奏**: 区块之间 16–18dp，列表项之间 8–12dp，按钮/标签之间 8dp，紧凑元信息之间 2–6dp。
+- **发现页**: 顶部副标题为“日期 · 服务器”刊头式行；两列固定网格（`LazyVerticalGrid` Fixed(2)），列距 12dp、行距 16dp；顶部 16:9 轮播横跨两列，轮播每 5 秒自动切换；下方海报保持 2:3 比例。来源标签下方默认只显示当前筛选摘要与带图标的“筛选”按钮；展开后各筛选组以可换行的 `PaperTabFlow` 呈现，并通过展开动画出现，不把选项隐藏在横向滚动里。
+- **详情页**: 顶部 112×168dp 海报与信息列并排，间距 16dp；内容区 20dp 内边距、18dp 垂直间距；简介是顶部分隔线引出的小节（标题 titleMedium + 正文 + 展开/收起）；剧集按每行 4 列的纸切按钮网格惰性渲染；主播放入口为末尾全宽填充按钮。
+- **我的页**: 单列 `LazyColumn`；服务器域名以 headlineSmall 衬线刊头 + 1dp 细线呈现版本信息；片源管理、直播源、设置与底边栏开关作为“管理”区紧随其后；继续观看为横向滚动 `PosterCard` 行（宽 132dp）；播放历史每行以细分隔线收口。
+- **列表行**: 可选 28dp 宽序号列，标题与元信息上下排列，行内纵向 12dp；底部 1dp 分隔线为 outline 65% 透明度。
+- **二级页顶栏**: 详情、片源管理、设置、直播源统一使用 `PaperScaffold` 的 `leading` 返回槽位，标题为 headlineMedium 衬线并带 heading 语义，底部分隔线与顶级页一致。
+- **底部导航**: 固定在底部 `NavigationBar`，上沿一条 1dp outline 细线；容器纸面、无 tonal elevation，选中项使用实心图标、secondaryContainer 指示器与 SemiBold 标签；标签为发现、搜索、可选直播、我的；直播入口默认隐藏，由“我的 → 底边栏”控制。
+- **弹窗**: 使用 Material `Dialog`/`AlertDialog` 与暖纸容器色；标题 titleLarge 衬线；剧集/来源/频道列表最大高度 420dp；剧集网格自适应 64dp 最小列宽、8dp 间距。
+- **播放器**: 全屏 `Box` 纯黑；顶部与底部控制条分别贴近上下边缘，视频区域按画面比例模式居中或填满；播放中控制层 3 秒无操作自动隐藏。
+
+## Elevation & Depth
+界面是平面的：代码中没有自定义 `shadow` 或 elevation。层级由纸白/纸面/暖纸容器色阶的底色差、墨色文字层级和 1dp 细分隔线表达；对话框、下拉菜单与卡片使用覆盖全部角色的暖纸容器色而非 Material 默认冷紫表面。播放器不使用投影或模糊，而以两级半透明黑遮罩把控件从视频画面上托起。
+
+**Shadow Vocabulary:** 无自定义阴影（none）。
+
+**The Flat Paper Rule.** 内容页不使用自定义阴影；层级靠纸白/纸面/容器底色差、文字层级与 1dp 细分隔线表达，每个分区由标题或水平细线分隔。
+
+**The Cinema Black Rule.** 播放器整页纯黑满屏，控制层以半透明黑遮罩叠在视频上；播放器内不使用纸张底色。
+
+## Shapes
+圆角克制在 6–12dp，并按控件层级固定：输入框/菜单/评分角标 6dp（extraSmall），纸切动作按钮与搜索按钮 8dp（small），卡片/海报/剧集格/详情封面 10dp（medium），弹窗/底部面板/轮播容器 12dp（large/extraLarge）。图片容器统一裁剪，封面按 2:3、Banner 按 16:9 裁切。圆形只用于轮播指示点与开关；底部导航的胶囊指示器沿用 Material 3 平台约定。
+
+**The Soft-Corner Rule.** 纸面控件只取 6–12dp 的克制档位；按钮使用 8dp 纸切圆角而非全圆角药丸，圆形只用于轮播指示点、开关与平台导航指示器。
+
+## Components
+**PaperScaffold（页面框架）** — 编辑页头加细线收口。顶栏为标题（headlineMedium 衬线，带 `heading()` 语义）+ 可选副标题（bodyMedium 纸灰）+ 可选前置/动作插槽，底部 1dp `outline` 分隔；内容直接承接在分隔线下，背景为页面底色。二级页面用 `leading` 放“返回”并复用同一顶栏。
+
+**PaperSectionHeader（分区标题）** — 列表页的章节起手式。左侧可选序号（labelMedium 纸灰），标题用 titleLarge 衬线并占据剩余宽度（带 `heading()` 语义），右侧放 TextButton 动作（如“清空”“管理”“刷新”）；上下 12dp 留白。
+
+**PaperListRow（列表行）** — 历史、片源与设置列表的标准行。标题（titleMedium 衬线，最多 2 行省略）在上、元信息（bodySmall 纸灰，最多 2 行省略）在下，可选 28dp 序号列与右侧文字动作；整行可点击时合并语义，底部 1dp 分隔线为 outline 65%。
+
+**PaperTabs（文本标签）** — 无胶囊的编辑式标签栏。横向滚动，标签为 TextButton + labelLarge，并暴露 selected 语义；选中态文字为 SemiBold 墨色并在下方显示 28×2dp 墨色短线，未选中为 Normal 纸灰；间距 4dp。用于发现页来源、设置页主题、直播分组等。可换行的 `PaperTabFlow` 共用同一标签样式，用于展开后的筛选组，确保全部选项可见。
+
+**PaperButton / PaperOutlinedButton（纸切动作）** — 全应用动作按钮的统一入口。`PaperButton` 使用墨黑/主题 primary 底与 onPrimary 字，`PaperOutlinedButton` 使用 1dp outline 线与 primary 字（破坏性动作传 error 色）；二者均为 8dp 纸切圆角、横向 20dp/纵向 12dp 内边距（剧集格等密集场景可传 8dp），视觉高度 44dp，保留 48dp 触控目标。不再使用 Material 默认全圆角药丸按钮。搜索框“搜索”、片源对话框确认、设置退出登录、播放器剧集格与来源切换、空态/错误重试均使用它们。
+
+**Inputs & Search（输入与搜索）** — `OutlinedTextField` 使用 6dp 圆角与 outline 发丝边；服务器地址、访问密码、搜索片名带无描述装饰图标（Language / Lock / Search），搜索主操作是紧凑的 `PaperButton`。错误/警示文案用 bodySmall 并可为警示红。
+
+**状态组件（Loading / Empty / Error）** — 全应用统一使用 `PaperLoadingState`（居中环形进度 + bodyMedium 纸灰说明）、`PaperEmptyState`（titleMedium 衬线标题 + bodyMedium 纸灰说明 + 可选 `PaperOutlinedButton` 动作）与 `PaperErrorState`（警示红文案 + `PaperOutlinedButton` 重试按钮）；旧 `ErrorState`/`LoadingState` 已移除。空态与错误都必须给出下一步文字或动作，设置加载失败同样提供“重试”。
+
+**DiscoverBanner（发现页轮播）** — 16:9 圆角 12dp 的 pager；封面只加载一次并铺满，叠 0.65 黑遮罩；左侧白色标题（titleMedium 衬线）、白色 80% 透明度的类型/评分元信息与带 1dp 55% 白描边的 8dp 纸切“搜索片源 ›”标签；未选中的圆点 6dp、当前页 8dp。整张卡片是一个合并语义的可点击目标（Button 角色、onClickLabel“搜索片源”），不再嵌套第二个按钮。
+
+**DiscoverCard（发现页海报卡）** — 纸面占位的 2:3 海报（10dp 圆角），右上角 0.65 黑底评分角标（6dp 圆角、labelMedium 白字）；下方标题 titleMedium 衬线（最多 2 行）与 bodySmall 纸灰元信息（类型 · 评分）。整卡可点击并按片名搜索，始终写明“点击按片名搜索片源”。
+
+**PosterCard（继续观看卡）** — 宽 132dp 的 2:3 封面卡，10dp 圆角裁剪；底部叠 3dp 进度条（白色进度 + 0.5 黑轨道），标题 titleMedium 衬线，可选副标题 bodySmall 纸灰位于海报下方；用于“我的 → 继续观看与片单”横向行。
+
+**Detail（详情页）** — `PaperScaffold` “资源详情”顶栏；内容由 112×168dp 海报、影片标题（headlineSmall 衬线）、来源名（bodyMedium primary）与元信息（bodySmall 纸灰）组成；简介为顶部分隔线引出的独立小节；片单状态行使用 `PaperButton`/`PaperOutlinedButton`，其他来源用文字按钮打开来源弹窗，剧集为每行 4 列的 `PaperOutlinedButton` 惰性网格。
+
+**Dialog / Sheet（弹窗与选择面板）** — 剧集面板、来源面板、频道面板均为 Material `Dialog` + `Card`，表面使用暖纸容器色；标题 titleLarge 衬线，内容区 padding 16dp、项目间距 12dp；列表行 8dp 横向内边距、12dp 纵向内边距、点击态与语义描述；当前项以文字标注或高亮。`ConfirmDialog` 标题为 titleLarge 衬线。
+
+**Player 控制层（VodControls / LiveControls）** — 覆盖在纯黑画面上的两层半透明黑面板：顶栏 0.65 黑（#A6000000）、4dp 横向/2dp 纵向内边距，含白色“返回” TextButton、白色 titleMedium 衬线标题与 0.8 白色画质标签；底部面板 0.67 黑、10dp 横向/8dp 纵向内边距，含进度条（缓冲 0.4 白、轨道 0.13 白）、时间行、主要操作行（播放/暂停图标按钮、上集/下集、选集、倍速、画面比例）与“更多”菜单（旋转、小窗，按需显示“网页兼容播放”）。倍速/画面比例/更多菜单展开期间通过交互保持状态暂停自动隐藏；错误卡片显示时手势层不接收播放手势。直播面板额外显示“正在播出 / 接下来”节目文字；错误时显示 `PlayerErrorCard`（暖纸容器卡片、警示红消息、主/次动作按钮与“更多”菜单）。
+
+**NavigationBar（底部导航）** — Material 3 底部导航，上沿 1dp outline 细线、容器为纸面且 tonalElevation 为 0；图标在选中时切换为 Filled，未选中为 Outlined；指示器使用暖纸 secondaryContainer，选中标签 SemiBold；标签为发现/搜索/直播/我的；直播项由偏好控制显隐，非顶级页面不显示底部导航。
+
+**我的页刊头（Profile Server）** — 站点域名使用 headlineSmall 衬线作为刊头，下接 1dp outline 细线与版本/App 信息；其下“管理”区使用 PaperListRow，历史行以 65% outline 细线收口。
+
+**关于与许可（Settings）** — 设置页底部提供“关于与许可”卡片：版本号、非官方声明、隐私摘要、GPL-3.0 与 LibreTV/DpadTV 致谢；其下是“账户”区与错误色描边的 `PaperOutlinedButton` 退出登录按钮。
+
+**The Thin-Rule Component Rule.** 列表行与页面头部以细分隔线收口；主要操作使用 `PaperButton` 纸切填充按钮，次要操作使用 `PaperOutlinedButton` 或 TextButton，破坏性操作必须经过确认对话框。
+
+## Do's and Don'ts
+### Do:
+- **Do** 在内容页使用纸白背景、墨黑文字与暖纸容器色阶，让封面与海报承担画面彩色。
+- **Do** 所有标题级角色使用衬线，正文、标签与按钮使用无衬线，并沿用 Material 3 type scale 的角色。
+- **Do** 主要操作用 `PaperButton`（8dp 纸切填充），次要操作用 `PaperOutlinedButton`/TextButton；删除、清空等操作走 ConfirmDialog。
+- **Do** 让 Material 容器、菜单、弹窗、卡片与导航使用完整暖纸色阶，避免任何默认冷紫表面。
+- **Do** 空态、加载与错误都给出明确文案和可执行动作（重试、去配置片源、换源等）。
+- **Do** 在“我的”与列表页保持编辑式排版：站点刊头、区块标题带动作时左右对齐，列表行为“标题 + 元信息”两级；管理入口放在可增长的历史/片单之前。
+- **Do** 播放器使用纯黑底、白色图标文字与半透明黑控制条（顶栏 0.65 黑、底部面板 0.67 黑）；菜单展开时保持控制层可见。
+- **Do** 为封面与海报提供占位底色与片名首字兜底，图片加载失败时不留空白或裂图；长剧集列表按行惰性渲染，筛选选项用换行标签而非隐藏滚动。
+
+### Don't:
+- **Don't** 使用渐变、玻璃拟态、彩色卡片墙、霓虹色或大面积投影。
+- **Don't** 把错误红用于普通按钮、选中指示或装饰。
+- **Don't** 在内容页使用播放器的纯黑背景或白色控制条样式，也不要把纸张主题带进播放器画面；错误卡片显示时不要让播放手势继续生效。
+- **Don't** 为正文、按钮和标签使用衬线字体。
+- **Don't** 使用 Material 默认药丸按钮或默认冷紫容器色，也不要在内容区发明超过 12dp 的装饰性圆角或卡片堆叠阴影。
+- **Don't** 用颜色或图标替代关键操作的中文文字标签。

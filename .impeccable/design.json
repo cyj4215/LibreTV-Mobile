@@ -1,0 +1,871 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T16:46:52Z",
+  "title": "Design System: LibreTV Mobile",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "纸白",
+        "canonical": "#F4F1E8",
+        "tonalRamp": [
+          "#262218",
+          "#534828",
+          "#7c6c3b",
+          "#a6904f",
+          "#bdab75",
+          "#d1c49e",
+          "#e5ddc8",
+          "#f5f4ef"
+        ],
+        "purpose": "纸白背景"
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "墨黑",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "墨黑主色/正文"
+      },
+      "paper-surface": {
+        "role": "neutral",
+        "displayName": "纸面",
+        "canonical": "#FBFAF6",
+        "tonalRamp": [
+          "#262317",
+          "#554b26",
+          "#7f7138",
+          "#a9974b",
+          "#c0b172",
+          "#d3c89c",
+          "#e6e0c7",
+          "#f5f4ef"
+        ],
+        "purpose": "纸面容器"
+      },
+      "paper-muted": {
+        "role": "neutral",
+        "displayName": "纸灰",
+        "canonical": "#686868",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "纸灰次要文字"
+      },
+      "paper-line": {
+        "role": "neutral",
+        "displayName": "纸线",
+        "canonical": "#C8C4BA",
+        "tonalRamp": [
+          "#21201c",
+          "#444036",
+          "#666051",
+          "#88806d",
+          "#a59e8d",
+          "#c0bbb0",
+          "#dbd8d2",
+          "#f3f3f1"
+        ],
+        "purpose": "纸线描边/分隔"
+      },
+      "paper-variant": {
+        "role": "neutral",
+        "displayName": "纸影",
+        "canonical": "#E7E3D9",
+        "tonalRamp": [
+          "#23211a",
+          "#4b432f",
+          "#716547",
+          "#96865f",
+          "#b0a382",
+          "#c8bfa7",
+          "#dfdacd",
+          "#f4f3f0"
+        ],
+        "purpose": "纸影占位底色"
+      },
+      "paper-outline-variant": {
+        "role": "neutral",
+        "displayName": "纸线浅",
+        "canonical": "#DDD9CF",
+        "tonalRamp": [
+          "#22201b",
+          "#484233",
+          "#6b634c",
+          "#8f8366",
+          "#aaa088",
+          "#c4bdab",
+          "#ddd9cf",
+          "#f4f3f1"
+        ],
+        "purpose": "详情/海报复述与浅分隔线（outlineVariant）。"
+      },
+      "paper-container-low": {
+        "role": "neutral",
+        "displayName": "纸面低层",
+        "canonical": "#F8F5EE",
+        "tonalRamp": [
+          "#272216",
+          "#574724",
+          "#826b36",
+          "#ad8f47",
+          "#c4aa6e",
+          "#d5c49a",
+          "#e7ddc5",
+          "#f6f4ef"
+        ],
+        "purpose": "表层容器/卡片低层底色（surfaceContainerLow）。"
+      },
+      "paper-container": {
+        "role": "neutral",
+        "displayName": "纸面中层",
+        "canonical": "#F2EFE6",
+        "tonalRamp": [
+          "#252218",
+          "#51472a",
+          "#796a3f",
+          "#a18e54",
+          "#b9a979",
+          "#cec3a1",
+          "#e3ddc9",
+          "#f5f4f0"
+        ],
+        "purpose": "菜单与容器中层底色（surfaceContainer）。"
+      },
+      "paper-container-high": {
+        "role": "neutral",
+        "displayName": "纸面高层",
+        "canonical": "#ECE8DE",
+        "tonalRamp": [
+          "#242119",
+          "#4e442d",
+          "#756643",
+          "#9b8959",
+          "#b4a57e",
+          "#cbc0a4",
+          "#e1dbcb",
+          "#f4f3f0"
+        ],
+        "purpose": "对话框与浮层底色（surfaceContainerHigh）。"
+      },
+      "paper-container-highest": {
+        "role": "neutral",
+        "displayName": "纸面最高层",
+        "canonical": "#E5E1D6",
+        "tonalRamp": [
+          "#23211a",
+          "#4b442f",
+          "#706547",
+          "#96875f",
+          "#b0a482",
+          "#c8bfa8",
+          "#dfdacd",
+          "#f4f3f0"
+        ],
+        "purpose": "重点卡片/嵌套容器底色（surfaceContainerHighest）。"
+      },
+      "paper-dim": {
+        "role": "neutral",
+        "displayName": "纸面暗层",
+        "canonical": "#E9E5DB",
+        "tonalRamp": [
+          "#23211a",
+          "#4c442e",
+          "#726546",
+          "#98875d",
+          "#b2a480",
+          "#c9bfa6",
+          "#e0dacc",
+          "#f4f3f0"
+        ],
+        "purpose": "纸白主题的 surfaceDim。"
+      },
+      "paper-tertiary": {
+        "role": "neutral",
+        "displayName": "纸墨辅助",
+        "canonical": "#5F5C54",
+        "tonalRamp": [
+          "#201f1d",
+          "#413f39",
+          "#615e56",
+          "#827e73",
+          "#9f9c93",
+          "#bcbab3",
+          "#d9d7d4",
+          "#f3f2f2"
+        ],
+        "purpose": "暖中性 tertiary 文字/图标。"
+      },
+      "paper-tertiary-container": {
+        "role": "neutral",
+        "displayName": "纸墨辅助容器",
+        "canonical": "#E3DFD5",
+        "tonalRamp": [
+          "#23201b",
+          "#494231",
+          "#6e6449",
+          "#938562",
+          "#ada285",
+          "#c6bea9",
+          "#dedace",
+          "#f4f3f1"
+        ],
+        "purpose": "暖中性 tertiaryContainer。"
+      },
+      "paper-error-container": {
+        "role": "neutral",
+        "displayName": "错误容器（纸）",
+        "canonical": "#F6DEDB",
+        "tonalRamp": [
+          "#2b1513",
+          "#622118",
+          "#933125",
+          "#c44131",
+          "#d6695c",
+          "#e2968d",
+          "#efc3be",
+          "#f7eeed"
+        ],
+        "purpose": "错误/警示容器底色。"
+      },
+      "ink-background": {
+        "role": "neutral",
+        "displayName": "墨黑底",
+        "canonical": "#0B0B0B",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "墨黑暗色背景"
+      },
+      "ink-text": {
+        "role": "primary",
+        "displayName": "墨黑正文色",
+        "canonical": "#F3F1EA",
+        "tonalRamp": [
+          "#242219",
+          "#4e462d",
+          "#756a43",
+          "#9c8d59",
+          "#b5a87d",
+          "#cbc2a4",
+          "#e1dccb",
+          "#f5f4f0"
+        ],
+        "purpose": "墨黑正文/主色"
+      },
+      "ink-surface": {
+        "role": "neutral",
+        "displayName": "墨黑表面",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "墨黑表面"
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "墨黑次要文字",
+        "canonical": "#A6A39B",
+        "tonalRamp": [
+          "#201f1d",
+          "#413f3a",
+          "#615e56",
+          "#827e73",
+          "#9f9c93",
+          "#bcb9b3",
+          "#d9d7d4",
+          "#f3f2f2"
+        ],
+        "purpose": "墨黑次要文字"
+      },
+      "ink-line": {
+        "role": "neutral",
+        "displayName": "墨黑描边",
+        "canonical": "#2D2D2A",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#3f3f3b",
+          "#5f5f59",
+          "#7f7f76",
+          "#9d9d95",
+          "#babab5",
+          "#d8d8d5",
+          "#f3f3f2"
+        ],
+        "purpose": "墨黑描边"
+      },
+      "ink-variant": {
+        "role": "neutral",
+        "displayName": "墨黑占位底色",
+        "canonical": "#20201D",
+        "tonalRamp": [
+          "#20201e",
+          "#40403a",
+          "#606057",
+          "#808074",
+          "#9e9e94",
+          "#bbbbb4",
+          "#d8d8d4",
+          "#f3f3f2"
+        ],
+        "purpose": "墨黑占位底色"
+      },
+      "ink-outline-variant": {
+        "role": "neutral",
+        "displayName": "墨黑浅线",
+        "canonical": "#3A3935",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#403f3a",
+          "#605e58",
+          "#807e75",
+          "#9e9c94",
+          "#bbbab4",
+          "#d8d7d4",
+          "#f3f2f2"
+        ],
+        "purpose": "墨黑主题的浅分隔线（outlineVariant）。"
+      },
+      "ink-container-low": {
+        "role": "neutral",
+        "displayName": "墨黑低层",
+        "canonical": "#111110",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#3f3f3b",
+          "#5f5f59",
+          "#7e7e77",
+          "#9c9c96",
+          "#babab5",
+          "#d7d7d5",
+          "#f3f3f2"
+        ],
+        "purpose": "墨黑主题 surfaceContainerLow。"
+      },
+      "ink-container": {
+        "role": "neutral",
+        "displayName": "墨黑容器",
+        "canonical": "#171715",
+        "tonalRamp": [
+          "#20201e",
+          "#40403a",
+          "#606058",
+          "#808075",
+          "#9e9e94",
+          "#bbbbb4",
+          "#d8d8d4",
+          "#f3f3f2"
+        ],
+        "purpose": "墨黑主题 surfaceContainer。"
+      },
+      "ink-container-high": {
+        "role": "neutral",
+        "displayName": "墨黑高层",
+        "canonical": "#1F1E1B",
+        "tonalRamp": [
+          "#201f1d",
+          "#413f39",
+          "#625f55",
+          "#837f72",
+          "#a09d92",
+          "#bdbab3",
+          "#d9d8d3",
+          "#f3f3f2"
+        ],
+        "purpose": "墨黑主题 surfaceContainerHigh（弹窗/浮层）。"
+      },
+      "ink-container-highest": {
+        "role": "neutral",
+        "displayName": "墨黑最高层",
+        "canonical": "#272622",
+        "tonalRamp": [
+          "#201f1d",
+          "#414039",
+          "#626056",
+          "#837f72",
+          "#a09d92",
+          "#bcbbb3",
+          "#d9d8d3",
+          "#f3f3f2"
+        ],
+        "purpose": "墨黑主题 surfaceContainerHighest。"
+      },
+      "ink-container-lowest": {
+        "role": "neutral",
+        "displayName": "墨黑最低层",
+        "canonical": "#080808",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "墨黑主题 surfaceContainerLowest。"
+      },
+      "ink-surface-bright": {
+        "role": "neutral",
+        "displayName": "墨黑亮面",
+        "canonical": "#32312D",
+        "tonalRamp": [
+          "#201f1e",
+          "#403f3a",
+          "#615f57",
+          "#817e74",
+          "#9e9c94",
+          "#bbbab4",
+          "#d8d7d4",
+          "#f3f3f2"
+        ],
+        "purpose": "墨黑主题 surfaceBright。"
+      },
+      "ink-tertiary": {
+        "role": "neutral",
+        "displayName": "墨黑辅助色",
+        "canonical": "#CFCABC",
+        "tonalRamp": [
+          "#22201b",
+          "#474233",
+          "#6b634d",
+          "#8f8466",
+          "#aaa188",
+          "#c3bdac",
+          "#ddd9cf",
+          "#f4f3f1"
+        ],
+        "purpose": "墨黑主题暖中性 tertiary。"
+      },
+      "ink-tertiary-container": {
+        "role": "neutral",
+        "displayName": "墨黑辅助容器",
+        "canonical": "#3B3833",
+        "tonalRamp": [
+          "#201f1d",
+          "#423e39",
+          "#625d55",
+          "#837d71",
+          "#a09b92",
+          "#bdb9b2",
+          "#d9d7d3",
+          "#f3f2f2"
+        ],
+        "purpose": "墨黑主题 tertiaryContainer。"
+      },
+      "ink-error-container": {
+        "role": "neutral",
+        "displayName": "错误容器（墨）",
+        "canonical": "#93000A",
+        "tonalRamp": [
+          "#320b0d",
+          "#7a0008",
+          "#b8000c",
+          "#f50011",
+          "#ff3341",
+          "#ff707a",
+          "#ffadb3",
+          "#fbeaeb"
+        ],
+        "purpose": "墨黑主题 errorContainer。"
+      },
+      "error-light": {
+        "role": "error",
+        "displayName": "警示红",
+        "canonical": "#B3261E",
+        "tonalRamp": [
+          "#2d1210",
+          "#691612",
+          "#9d211a",
+          "#d22d23",
+          "#e25850",
+          "#eb8a85",
+          "#f3bcb9",
+          "#f8edec"
+        ],
+        "purpose": "警示红"
+      },
+      "error-dark": {
+        "role": "error",
+        "displayName": "暗色警示红",
+        "canonical": "#FFB4AB",
+        "tonalRamp": [
+          "#320f0b",
+          "#7a0d00",
+          "#b81400",
+          "#f51a00",
+          "#ff4933",
+          "#ff8070",
+          "#ffb6ad",
+          "#fbecea"
+        ],
+        "purpose": "暗色警示红"
+      },
+      "player-black": {
+        "role": "neutral",
+        "displayName": "播放器纯黑",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "播放器纯黑"
+      },
+      "player-scrim": {
+        "role": "neutral",
+        "displayName": "播放器顶栏遮罩",
+        "canonical": "rgba(0, 0, 0, 0.65)",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "播放器顶栏遮罩"
+      },
+      "player-panel": {
+        "role": "neutral",
+        "displayName": "播放器底部面板",
+        "canonical": "rgba(0, 0, 0, 0.67)",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "播放器底部面板遮罩"
+      },
+      "player-muted": {
+        "role": "neutral",
+        "displayName": "播放器次要文字",
+        "canonical": "rgba(255, 255, 255, 0.8)",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "播放器次要文字"
+      },
+      "player-track": {
+        "role": "neutral",
+        "displayName": "播放器进度轨道",
+        "canonical": "rgba(255, 255, 255, 0.13)",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "播放器进度轨道"
+      },
+      "player-buffered": {
+        "role": "neutral",
+        "displayName": "播放器缓冲进度",
+        "canonical": "rgba(255, 255, 255, 0.4)",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "播放器缓冲进度"
+      },
+      "rating-scrim": {
+        "role": "neutral",
+        "displayName": "评分角标遮罩",
+        "canonical": "rgba(0, 0, 0, 0.65)",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "评分角标底色"
+      },
+      "banner-scrim": {
+        "role": "neutral",
+        "displayName": "Banner 压暗遮罩",
+        "canonical": "rgba(0, 0, 0, 0.65)",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ],
+        "purpose": "Banner 压暗遮罩"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "展示级衬线角色，当前页面未直接使用。"
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "衬线页面标题：PaperScaffold headlineMedium 与详情页影片 headlineSmall。"
+      },
+      "title-large": {
+        "displayName": "Title Large",
+        "purpose": "衬线区块/对话框标题（titleLarge）。"
+      },
+      "title-medium": {
+        "displayName": "Title Medium",
+        "purpose": "衬线小节、海报卡/列表项与播放器标题（titleMedium）。"
+      },
+      "title-small": {
+        "displayName": "Title Small",
+        "purpose": "衬线紧凑条目与列表标题（titleSmall）。"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "无衬线正文与元信息（bodyLarge/Medium/Small）。"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "无衬线按钮、标签与状态（labelLarge/Medium/Small）。"
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "controls-auto-hide",
+        "value": "3000ms",
+        "purpose": "播放中控制层 3 秒无操作后自动隐藏。"
+      },
+      {
+        "name": "banner-auto-advance",
+        "value": "5000ms",
+        "purpose": "发现页轮播自动切换间隔（可配置，默认 5 秒）。"
+      },
+      {
+        "name": "default-material-transition",
+        "value": "Material 3 default",
+        "purpose": "未定义自定义动画曲线，过渡沿用 Compose/Material 3 默认行为。"
+      },
+      {
+        "name": "filter-reveal",
+        "value": "expandVertically + fadeIn / shrinkVertically + fadeOut",
+        "purpose": "发现页筛选展开与收起的过渡（Compose 默认弹簧/淡入淡出，遵循系统动画时长设置）。"
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "primary-button",
+      "description": "墨黑填充、纸白文字的主要操作按钮；8dp 纸切圆角，视觉高度 44px，触控目标 48dp。",
+      "html": "<button class=\"ds-btn-primary\">连接服务器</button>",
+      "css": ".ds-btn-primary { background: #111111; color: #F4F1E8; border: none; border-radius: 8px; padding: 12px 20px; font: 500 14px/20px sans-serif; cursor: pointer; transition: opacity 0.15s ease; } .ds-btn-primary:hover { opacity: 0.82; } .ds-btn-primary:focus-visible { outline: 2px solid #111111; outline-offset: 2px; } .ds-btn-primary:active { opacity: 0.68; } .ds-btn-primary:disabled { opacity: 0.38; cursor: not-allowed; }"
+    },
+    {
+      "name": "Outlined Button",
+      "kind": "button",
+      "refersTo": "outlined-button",
+      "description": "1dp 墨线描边的次要/危险动作按钮；8dp 纸切圆角，支持 error 色文字。",
+      "html": "<button class=\"ds-btn-outlined\">重试</button>",
+      "css": ".ds-btn-outlined { background: transparent; color: #111111; border: 1px solid #C8C4BA; border-radius: 8px; padding: 12px 20px; font: 500 14px/20px sans-serif; cursor: pointer; transition: background 0.15s ease; } .ds-btn-outlined:hover { background: rgba(17, 17, 17, 0.06); } .ds-btn-outlined:focus-visible { outline: 2px solid #111111; outline-offset: 2px; } .ds-btn-outlined:active { background: rgba(17, 17, 17, 0.12); } .ds-btn-outlined:disabled { color: #686868; border-color: #C8C4BA; cursor: not-allowed; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Material 3 描边输入框：服务器地址、搜索词与片源配置。",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">服务器地址</span><input class=\"ds-input\" type=\"url\" value=\"https://tv.example.com\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; width: 280px; } .ds-field-label { color: #686868; font: 500 12px/16px sans-serif; } .ds-input { background: #F4F1E8; color: #111111; border: 1px solid #C8C4BA; border-radius: 6px; padding: 12px 12px; font: 400 16px/24px sans-serif; outline: none; } .ds-input:hover { border-color: #111111; } .ds-input:focus-visible { border: 2px solid #111111; padding: 11px 11px; } .ds-input:disabled { color: #686868; background: #E7E3D9; }"
+    },
+    {
+      "name": "Paper Tabs",
+      "kind": "nav",
+      "refersTo": "paper-tabs",
+      "description": "无胶囊的编辑式文本标签，选中项 SemiBold 墨色 + 28×2px 墨黑短线，未选中 Normal 纸灰。",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-active\" role=\"tab\" aria-selected=\"true\">豆瓣热门</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">豆瓣榜单</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">新番放送</button></div>",
+      "css": ".ds-tabs { display: flex; gap: 4px; background: #F4F1E8; padding: 4px 0; } .ds-tab { position: relative; background: transparent; border: none; color: #686868; padding: 10px 12px 12px; font: 500 14px/20px sans-serif; cursor: pointer; } .ds-tab:hover { color: #111111; } .ds-tab:focus-visible { outline: 2px solid #111111; outline-offset: 2px; border-radius: 4px; } .ds-tab:active { color: #111111; opacity: 0.7; } .ds-tab-active { color: #111111; font-weight: 600; } .ds-tab-active::after { content: \"\"; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: 28px; height: 2px; background: #111111; }"
+    },
+    {
+      "name": "Bottom Navigation",
+      "kind": "nav",
+      "refersTo": "bottom-navigation",
+      "description": "Material 3 底部导航：上沿 1px 纸线、纸面容器、暖纸 secondaryContainer 指示器，选中项实心图标与 SemiBold 标签。",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-nav-item-active\" href=\"#\"><span class=\"ds-nav-pill\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z\"/></svg></span><span>发现</span></a><a class=\"ds-nav-item\" href=\"#\"><span class=\"ds-nav-pill\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-4-4\"/></svg></span><span>搜索</span></a><a class=\"ds-nav-item\" href=\"#\"><span class=\"ds-nav-pill\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c0-4 4-6 8-6s8 2 8 6\"/></svg></span><span>我的</span></a></nav>",
+      "css": ".ds-nav { display: flex; background: #FBFAF6; border-top: 1px solid #C8C4BA; padding: 8px 0; width: 300px; } .ds-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #686868; text-decoration: none; font: 500 12px/16px sans-serif; padding: 4px 0; } .ds-nav-item:hover { color: #111111; } .ds-nav-item:focus-visible { outline: 2px solid #111111; outline-offset: -2px; border-radius: 8px; } .ds-nav-item:active { opacity: 0.7; } .ds-nav-item-active { color: #111111; font-weight: 600; } .ds-nav-pill { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 30px; border-radius: 999px; } .ds-nav-item-active .ds-nav-pill { background: #E7E3D9; }"
+    },
+    {
+      "name": "Discover Card",
+      "kind": "card",
+      "refersTo": "discover-card",
+      "description": "发现页 2:3 海报卡：纸影占位、右上评分角标、标题与类型/评分元信息。",
+      "html": "<a class=\"ds-discover-card\" href=\"#\"><div class=\"ds-discover-poster\"><span class=\"ds-rating\">8.4</span></div><div class=\"ds-discover-title\">示例影片标题</div><div class=\"ds-discover-meta\">电影 · 豆瓣 8.4</div></a>",
+      "css": ".ds-discover-card { display: block; width: 170px; text-decoration: none; } .ds-discover-poster { position: relative; aspect-ratio: 2 / 3; background: #E7E3D9; border-radius: 10px; overflow: hidden; } .ds-rating { position: absolute; top: 8px; right: 8px; background: rgba(0, 0, 0, 0.65); color: #FFFFFF; border-radius: 6px; padding: 2px 6px; font: 500 12px/16px sans-serif; } .ds-discover-title { margin: 8px 2px 0; color: #111111; font: 500 16px/22px serif; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .ds-discover-meta { margin: 3px 2px 0; color: #686868; font: 400 12px/16px sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-discover-card:hover .ds-discover-poster { opacity: 0.9; } .ds-discover-card:focus-visible { outline: 2px solid #111111; outline-offset: 2px; border-radius: 10px; } .ds-discover-card:active .ds-discover-poster { opacity: 0.8; }"
+    },
+    {
+      "name": "Poster Card",
+      "kind": "card",
+      "refersTo": "poster-card",
+      "description": "继续观看横向卡片：132px 宽 2:3 封面、底部 3px 进度条与标题/副标题。",
+      "html": "<a class=\"ds-poster-card\" href=\"#\"><div class=\"ds-poster-cover\"><div class=\"ds-poster-progress\"><span style=\"width: 42%\"></span></div></div><div class=\"ds-poster-title\">示例影片标题</div><div class=\"ds-poster-meta\">看到 42%</div></a>",
+      "css": ".ds-poster-card { display: block; width: 132px; text-decoration: none; } .ds-poster-cover { position: relative; aspect-ratio: 2 / 3; background: #E7E3D9; border-radius: 10px; overflow: hidden; } .ds-poster-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, 0.5); } .ds-poster-progress span { display: block; height: 3px; background: #FFFFFF; } .ds-poster-title { margin: 8px 10px 0; color: #111111; font: 500 16px/22px serif; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .ds-poster-meta { margin: 4px 10px 0; color: #686868; font: 400 12px/16px sans-serif; } .ds-poster-card:hover .ds-poster-cover { opacity: 0.9; } .ds-poster-card:focus-visible { outline: 2px solid #111111; outline-offset: 2px; } .ds-poster-card:active .ds-poster-cover { opacity: 0.8; }"
+    },
+    {
+      "name": "Player Control Panel",
+      "kind": "custom",
+      "refersTo": "player-bottom-panel",
+      "description": "纯黑画面上的两级半透明黑控制条与白色控件；主要操作（播放、上下集、选集、倍速、画面比例）在行内，旋转、小窗与网页兼容播放入“更多”菜单；菜单展开期间保持控制层可见。",
+      "html": "<div class=\"ds-player\"><div class=\"ds-player-top\"><button class=\"ds-player-text\">返回</button><span class=\"ds-player-title\">示例影片</span><span class=\"ds-player-quality\">1080P</span></div><div class=\"ds-player-bottom\"><div class=\"ds-player-track\"><span class=\"ds-player-buffered\" style=\"width: 68%\"></span><span class=\"ds-player-played\" style=\"width: 42%\"></span></div><div class=\"ds-player-times\"><span>00:42:10</span><span>01:40:00</span></div><div class=\"ds-player-actions\"><button class=\"ds-player-icon\" aria-label=\"暂停\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"currentColor\"><rect x=\"6\" y=\"5\" width=\"4\" height=\"14\"/><rect x=\"14\" y=\"5\" width=\"4\" height=\"14\"/></svg></button><button class=\"ds-player-text\">上集</button><button class=\"ds-player-text\">下集</button><button class=\"ds-player-text\">选集 3/24</button><button class=\"ds-player-text\">1x</button><button class=\"ds-player-text\">适应</button><button class=\"ds-player-text\">更多</button></div></div></div>",
+      "css": ".ds-player { background: #000000; padding: 12px; width: 360px; display: flex; flex-direction: column; gap: 12px; } .ds-player-top { display: flex; align-items: center; gap: 8px; background: rgba(0, 0, 0, 0.65); border-radius: 12px; padding: 2px 4px; color: #FFFFFF; } .ds-player-bottom { background: rgba(0, 0, 0, 0.67); border-radius: 12px; padding: 8px 10px; color: #FFFFFF; display: flex; flex-direction: column; gap: 4px; } .ds-player-title { flex: 1; font: 500 16px/24px serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-player-quality { color: rgba(255, 255, 255, 0.8); font: 500 12px/16px sans-serif; } .ds-player-text { background: transparent; border: none; color: #FFFFFF; padding: 8px 10px; font: 500 14px/20px sans-serif; cursor: pointer; border-radius: 8px; } .ds-player-text:hover { background: rgba(255, 255, 255, 0.12); } .ds-player-text:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; } .ds-player-text:active { background: rgba(255, 255, 255, 0.22); } .ds-player-text:disabled { color: rgba(255, 255, 255, 0.4); cursor: not-allowed; } .ds-player-icon { background: transparent; border: none; color: #FFFFFF; padding: 8px; cursor: pointer; border-radius: 999px; display: inline-flex; } .ds-player-icon:hover { background: rgba(255, 255, 255, 0.12); } .ds-player-icon:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; } .ds-player-icon:active { background: rgba(255, 255, 255, 0.22); } .ds-player-track { position: relative; height: 2px; background: rgba(255, 255, 255, 0.13); } .ds-player-buffered { position: absolute; left: 0; top: 0; height: 2px; background: rgba(255, 255, 255, 0.4); } .ds-player-played { position: absolute; left: 0; top: 0; height: 2px; background: #FFFFFF; } .ds-player-times { display: flex; justify-content: space-between; color: #FFFFFF; font: 400 12px/16px sans-serif; } .ds-player-actions { display: flex; gap: 2px; overflow-x: auto; align-items: center; }"
+    },
+    {
+      "name": "Error Card",
+      "kind": "card",
+      "refersTo": "error-card",
+      "description": "播放器与页面错误态：警示红消息 + 主/次文字动作，卡片用纸面底色。",
+      "html": "<div class=\"ds-error-card\"><p class=\"ds-error-message\">播放失败：无法连接资源，请重试或换源。</p><div class=\"ds-error-actions\"><button class=\"ds-error-action\">重试</button><button class=\"ds-error-action ds-error-action-muted\">换源</button></div></div>",
+      "css": ".ds-error-card { background: #FBFAF6; border-radius: 10px; padding: 20px; width: 280px; display: flex; flex-direction: column; gap: 12px; align-items: center; } .ds-error-message { margin: 0; color: #B3261E; font: 400 14px/20px sans-serif; text-align: center; } .ds-error-actions { display: flex; gap: 8px; } .ds-error-action { background: transparent; border: none; color: #111111; padding: 10px 12px; font: 500 14px/20px sans-serif; border-radius: 999px; cursor: pointer; } .ds-error-action:hover { background: rgba(17, 17, 17, 0.06); } .ds-error-action:focus-visible { outline: 2px solid #111111; outline-offset: 2px; } .ds-error-action:active { background: rgba(17, 17, 17, 0.12); } .ds-error-action-muted { color: #686868; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Paper Cinema / 素纸放映室",
+    "overview": "**Creative North Star: \"The Paper Cinema / 素纸放映室\"**\n\nLibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”当作走进一间黑暗放映室。内容页面停留在纸白底色上：墨黑文字、衬线标题、细分隔线，封面与海报是主要的色彩来源；一旦进入播放器，整屏切换为纯黑影院，白色控件浮在视频之上。两种场域泾渭分明，读者在“阅读片单”与“观看影片”之间切换。\n\n视觉语言保持克制的编辑感：层级来自衬线/无衬线的字体分工、纸切般的控件几何、暖纸容器色阶与细线分区，而不是阴影、渐变或彩色卡片墙。纸白主题为默认，墨黑主题是同等完整的深色方案，二者通过对应的纸/墨 token 成对切换；危险与错误只用警示红点出。",
+    "keyCharacteristics": [
+      "纸白底 + 墨黑字的编辑式内容页面，封面/海报提供画面色彩",
+      "所有标题级角色（display–titleSmall）使用衬线；正文、标签与按钮使用无衬线",
+      "Material 3 容器、菜单、弹窗与导航使用完整暖纸色阶，不回退到默认冷紫容器色",
+      "纸切几何：动作按钮 8dp、输入/菜单 6dp、卡片/海报 10dp、弹窗/轮播 12dp",
+      "平面细线分层，无自定义阴影",
+      "纯黑全屏播放器 + 半透明黑控制条与白色控件",
+      "单色墨印：错误红只做警示；支持纸上影单、墨黑与跟随系统三个主题选项"
+    ],
+    "rules": [
+      {
+        "name": "The Ink-on-Paper Rule",
+        "body": "内容界面只使用纸/墨两族颜色与警示红；正文、标题和主操作由墨黑或纸白表达，封面与海报是内容页唯一的多彩色源。",
+        "section": "colors"
+      },
+      {
+        "name": "The Error-Only Red Rule",
+        "body": "错误红只用于错误消息、危险提示与 HTTP 警告，不用于装饰、选中态或普通按钮。",
+        "section": "colors"
+      },
+      {
+        "name": "The Warm-Container Rule",
+        "body": "所有 Material 3 容器、菜单、弹窗、导航指示与卡片都使用纸/墨容器色阶；不向默认冷紫容器色回退，也不用彩色渐变制造层次。",
+        "section": "colors"
+      },
+      {
+        "name": "The Serif Title Rule",
+        "body": "所有标题级角色（display 到 titleSmall）使用衬线字体；正文、说明、标签和按钮一律使用无衬线字体。",
+        "section": "typography"
+      },
+      {
+        "name": "The Scale-Not-Size Rule",
+        "body": "字号与行高沿用 Material 3 type scale 的角色映射，不逐屏手写字号；层级通过字体角色与颜色区分。",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Paper Rule",
+        "body": "内容页不使用自定义阴影；层级靠纸白/纸面/容器底色差、文字层级与 1dp 细分隔线表达，每个分区由标题或水平细线分隔。",
+        "section": "elevation"
+      },
+      {
+        "name": "The Cinema Black Rule",
+        "body": "播放器整页纯黑满屏，控制层以半透明黑遮罩叠在视频上；播放器内不使用纸张底色。",
+        "section": "elevation"
+      },
+      {
+        "name": "The Soft-Corner Rule",
+        "body": "纸面控件只取 6–12dp 的克制档位；按钮使用 8dp 纸切圆角而非全圆角药丸，圆形只用于轮播指示点、开关与平台导航指示器。",
+        "section": "shapes"
+      },
+      {
+        "name": "The Thin-Rule Component Rule",
+        "body": "列表行与页面头部以细分隔线收口；主要操作使用 `PaperButton` 纸切填充按钮，次要操作使用 `PaperOutlinedButton` 或 TextButton，破坏性操作必须经过确认对话框。",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do 在内容页使用纸白背景、墨黑文字与暖纸容器色阶，让封面与海报承担画面彩色。",
+      "Do 所有标题级角色使用衬线，正文、标签与按钮使用无衬线，并沿用 Material 3 type scale 的角色。",
+      "Do 主要操作用 `PaperButton`（8dp 纸切填充），次要操作用 `PaperOutlinedButton`/TextButton；删除、清空等操作走 ConfirmDialog。",
+      "Do 让 Material 容器、菜单、弹窗、卡片与导航使用完整暖纸色阶，避免任何默认冷紫表面。",
+      "Do 空态、加载与错误都给出明确文案和可执行动作（重试、去配置片源、换源等）。",
+      "Do 在“我的”与列表页保持编辑式排版：站点刊头、区块标题带动作时左右对齐，列表行为“标题 + 元信息”两级；管理入口放在可增长的历史/片单之前。",
+      "Do 播放器使用纯黑底、白色图标文字与半透明黑控制条（顶栏 0.65 黑、底部面板 0.67 黑）；菜单展开时保持控制层可见。",
+      "Do 为封面与海报提供占位底色与片名首字兜底，图片加载失败时不留空白或裂图；长剧集列表按行惰性渲染，筛选选项用换行标签而非隐藏滚动。"
+    ],
+    "donts": [
+      "Don't 使用渐变、玻璃拟态、彩色卡片墙、霓虹色或大面积投影。",
+      "Don't 把错误红用于普通按钮、选中指示或装饰。",
+      "Don't 在内容页使用播放器的纯黑背景或白色控制条样式，也不要把纸张主题带进播放器画面；错误卡片显示时不要让播放手势继续生效。",
+      "Don't 为正文、按钮和标签使用衬线字体。",
+      "Don't 使用 Material 默认药丸按钮或默认冷紫容器色，也不要在内容区发明超过 12dp 的装饰性圆角或卡片堆叠阴影。",
+      "Don't 用颜色或图标替代关键操作的中文文字标签。"
+    ]
+  }
+}

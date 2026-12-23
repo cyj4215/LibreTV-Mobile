@@ -51,6 +51,10 @@ class SettingsViewModel(
         viewModelScope.launch { reload() }
     }
 
+    fun retry() {
+        viewModelScope.launch { reload() }
+    }
+
     fun setAutoplayNext(enabled: Boolean) {
         viewModelScope.launch {
             val settings = repository.currentPlaybackSettings()

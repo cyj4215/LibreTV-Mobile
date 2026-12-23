@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -188,6 +189,285 @@ class SourcesViewModelTest {
         }
     }
 
+    @Test
+    fun testAll_testsSourcesSequentiallyAndUpdatesProgress() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val first = source("片源一", "https://one.example.com/api.php/provide/vod")
+            val second = source("片源二", "https://two.example.com/api.php/provide/vod")
+            val third = source("片源三", "https://three.example.com/api.php/provide/vod")
+            val health = mapOf(
+                first.id to SourceHealth(lastCheckedAt = 1_000L, lastSuccessAt = 1_000L),
+                second.id to SourceHealth(lastCheckedAt = 2_000L, lastSuccessAt = 2_000L),
+                third.id to SourceHealth(lastCheckedAt = 3_000L, lastSuccessAt = 3_000L),
+            )
+            val gateFirst = CompletableDeferred<Unit>()
+            val gateSecond = CompletableDeferred<Unit>()
+            val gateThird = CompletableDeferred<Unit>()
+            val repository = FakeSourcesRepository(initial = listOf(first, second, third)).apply {
+                testResults = mapOf(
+                    first.id to ApiResult.Success(health.getValue(first.id)),
+                    second.id to ApiResult.Success(health.getValue(second.id)),
+                    third.id to ApiResult.Success(health.getValue(third.id)),
+                )
+                testGates = mapOf(
+                    first.id to gateFirst,
+                    second.id to gateSecond,
+                    third.id to gateThird,
+                )
+            }
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.testAll()
+            advanceUntilIdle()
+
+            var state = viewModel.state.value as SourcesUiState.Success
+            assertTrue(state.testingAll)
+            assertEquals(setOf(first.id, second.id, third.id), state.testingIds)
+            assertEquals(listOf(first.id), repository.testedIds)
+            assertTrue(state.healthBySourceId.isEmpty())
+
+            gateFirst.complete(Unit)
+            advanceUntilIdle()
+            state = viewModel.state.value as SourcesUiState.Success
+            assertTrue(state.testingAll)
+            assertEquals(setOf(second.id, third.id), state.testingIds)
+            assertEquals(listOf(first.id, second.id), repository.testedIds)
+            assertEquals(health.getValue(first.id), state.healthBySourceId[first.id])
+
+            gateSecond.complete(Unit)
+            advanceUntilIdle()
+            state = viewModel.state.value as SourcesUiState.Success
+            assertTrue(state.testingAll)
+            assertEquals(setOf(third.id), state.testingIds)
+            assertEquals(listOf(first.id, second.id, third.id), repository.testedIds)
+            assertEquals(health.getValue(second.id), state.healthBySourceId[second.id])
+
+            gateThird.complete(Unit)
+            advanceUntilIdle()
+            state = viewModel.state.value as SourcesUiState.Success
+            assertFalse(state.testingAll)
+            assertTrue(state.testingIds.isEmpty())
+            assertEquals(listOf(first.id, second.id, third.id), repository.testedIds)
+            assertEquals(health, state.healthBySourceId)
+            assertNull(state.warning)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun testAll_failureDoesNotInterruptAndSummarizesWarning() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val first = source("片源A", "https://a.example.com/api.php/provide/vod")
+            val second = source("片源B", "https://b.example.com/api.php/provide/vod")
+            val third = source("片源C", "https://c.example.com/api.php/provide/vod")
+            val secondHealth = SourceHealth(lastCheckedAt = 2_000L, lastSuccessAt = 2_000L)
+            val repository = FakeSourcesRepository(initial = listOf(first, second, third)).apply {
+                testResults = mapOf(
+                    first.id to ApiResult.NetworkFailure("连接超时"),
+                    second.id to ApiResult.Success(secondHealth),
+                    third.id to ApiResult.HttpFailure(500, "服务器错误"),
+                )
+            }
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.testAll()
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertEquals(listOf(first.id, second.id, third.id), repository.testedIds)
+            assertFalse(state.testingAll)
+            assertTrue(state.testingIds.isEmpty())
+            assertEquals(mapOf(second.id to secondHealth), state.healthBySourceId)
+            assertEquals(
+                "2 个片源测试失败：片源A（连接超时）、片源C（服务器错误）",
+                state.warning,
+            )
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun testAll_emptySourcesIsNoOp() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSourcesRepository(initial = emptyList())
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.testAll()
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertTrue(state.sources.isEmpty())
+            assertFalse(state.testingAll)
+            assertTrue(state.testingIds.isEmpty())
+            assertNull(state.warning)
+            assertTrue(repository.testedIds.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun testAll_ignoresDuplicateWhileRunningAndAllowsRerunAfterFinish() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val first = source("片源一", "https://one.example.com/api.php/provide/vod")
+            val second = source("片源二", "https://two.example.com/api.php/provide/vod")
+            val gateFirst = CompletableDeferred<Unit>()
+            val repository = FakeSourcesRepository(initial = listOf(first, second)).apply {
+                testResult = ApiResult.Success(SourceHealth(lastCheckedAt = 1_000L, lastSuccessAt = 1_000L))
+                testGates = mapOf(first.id to gateFirst)
+            }
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.testAll()
+            advanceUntilIdle()
+            assertEquals(listOf(first.id), repository.testedIds)
+
+            viewModel.testAll()
+            advanceUntilIdle()
+            assertEquals(listOf(first.id), repository.testedIds)
+            assertTrue((viewModel.state.value as SourcesUiState.Success).testingAll)
+
+            gateFirst.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(first.id, second.id), repository.testedIds)
+            val finished = viewModel.state.value as SourcesUiState.Success
+            assertFalse(finished.testingAll)
+            assertTrue(finished.testingIds.isEmpty())
+
+            viewModel.testAll()
+            advanceUntilIdle()
+            assertEquals(listOf(first.id, second.id, first.id, second.id), repository.testedIds)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun testAll_isIgnoredWhileSingleSourceTestIsRunning() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val first = source("片源一", "https://one.example.com/api.php/provide/vod")
+            val second = source("片源二", "https://two.example.com/api.php/provide/vod")
+            val gate = CompletableDeferred<Unit>()
+            val repository = FakeSourcesRepository(initial = listOf(first, second)).apply {
+                testResult = ApiResult.Success(SourceHealth(lastCheckedAt = 1_000L, lastSuccessAt = 1_000L))
+                testGates = mapOf(first.id to gate)
+            }
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.test(first.id)
+            advanceUntilIdle()
+            assertEquals(listOf(first.id), repository.testedIds)
+            assertTrue((viewModel.state.value as SourcesUiState.Success).testingIds.contains(first.id))
+
+            viewModel.testAll()
+            advanceUntilIdle()
+            assertEquals(listOf(first.id), repository.testedIds)
+            assertFalse((viewModel.state.value as SourcesUiState.Success).testingAll)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(first.id), repository.testedIds)
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertFalse(state.testingAll)
+            assertTrue(state.testingIds.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun testSource_isIgnoredDuringTestAll() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val first = source("片源一", "https://one.example.com/api.php/provide/vod")
+            val second = source("片源二", "https://two.example.com/api.php/provide/vod")
+            val gateFirst = CompletableDeferred<Unit>()
+            val gateSecond = CompletableDeferred<Unit>()
+            val repository = FakeSourcesRepository(initial = listOf(first, second)).apply {
+                testResult = ApiResult.Success(SourceHealth(lastCheckedAt = 1_000L, lastSuccessAt = 1_000L))
+                testGates = mapOf(first.id to gateFirst, second.id to gateSecond)
+            }
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.testAll()
+            advanceUntilIdle()
+            assertEquals(listOf(first.id), repository.testedIds)
+
+            viewModel.test(second.id)
+            viewModel.test(first.id)
+            advanceUntilIdle()
+            assertEquals(listOf(first.id), repository.testedIds)
+
+            gateFirst.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(first.id, second.id), repository.testedIds)
+
+            viewModel.test(second.id)
+            advanceUntilIdle()
+            assertEquals(listOf(first.id, second.id), repository.testedIds)
+
+            gateSecond.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(first.id, second.id), repository.testedIds)
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertFalse(state.testingAll)
+            assertTrue(state.testingIds.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun testSource_ignoresDuplicateWhileRunning() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val only = source("片源一", "https://one.example.com/api.php/provide/vod")
+            val gate = CompletableDeferred<Unit>()
+            val repository = FakeSourcesRepository(initial = listOf(only)).apply {
+                testResult = ApiResult.Success(SourceHealth(lastCheckedAt = 1_000L, lastSuccessAt = 1_000L))
+                testGates = mapOf(only.id to gate)
+            }
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.test(only.id)
+            viewModel.test(only.id)
+            advanceUntilIdle()
+            assertEquals(listOf(only.id), repository.testedIds)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(only.id), repository.testedIds)
+            assertTrue((viewModel.state.value as SourcesUiState.Success).testingIds.isEmpty())
+
+            viewModel.test(only.id)
+            advanceUntilIdle()
+            assertEquals(listOf(only.id, only.id), repository.testedIds)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun source(
         name: String,
         url: String,
@@ -206,15 +486,20 @@ class SourcesViewModelTest {
         private var sources = initial
         private val healthState = MutableStateFlow<Map<String, SourceHealth>>(emptyMap())
         var testResult: ApiResult<SourceHealth> = ApiResult.NetworkFailure("unused")
+        var testResults: Map<String, ApiResult<SourceHealth>> = emptyMap()
         var testGate: CompletableDeferred<Unit>? = null
+        var testGates: Map<String, CompletableDeferred<Unit>> = emptyMap()
+        val testedIds = mutableListOf<String>()
 
         override suspend fun currentSources(): List<SourceConfig> = sources
 
         override suspend fun health(): Map<String, SourceHealth> = healthState.value
 
         override suspend fun testSource(id: String): ApiResult<SourceHealth> {
+            testedIds += id
+            testGates[id]?.await()
             testGate?.await()
-            val result = testResult
+            val result = testResults[id] ?: testResult
             if (result is ApiResult.Success) healthState.value += id to result.value
             return result
         }

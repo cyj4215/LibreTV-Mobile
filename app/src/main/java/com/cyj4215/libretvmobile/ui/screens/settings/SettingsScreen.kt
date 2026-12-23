@@ -7,12 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,8 +51,10 @@ import com.cyj4215.libretvmobile.data.transfer.LocalDataTransferCodec
 import com.cyj4215.libretvmobile.data.update.UpdateCheckState
 import com.cyj4215.libretvmobile.data.update.UpdateChecker
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
-import com.cyj4215.libretvmobile.ui.components.ErrorState
-import com.cyj4215.libretvmobile.ui.components.LoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperErrorState
+import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperOutlinedButton
+import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import com.cyj4215.libretvmobile.ui.components.PaperTabs
 
 @Composable
@@ -65,6 +67,7 @@ fun SettingsRoute(
     onOpenSources: () -> Unit,
     onOpenLiveSources: () -> Unit,
     onLoggedOut: () -> Unit,
+    onImported: () -> Unit = {},
 ) {
     val factory = viewModelFactory {
         initializer { SettingsViewModel(repository, historyStore, updateChecker, transfer) }
@@ -130,6 +133,7 @@ fun SettingsRoute(
     SettingsScreen(
         state = state,
         onBack = onBack,
+        onRetry = viewModel::retry,
         onAutoplayNextChanged = viewModel::setAutoplayNext,
         onResumeEnabledChanged = viewModel::setResumeEnabled,
         onThemeModeChanged = viewModel::setThemeMode,
@@ -197,6 +201,7 @@ fun SettingsRoute(
                     viewModel.importSnapshot(raw)
                         .onSuccess {
                             Toast.makeText(context, "导入完成", Toast.LENGTH_SHORT).show()
+                            onImported()
                         }
                         .onFailure { error ->
                             Toast.makeText(
@@ -219,6 +224,7 @@ fun SettingsRoute(
 fun SettingsScreen(
     state: SettingsUiState,
     onBack: () -> Unit = {},
+    onRetry: () -> Unit = {},
     onAutoplayNextChanged: (Boolean) -> Unit = {},
     onResumeEnabledChanged: (Boolean) -> Unit = {},
     onThemeModeChanged: (ThemeMode) -> Unit = {},
@@ -232,30 +238,19 @@ fun SettingsScreen(
     onLogout: () -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack) { Text("返回") }
-                Text(text = "设置", style = MaterialTheme.typography.titleLarge)
-            }
-
+    PaperScaffold(
+        title = "设置",
+        leading = { TextButton(onClick = onBack) { Text("返回") } },
+    ) {
             when (state) {
-                is SettingsUiState.Loading -> LoadingState(
+                is SettingsUiState.Loading -> PaperLoadingState(
                     message = "正在读取设置…",
                     modifier = Modifier.fillMaxWidth(),
                 )
-                is SettingsUiState.Error -> ErrorState(
+                is SettingsUiState.Error -> PaperErrorState(
                     message = state.message,
                     modifier = Modifier.padding(20.dp),
+                    onAction = onRetry,
                 )
                 is SettingsUiState.Success -> Column(
                     modifier = Modifier
@@ -303,8 +298,8 @@ fun SettingsScreen(
                         ) {
                             Text("数据源", style = MaterialTheme.typography.titleMedium)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onOpenSources) { Text("点播片源") }
-                                OutlinedButton(onClick = onOpenLiveSources) { Text("直播源") }
+                                PaperOutlinedButton(onClick = onOpenSources) { Text("点播片源") }
+                                PaperOutlinedButton(onClick = onOpenLiveSources) { Text("直播源") }
                             }
                         }
                     }
@@ -354,8 +349,8 @@ fun SettingsScreen(
                             Text("本地数据", style = MaterialTheme.typography.titleMedium)
                             Text("观看记录：${state.historyCount} 条", style = MaterialTheme.typography.bodyMedium)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onExportData) { Text("导出数据") }
-                                OutlinedButton(onClick = onImportData) { Text("导入数据") }
+                                PaperOutlinedButton(onClick = onExportData) { Text("导出数据") }
+                                PaperOutlinedButton(onClick = onImportData) { Text("导入数据") }
                             }
                             state.localDataMessage?.let { message ->
                                 Text(
@@ -382,8 +377,8 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            OutlinedButton(onClick = onCopyDiagnostics) { Text("复制诊断信息") }
-                            OutlinedButton(
+                            PaperOutlinedButton(onClick = onCopyDiagnostics) { Text("复制诊断信息") }
+                            PaperOutlinedButton(
                                 onClick = onCheckForUpdate,
                                 enabled = state.updateState !is UpdateCheckState.Checking,
                             ) {
@@ -421,19 +416,42 @@ fun SettingsScreen(
                         }
                     }
 
-                    Button(
+                    Card {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("关于与许可", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "LibreTV Mobile ${BuildConfig.VERSION_NAME} · 非官方客户端",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = "本应用不提供、不存储或分发视频内容，只连接你自建的 LibreTV 服务端。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "隐私：密码不落盘，会话使用 Android Keystore 加密，数据仅保存在本机，不包含统计、广告或遥测。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "许可：GPL-3.0。感谢 LibreSpark/LibreTV（服务端与接口）与 AresCNZJ/DpadTV（GPL-3.0 参考实现）；完整许可证与第三方声明见仓库 LICENSE 与 THIRD_PARTY_NOTICES.md。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Text("账户", style = MaterialTheme.typography.titleMedium)
+                    PaperOutlinedButton(
                         onClick = { confirmLogout = true },
                         modifier = Modifier.fillMaxWidth(),
+                        contentColor = MaterialTheme.colorScheme.error,
                     ) { Text("退出登录并清除服务器配置") }
-
-                    Text(
-                        text = "本应用是非官方 LibreTV 客户端，不提供、不存储或分发视频内容。项目以 GPL-3.0 开源。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
-        }
     }
 
     if (confirmLogout) {
@@ -458,7 +476,15 @@ private fun SettingSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -470,7 +496,7 @@ private fun SettingSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

@@ -21,6 +21,8 @@ interface LiveRepository {
     suspend fun currentSources(): List<LiveSourceConfig>
     suspend fun refreshSourcesFromServer(): ApiResult<List<LiveSourceConfig>>
     suspend fun addManualSource(name: String, url: String, epg: String?)
+    suspend fun updateManualSource(id: String, name: String, url: String, epg: String?)
+    suspend fun deleteManualSource(id: String)
     suspend fun setSourceEnabled(id: String, enabled: Boolean)
     suspend fun loadCatalog(force: Boolean = false): ApiResult<LiveCatalog>
     suspend fun loadEpg(source: LiveSourceConfig, channel: LiveChannel): ApiResult<LiveEpg>
@@ -118,6 +120,54 @@ class LiveRepositoryImpl(
             }
         }
         preferences.setLiveSources(updated)
+    }
+
+    override suspend fun updateManualSource(id: String, name: String, url: String, epg: String?) {
+        val current = preferences.liveSources.first()
+        val existing = current.firstOrNull { it.id == id }
+            ?: throw IllegalArgumentException("直播源不存在，请刷新后重试")
+        if (SourceOrigin.MANUAL !in existing.origins) {
+            throw IllegalArgumentException("只能编辑手动添加的直播源")
+        }
+        val trimmedUrl = url.trim()
+        if (trimmedUrl.isEmpty()) throw IllegalArgumentException("直播源地址不能为空")
+        val canonical = UrlNormalizer.canonicalSourceUrl(trimmedUrl).getOrNull()
+            ?: throw IllegalArgumentException("直播源地址无效")
+        val duplicated = current.any { candidate ->
+            candidate.id != id &&
+                UrlNormalizer.canonicalSourceUrl(candidate.url)
+                    .getOrDefault(candidate.url.trim()) == canonical
+        }
+        if (duplicated) throw IllegalArgumentException("该直播源地址已存在")
+        preferences.setLiveSources(
+            current.map {
+                if (it.id == id) {
+                    it.copy(
+                        id = UrlNormalizer.sourceId(canonical),
+                        name = name.trim().ifBlank { it.name },
+                        url = trimmedUrl,
+                        epg = epg?.trim()?.takeIf(String::isNotEmpty),
+                    )
+                } else {
+                    it
+                }
+            },
+        )
+    }
+
+    override suspend fun deleteManualSource(id: String) {
+        val current = preferences.liveSources.first()
+        val existing = current.firstOrNull { it.id == id } ?: return
+        if (SourceOrigin.MANUAL !in existing.origins) return
+        preferences.setLiveSources(
+            if (existing.origins.size > 1) {
+                current.map {
+                    if (it.id == id) it.copy(origins = it.origins - SourceOrigin.MANUAL) else it
+                }
+            } else {
+                current.filterNot { it.id == id }
+            },
+        )
     }
 
     override suspend fun setSourceEnabled(id: String, enabled: Boolean) {

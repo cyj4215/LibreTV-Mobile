@@ -25,7 +25,15 @@ sealed interface SearchUiState {
         val failures: List<SearchFailure> = emptyList(),
         val retrying: Boolean = false,
         val retryError: String? = null,
-    ) : SearchUiState
+    ) : SearchUiState {
+        val movieCount: Int get() = groups.size
+
+        val sourceCount: Int get() = groups
+            .flatMap { it.sources }
+            .map { it.sourceKey.ifBlank { it.sourceName } }
+            .distinct()
+            .size
+    }
     data class Error(val message: String) : SearchUiState
 }
 
@@ -85,6 +93,14 @@ class SearchViewModel(
 
     fun retry() {
         if (lastQuery.isNotBlank()) search(lastQuery)
+    }
+
+    fun clearQuery() {
+        lastQuery = ""
+        searchJob?.cancel()
+        searchJob = null
+        generation++
+        _state.value = SearchUiState.Idle(recentQueries)
     }
 
     fun retryFailedSources() {

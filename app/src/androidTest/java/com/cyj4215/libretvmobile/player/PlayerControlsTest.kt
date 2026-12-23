@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import org.junit.Rule
@@ -108,6 +109,9 @@ class PlayerControlsTest {
             }
         }
 
+        composeRule.onNodeWithText("旋转").assertDoesNotExist()
+        composeRule.onNodeWithText("更多").performClick()
+        composeRule.onNodeWithText("旋转").assertIsDisplayed()
         composeRule.onNodeWithText("网页兼容播放").assertIsDisplayed()
     }
 

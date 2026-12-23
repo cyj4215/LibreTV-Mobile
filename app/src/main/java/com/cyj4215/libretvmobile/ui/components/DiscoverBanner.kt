@@ -1,6 +1,7 @@
 package com.cyj4215.libretvmobile.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cyj4215.libretvmobile.data.api.RecommendItem
@@ -104,7 +106,12 @@ private fun BannerPage(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clickable { onSearch(item.title) },
+            .clickable(
+                onClickLabel = "搜索片源",
+                role = Role.Button,
+                onClick = { onSearch(item.title) },
+            )
+            .semantics(mergeDescendants = true) {},
     ) {
         FallbackAsyncImage(
             candidates = imageCandidates,
@@ -115,22 +122,14 @@ private fun BannerPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.5f)),
+                .background(Color.Black.copy(alpha = 0.65f)),
         )
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FallbackAsyncImage(
-                candidates = imageCandidates,
-                contentDescription = item.title,
-                modifier = Modifier
-                    .size(width = 72.dp, height = 108.dp)
-                    .clip(RoundedCornerShape(8.dp)),
-            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -146,12 +145,19 @@ private fun BannerPage(
                     text = bannerMeta(item),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = Color.White.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(
-                    onClick = { onSearch(item.title) },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Text(
                         text = "搜索片源 ›",

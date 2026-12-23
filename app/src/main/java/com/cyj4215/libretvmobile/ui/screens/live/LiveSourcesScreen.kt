@@ -2,14 +2,15 @@ package com.cyj4215.libretvmobile.ui.screens.live
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -22,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,7 +32,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
+import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
+import com.cyj4215.libretvmobile.ui.components.PaperButton
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
@@ -54,6 +60,8 @@ fun LiveSourcesRoute(
         onRefresh = viewModel::refresh,
         onToggle = viewModel::toggle,
         onAddManual = viewModel::addManual,
+        onUpdateManual = viewModel::updateManual,
+        onDeleteManual = viewModel::deleteManual,
     )
 }
 
@@ -64,57 +72,62 @@ fun LiveSourcesScreen(
     onRefresh: () -> Unit = {},
     onToggle: (String, Boolean) -> Unit = { _, _ -> },
     onAddManual: (String, String, String?) -> Unit = { _, _, _ -> },
+    onUpdateManual: (String, String, String, String?) -> Unit = { _, _, _, _ -> },
+    onDeleteManual: (String) -> Unit = {},
 ) {
     var addDialogVisible by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<LiveSourceConfig?>(null) }
+    var deleteTarget by remember { mutableStateOf<LiveSourceConfig?>(null) }
     PaperScaffold(
         title = "直播源",
         subtitle = "M3U 订阅与节目单",
-        action = {
-            Row {
-                TextButton(onClick = onBack) { Text("返回") }
-                TextButton(onClick = onRefresh) { Text("刷新") }
-            }
-        },
+        leading = { TextButton(onClick = onBack) { Text("返回") } },
+        action = { TextButton(onClick = onRefresh) { Text("刷新") } },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            when (state) {
-                is LiveSourcesUiState.Loading -> PaperLoadingState(
-                    message = "正在加载直播源…",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                is LiveSourcesUiState.Error -> PaperErrorState(
-                    message = state.message,
-                    onAction = onRefresh,
-                )
-                is LiveSourcesUiState.Success -> {
-                    if (state.warning != null) {
+        when (state) {
+            is LiveSourcesUiState.Loading -> PaperLoadingState(
+                message = "正在加载直播源…",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            is LiveSourcesUiState.Error -> PaperErrorState(
+                message = state.message,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                onAction = onRefresh,
+            )
+            is LiveSourcesUiState.Success -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                state.warning?.let { warning ->
+                    item {
                         Text(
-                            text = state.warning,
+                            text = warning,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    PaperSectionHeader(title = "已配置")
-                    if (state.sources.isEmpty()) {
+                }
+                item { PaperSectionHeader(title = "已配置") }
+                if (state.sources.isEmpty()) {
+                    item {
                         PaperEmptyState(
                             title = "还没有直播源",
                             message = "服务器未下发 DEFAULT_LIVE_SOURCES，可以手动添加 M3U 订阅地址。",
                         )
-                    } else {
-                        state.sources.forEach { source ->
-                            LiveSourceRow(
-                                source = source,
-                                onToggle = { enabled -> onToggle(source.id, enabled) },
-                            )
-                        }
                     }
-                    Button(
+                } else {
+                    items(state.sources, key = { it.id }) { source ->
+                        LiveSourceRow(
+                            source = source,
+                            onToggle = { enabled -> onToggle(source.id, enabled) },
+                            onEdit = { editTarget = source },
+                            onDelete = { deleteTarget = source },
+                        )
+                    }
+                }
+                item {
+                    PaperButton(
                         onClick = { addDialogVisible = true },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -126,12 +139,41 @@ fun LiveSourcesScreen(
     }
 
     if (addDialogVisible) {
-        AddLiveSourceDialog(
+        LiveSourceDialog(
+            title = "添加直播源",
+            confirmLabel = "添加",
+            initial = null,
             onDismiss = { addDialogVisible = false },
             onConfirm = { name, url, epg ->
                 addDialogVisible = false
                 onAddManual(name, url, epg)
             },
+        )
+    }
+
+    editTarget?.let { target ->
+        LiveSourceDialog(
+            title = "编辑直播源",
+            confirmLabel = "保存",
+            initial = target,
+            onDismiss = { editTarget = null },
+            onConfirm = { name, url, epg ->
+                editTarget = null
+                onUpdateManual(target.id, name, url, epg)
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        ConfirmDialog(
+            title = "删除直播源",
+            message = "将从本机移除「${target.name}」。若该源同时由服务端或订阅下发，仅移除手动添加部分。",
+            confirmLabel = "确认删除",
+            onConfirm = {
+                deleteTarget = null
+                onDeleteManual(target.id)
+            },
+            onDismiss = { deleteTarget = null },
         )
     }
 }
@@ -140,57 +182,85 @@ fun LiveSourcesScreen(
 private fun LiveSourceRow(
     source: LiveSourceConfig,
     onToggle: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
 ) {
-    Row(
+    val isManual = SourceOrigin.MANUAL in source.origins
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = source.enabled,
+                    role = Role.Switch,
+                    onValueChange = onToggle,
+                )
+                .semantics(mergeDescendants = true) {}
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = source.name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = hostOf(source.url),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            source.epg?.takeIf(String::isNotBlank)?.let { epg ->
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
-                    text = "EPG · ${hostOf(epg)}",
+                    text = source.name,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium,
                 )
+                Text(
+                    text = hostOf(source.url),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                source.epg?.takeIf(String::isNotBlank)?.let { epg ->
+                    Text(
+                        text = "EPG · ${hostOf(epg)}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Switch(checked = source.enabled, onCheckedChange = null)
+        }
+        if (isManual) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(onClick = onEdit) { Text("编辑") }
+                TextButton(onClick = onDelete) { Text("删除") }
             }
         }
-        Switch(checked = source.enabled, onCheckedChange = onToggle)
     }
 }
 
 @Composable
-private fun AddLiveSourceDialog(
+private fun LiveSourceDialog(
+    title: String,
+    confirmLabel: String,
+    initial: LiveSourceConfig?,
     onDismiss: () -> Unit,
     onConfirm: (String, String, String?) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("") }
-    var epg by remember { mutableStateOf("") }
+    var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
+    var url by remember(initial) { mutableStateOf(initial?.url.orEmpty()) }
+    var epg by remember(initial) { mutableStateOf(initial?.epg.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("添加直播源") },
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -221,7 +291,7 @@ private fun AddLiveSourceDialog(
             TextButton(
                 onClick = { onConfirm(name, url, epg.ifBlank { null }) },
                 enabled = url.isNotBlank(),
-            ) { Text("添加") }
+            ) { Text(confirmLabel) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消") }

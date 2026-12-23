@@ -72,11 +72,9 @@ fun PlayerGestureOverlay(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(canSeek, canChangeSpeed, isLive, insets, hasKnownDuration) {
-                coroutineScope {
+    val gestureModifier = if (state.errorMessage == null) {
+        Modifier.pointerInput(canSeek, canChangeSpeed, isLive, insets, hasKnownDuration) {
+            coroutineScope {
                     var pendingTap: PendingTap? = null
                     var pendingTapJob: Job? = null
 
@@ -300,7 +298,14 @@ fun PlayerGestureOverlay(
                         pendingTapJob?.cancel()
                     }
                 }
-            },
+        }
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(gestureModifier),
     ) {
         hint?.let {
             Card(

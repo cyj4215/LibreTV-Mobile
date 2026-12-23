@@ -180,6 +180,7 @@ class HomeScreenTest {
             }
         }
 
+        composeRule.onNodeWithText("筛选").performClick()
         composeRule.onNodeWithText("日剧").performClick()
 
         assertEquals("tv", selected?.doubanType)
@@ -203,6 +204,7 @@ class HomeScreenTest {
             }
         }
 
+        composeRule.onNodeWithText("筛选").performClick()
         listOf("电影周榜", "国产剧周榜", "海外剧周榜", "国内综艺", "海外综艺").forEach { label ->
             composeRule.onNodeWithText(label).assertExists()
         }

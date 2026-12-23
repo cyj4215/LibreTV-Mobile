@@ -41,6 +41,13 @@ class AppContainer(context: Context) {
         _sessionExpired.tryEmit(Unit)
     }
 
+    private val _dataChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val dataChanged = _dataChanged.asSharedFlow()
+
+    fun notifyDataChanged() {
+        _dataChanged.tryEmit(Unit)
+    }
+
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)

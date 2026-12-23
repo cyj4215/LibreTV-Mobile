@@ -195,7 +195,11 @@ class PlayerActivity : ComponentActivity() {
         super.onStop()
         saveProgress()
         if (!isInPictureInPictureMode) {
-            pausedByLifecycle = true
+            // Only a player that was actually going to play (including buffering) should
+            // resume on return; a user-paused player must stay paused.
+            pausedByLifecycle = PlayerLifecyclePolicy.shouldPauseOnStop(
+                playWhenReady = controller?.player?.playWhenReady == true,
+            )
             controller?.pause()
         }
     }

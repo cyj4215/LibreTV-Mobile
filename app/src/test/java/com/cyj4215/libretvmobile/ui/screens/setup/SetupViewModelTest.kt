@@ -102,6 +102,37 @@ class SetupViewModelTest {
         }
     }
 
+    @Test
+    fun changeServer_clearsPasswordStepAndAllowsConnectingToAnotherServer() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeConnectionRepository()
+            repository.connectResults += ConnectResult.PasswordRequired("https://old.example.com")
+            repository.connectResults += ConnectResult.Connected(status())
+            val viewModel = SetupViewModel(repository)
+            viewModel.onServerChanged("https://old.example.com")
+            viewModel.connect()
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value is SetupUiState.NeedsPassword)
+
+            viewModel.changeServer()
+
+            assertFalse(viewModel.passwordRequired.value)
+            assertTrue(viewModel.state.value is SetupUiState.Idle)
+            assertEquals("https://old.example.com", viewModel.serverInput.value)
+
+            viewModel.onServerChanged("https://new.example.com")
+            viewModel.connect()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value is SetupUiState.Connected)
+            assertEquals(2, repository.connectCalls)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun status(): AppStatus = AppStatus(
         passwordRequired = true,
         verified = true,
