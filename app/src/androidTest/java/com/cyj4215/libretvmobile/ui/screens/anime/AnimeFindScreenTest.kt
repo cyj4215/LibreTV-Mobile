@@ -199,7 +199,7 @@ class AnimeFindScreenTest {
         }
 
         composeRule.onNodeWithText("没有可用片源").assertIsDisplayed()
-        composeRule.onNodeWithText("去配置片源").performClick()
+        composeRule.onNodeWithText("去片源管理").performClick()
         assertEquals(1, configured)
         composeRule.onNodeWithText("重试").performClick()
         assertEquals(1, retried)

@@ -341,7 +341,6 @@ internal fun AppNavHost(
             ProfileRoute(
                 historyStore = container.historyStore,
                 watchlistStore = container.watchlistStore,
-                settings = container.repository,
                 onResume = { entry ->
                     if (entry.episodes.isNotEmpty()) {
                         val request = PlaybackRequest.Vod(
@@ -356,8 +355,6 @@ internal fun AppNavHost(
                     }
                 },
                 onSearch = { query -> navController.navigate(Routes.search(query)) },
-                onSources = { navController.navigate(Routes.SOURCES) },
-                onLiveSources = { navController.navigate(Routes.LIVE_SOURCES) },
                 onSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }

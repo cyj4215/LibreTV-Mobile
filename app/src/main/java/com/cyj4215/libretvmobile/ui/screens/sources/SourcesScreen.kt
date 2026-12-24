@@ -143,9 +143,9 @@ fun SourcesScreen(
                                 modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text("服务器没有下发片源", style = MaterialTheme.typography.titleMedium)
+                                Text("还没有可用的点播片源", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "请在 VPS 的 DEFAULT_SOURCES 或 DEFAULT_SUBSCRIPTIONS 中配置片源，也可以点击右上角“添加”手动填写 CMS API 地址。",
+                                    "可以点击右上角“添加”手动填写 CMS API 地址，或在服务端配置默认片源后刷新。",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }

@@ -29,6 +29,9 @@ class LiveSourcesScreenTest {
         }
 
         composeRule.onNodeWithText("还没有直播源").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "可以点击下方“添加直播源”手动填写 M3U 订阅地址，或在服务端配置默认直播源后刷新。",
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("添加直播源").performClick()
         composeRule.onNodeWithText("M3U 地址").assertIsDisplayed()
         composeRule.onNodeWithText("EPG 地址（可选）").assertIsDisplayed()

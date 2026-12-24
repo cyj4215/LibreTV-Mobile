@@ -137,6 +137,20 @@ class SourcesScreenTest {
         composeRule.onNodeWithText("测试全部").assertIsNotEnabled()
     }
 
+    @Test
+    fun emptySources_showsUserFriendlyEmptyCopyWithoutInternalConfig() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(state = SourcesUiState.Success(sources = emptyList()))
+            }
+        }
+
+        composeRule.onNodeWithText("还没有可用的点播片源").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "可以点击右上角“添加”手动填写 CMS API 地址，或在服务端配置默认片源后刷新。",
+        ).assertIsDisplayed()
+    }
+
     private fun source(
         name: String,
         origins: Set<SourceOrigin>,

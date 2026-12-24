@@ -97,6 +97,32 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun showLiveTab_persistsAcrossReloadAndUpdatesState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSettingsRepository()
+            val history = FakeHistoryActions(emptyList())
+            val first = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
+            advanceUntilIdle()
+
+            assertEquals(false, (first.state.value as SettingsUiState.Success).showLiveTab)
+
+            first.setShowLiveTab(true)
+            advanceUntilIdle()
+
+            assertTrue(repository.currentShowLiveTab())
+            assertTrue((first.state.value as SettingsUiState.Success).showLiveTab)
+
+            val second = SettingsViewModel(repository, history, FakeUpdateChecker(ApiResult.NetworkFailure("unused")), FakeLocalDataTransfer())
+            advanceUntilIdle()
+            assertTrue((second.state.value as SettingsUiState.Success).showLiveTab)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun reload_exposesServerProfile() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

@@ -137,6 +137,7 @@ fun SettingsRoute(
         onAutoplayNextChanged = viewModel::setAutoplayNext,
         onResumeEnabledChanged = viewModel::setResumeEnabled,
         onThemeModeChanged = viewModel::setThemeMode,
+        onShowLiveTabChanged = viewModel::setShowLiveTab,
         onOpenSources = onOpenSources,
         onOpenLiveSources = onOpenLiveSources,
         onCopyDiagnostics = {
@@ -228,6 +229,7 @@ fun SettingsScreen(
     onAutoplayNextChanged: (Boolean) -> Unit = {},
     onResumeEnabledChanged: (Boolean) -> Unit = {},
     onThemeModeChanged: (ThemeMode) -> Unit = {},
+    onShowLiveTabChanged: (Boolean) -> Unit = {},
     onOpenSources: () -> Unit = {},
     onOpenLiveSources: () -> Unit = {},
     onCopyDiagnostics: () -> Unit = {},
@@ -264,7 +266,7 @@ fun SettingsScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text("服务器", style = MaterialTheme.typography.titleMedium)
+                            Text("服务器连接", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 text = state.serverUrl.ifBlank { "未配置" },
                                 style = MaterialTheme.typography.bodyMedium,
@@ -275,7 +277,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = "API 能力：发现默认 ${capabilityLabel(state.serverProfile?.capabilities?.hasDiscoveryDefaults)} · " +
+                                text = "API 能力：影视默认 ${capabilityLabel(state.serverProfile?.capabilities?.hasDiscoveryDefaults)} · " +
                                     "直播源 ${capabilityLabel(state.serverProfile?.capabilities?.hasLiveSources)} · " +
                                     "订阅 ${capabilityLabel(state.serverProfile?.capabilities?.hasSubscriptions)}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -316,6 +318,21 @@ fun SettingsScreen(
                                 onSelect = { index ->
                                     ThemeMode.entries.getOrNull(index)?.let(onThemeModeChanged)
                                 },
+                            )
+                        }
+                    }
+
+                    Card {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Text("底边栏", style = MaterialTheme.typography.titleMedium)
+                            SettingSwitchRow(
+                                title = "显示直播入口",
+                                description = "开启后底边栏额外出现“直播”；关闭后保留影视、番剧、搜索和我的。",
+                                checked = state.showLiveTab,
+                                onCheckedChange = onShowLiveTabChanged,
                             )
                         }
                     }

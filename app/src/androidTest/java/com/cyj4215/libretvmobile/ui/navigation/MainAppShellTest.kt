@@ -48,7 +48,7 @@ class MainAppShellTest {
         }
 
         composeRule.onNodeWithText("直播").assertDoesNotExist()
-        composeRule.onNodeWithText("发现").assertIsDisplayed()
+        composeRule.onNodeWithText("影视").assertIsDisplayed()
         composeRule.onNodeWithText("番剧").assertIsDisplayed()
         composeRule.onNodeWithText("搜索").assertIsDisplayed()
         composeRule.onNodeWithText("我的").assertIsDisplayed()
@@ -87,7 +87,7 @@ class MainAppShellTest {
             }
         }
 
-        composeRule.onNodeWithText("发现").assertIsDisplayed()
+        composeRule.onNodeWithText("影视").assertIsDisplayed()
         composeRule.onNodeWithText("番剧").assertIsDisplayed()
         composeRule.onNodeWithText("搜索").assertIsDisplayed()
         composeRule.onNodeWithText("直播").assertIsDisplayed()
@@ -126,6 +126,6 @@ class MainAppShellTest {
             }
         }
 
-        composeRule.onNodeWithText("发现").assertDoesNotExist()
+        composeRule.onNodeWithText("影视").assertDoesNotExist()
     }
 }

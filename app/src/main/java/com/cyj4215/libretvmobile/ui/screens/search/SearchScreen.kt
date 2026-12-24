@@ -198,9 +198,9 @@ fun SearchScreen(
                     modifier = Modifier.padding(horizontal = 20.dp),
                 ) {
                     PaperEmptyState(
-                        title = "服务器没有可用片源",
+                        title = "还没有可用的点播片源",
                         message = "请先配置或启用一个点播片源，然后再搜索片名。",
-                        actionLabel = "去配置片源",
+                        actionLabel = "去片源管理",
                         onAction = onConfigureSources,
                     )
                     TextButton(onClick = onRetry) { Text("重试") }

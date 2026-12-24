@@ -33,8 +33,8 @@ android {
         applicationId = "com.cyj4215.libretvmobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "3.7.0"
+        versionCode = 14
+        versionName = "3.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("int", "MIN_SDK_VERSION", "26")

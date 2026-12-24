@@ -1,7 +1,9 @@
 package com.cyj4215.libretvmobile.ui.screens.home
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,6 +43,28 @@ class HomeScreenTest {
         composeRule.onNodeWithTag("discover-card").performClick()
 
         assertEquals("繁花", searched)
+    }
+
+    @Test
+    fun homeScreen_showsCinemaTitleAndDateOnlySubtitle() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        preference = RecommendPreference(RecommendSource.DOUBAN),
+                        items = listOf(item("繁花")),
+                        loading = false,
+                        serverBaseUrl = "https://tv.example.com",
+                    ),
+                    bannerAutoAdvanceMillis = 0L,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("影视").assertIsDisplayed()
+        composeRule.onNodeWithText("发现").assertDoesNotExist()
+        composeRule.onAllNodesWithText("tv.example.com", substring = true).assertCountEquals(0)
+        composeRule.onNodeWithText("未连接").assertDoesNotExist()
     }
 
     @Test

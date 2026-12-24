@@ -34,6 +34,7 @@ sealed interface SettingsUiState {
         val localDataMessage: String? = null,
         val localDataError: Boolean = false,
         val updateState: UpdateCheckState = UpdateCheckState.Idle,
+        val showLiveTab: Boolean = false,
     ) : SettingsUiState
     data class Error(val message: String) : SettingsUiState
 }
@@ -74,6 +75,13 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             repository.setThemeMode(mode)
+            reload()
+        }
+    }
+
+    fun setShowLiveTab(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setShowLiveTab(enabled)
             reload()
         }
     }
@@ -163,6 +171,7 @@ class SettingsViewModel(
                 serverProfile = repository.currentServerProfile(),
                 sourceCount = repository.currentSourceCount(),
                 liveSourceCount = repository.currentLiveSourceCount(),
+                showLiveTab = repository.currentShowLiveTab(),
             )
         }.getOrElse { SettingsUiState.Error(it.message ?: "读取设置失败") }
     }

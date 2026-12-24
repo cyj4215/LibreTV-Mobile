@@ -119,8 +119,8 @@ fun HomeScreen(
     )
 
     PaperScaffold(
-        title = "发现",
-        subtitle = "${todayLabel()} · ${serverLabel(state.serverBaseUrl)}",
+        title = "影视",
+        subtitle = todayLabel(),
     ) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -434,9 +434,6 @@ private fun filterSummary(preference: RecommendPreference): String = when (prefe
 
 private fun itemKey(item: RecommendItem): String =
     item.id.trim().ifBlank { item.title.trim() }
-
-private fun serverLabel(baseUrl: String): String =
-    baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/').ifBlank { "未连接" }
 
 private fun todayLabel(): String {
     val date = LocalDate.now()

@@ -96,7 +96,7 @@ fun AnimeFindScreen(
                 PaperEmptyState(
                     title = "没有可用片源",
                     message = "找片源需要至少一个已启用的点播片源。请先到片源管理配置或启用片源，再回来重试。",
-                    actionLabel = "去配置片源",
+                    actionLabel = "去片源管理",
                     onAction = onConfigureSources,
                 )
                 TextButton(onClick = onRetry) { Text("重试") }

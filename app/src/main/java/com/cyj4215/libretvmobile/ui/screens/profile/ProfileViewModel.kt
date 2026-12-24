@@ -8,7 +8,6 @@ import com.cyj4215.libretvmobile.data.local.WatchlistActions
 import com.cyj4215.libretvmobile.data.local.WatchlistEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.local.progressFraction
-import com.cyj4215.libretvmobile.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,20 +17,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class ProfileUiState(
-    val serverUrl: String = "",
-    val serverVersion: String? = null,
     val continueWatching: List<HistoryEntry> = emptyList(),
     val history: List<HistoryEntry> = emptyList(),
     val watchlist: List<WatchlistEntry> = emptyList(),
-    val showLiveTab: Boolean = false,
     val loading: Boolean = true,
-    val error: String? = null,
 )
 
 class ProfileViewModel(
     private val historyStore: HistoryActions,
     private val watchlistStore: WatchlistActions,
-    private val settings: SettingsRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ProfileUiState())
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
@@ -53,8 +47,6 @@ class ProfileViewModel(
                 _state.update { it.copy(watchlist = entries) }
             }
             .launchIn(viewModelScope)
-        viewModelScope.launch { loadServerInfo() }
-        viewModelScope.launch { loadShowLiveTab() }
     }
 
     fun removeHistory(entry: HistoryEntry) {
@@ -71,44 +63,6 @@ class ProfileViewModel(
 
     fun removeWatchlist(id: String) {
         viewModelScope.launch { watchlistStore.remove(id) }
-    }
-
-    fun setShowLiveTab(enabled: Boolean) {
-        _state.update { it.copy(showLiveTab = enabled) }
-        viewModelScope.launch {
-            runCatching { settings.setShowLiveTab(enabled) }
-                .onFailure {
-                    _state.update { current -> current.copy(showLiveTab = !enabled) }
-                }
-        }
-    }
-
-    fun refresh() {
-        viewModelScope.launch { loadServerInfo() }
-        viewModelScope.launch { loadShowLiveTab() }
-    }
-
-    private suspend fun loadServerInfo() {
-        runCatching { settings.currentServerUrl() to settings.currentServerProfile() }
-            .onSuccess { (url, profile) ->
-                _state.update {
-                    it.copy(
-                        serverUrl = url,
-                        serverVersion = profile?.version,
-                        error = null,
-                    )
-                }
-            }
-            .onFailure { error ->
-                _state.update { it.copy(error = error.message ?: "读取服务器信息失败") }
-            }
-    }
-
-    private suspend fun loadShowLiveTab() {
-        runCatching { settings.currentShowLiveTab() }
-            .onSuccess { enabled ->
-                _state.update { it.copy(showLiveTab = enabled) }
-            }
     }
 
     private fun continueWatching(history: List<HistoryEntry>): List<HistoryEntry> =

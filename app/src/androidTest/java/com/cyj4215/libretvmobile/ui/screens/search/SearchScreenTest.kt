@@ -49,7 +49,7 @@ class SearchScreenTest {
     }
 
     @Test
-    fun noSources_showsConfigurationAction() {
+    fun noSources_showsCinemaSourcesManagementAction() {
         var configureTapped = false
         composeRule.setContent {
             LibreTvMobileTheme {
@@ -61,8 +61,8 @@ class SearchScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("服务器没有可用片源").assertIsDisplayed()
-        composeRule.onNodeWithText("去配置片源").performClick()
+        composeRule.onNodeWithText("还没有可用的点播片源").assertIsDisplayed()
+        composeRule.onNodeWithText("去片源管理").performClick()
         assertTrue(configureTapped)
     }
 

@@ -36,7 +36,7 @@ object DiagnosticReportFactory {
         appendLine("服务端：${report.serverOrigin.ifBlank { "未配置" }}")
         appendLine("服务端版本：${report.serverVersion ?: "尚未获取"}")
         appendLine(
-            "能力：发现默认=${yesNo(report.capabilities["discoveryDefaults"])}，" +
+            "能力：影视默认=${yesNo(report.capabilities["discoveryDefaults"])}，" +
                 "直播源=${yesNo(report.capabilities["liveSources"])}，" +
                 "订阅=${yesNo(report.capabilities["subscriptions"])}",
         )

@@ -113,7 +113,7 @@ fun LiveSourcesScreen(
                     item {
                         PaperEmptyState(
                             title = "还没有直播源",
-                            message = "服务器未下发 DEFAULT_LIVE_SOURCES，可以手动添加 M3U 订阅地址。",
+                            message = "可以点击下方“添加直播源”手动填写 M3U 订阅地址，或在服务端配置默认直播源后刷新。",
                         )
                     }
                 } else {

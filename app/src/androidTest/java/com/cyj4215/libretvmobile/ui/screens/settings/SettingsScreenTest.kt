@@ -1,6 +1,8 @@
 package com.cyj4215.libretvmobile.ui.screens.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -68,6 +70,53 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("墨黑").performClick()
 
         assertEquals(ThemeMode.INK, selected)
+    }
+
+    @Test
+    fun settings_showServerConnectionCardAndFilmDefaultCapability() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SettingsScreen(state = successState())
+            }
+        }
+
+        composeRule.onNodeWithText("服务器连接").assertIsDisplayed()
+        composeRule.onNodeWithText("API 能力：影视默认 可用", substring = true).assertExists()
+        composeRule.onNodeWithText("发现默认", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("点播片源").assertIsDisplayed()
+        composeRule.onNodeWithText("直播源").assertIsDisplayed()
+    }
+
+    @Test
+    fun settings_showLiveTabSwitchOffByDefaultAndReportsChange() {
+        var changed: Boolean? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SettingsScreen(
+                    state = successState(),
+                    onShowLiveTabChanged = { changed = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("底边栏").assertExists()
+        composeRule.onNodeWithText("显示直播入口")
+            .assertIsDisplayed()
+            .assertIsOff()
+            .performClick()
+
+        assertEquals(true, changed)
+    }
+
+    @Test
+    fun settings_showLiveTabSwitchReflectsEnabledState() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SettingsScreen(state = successState().copy(showLiveTab = true))
+            }
+        }
+
+        composeRule.onNodeWithText("显示直播入口").assertIsDisplayed().assertIsOn()
     }
 
     @Test

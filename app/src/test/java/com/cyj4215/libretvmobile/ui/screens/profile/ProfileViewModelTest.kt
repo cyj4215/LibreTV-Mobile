@@ -3,15 +3,10 @@ package com.cyj4215.libretvmobile.ui.screens.profile
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
-import com.cyj4215.libretvmobile.data.local.PlaybackSettings
-import com.cyj4215.libretvmobile.data.local.ServerCapabilities
-import com.cyj4215.libretvmobile.data.local.ServerProfile
-import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.data.local.WatchlistActions
 import com.cyj4215.libretvmobile.data.local.WatchlistEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.local.watchlistCanonicalId
-import com.cyj4215.libretvmobile.data.repository.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -35,11 +30,25 @@ class ProfileViewModelTest {
         val viewModel = ProfileViewModel(
             historyStore = FakeHistoryActions(listOf(watched)),
             watchlistStore = FakeWatchlistActions(),
-            settings = FakeSettingsRepository(),
         )
         advanceUntilIdle()
 
         assertEquals(listOf(watched), viewModel.state.value.continueWatching)
+    }
+
+    @Test
+    fun history_startsLoadingThenEmitsFromStore() = profileTest {
+        val watched = entry(positionMs = 10_000, durationMs = 100_000, updatedAt = 2)
+        val viewModel = ProfileViewModel(
+            historyStore = FakeHistoryActions(listOf(watched)),
+            watchlistStore = FakeWatchlistActions(),
+        )
+        assertTrue(viewModel.state.value.loading)
+
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.loading)
+        assertEquals(listOf(watched), viewModel.state.value.history)
     }
 
     @Test
@@ -48,7 +57,6 @@ class ProfileViewModelTest {
         val viewModel = ProfileViewModel(
             historyStore = FakeHistoryActions(listOf(finished)),
             watchlistStore = FakeWatchlistActions(),
-            settings = FakeSettingsRepository(),
         )
         advanceUntilIdle()
 
@@ -64,7 +72,6 @@ class ProfileViewModelTest {
         val viewModel = ProfileViewModel(
             historyStore = history,
             watchlistStore = FakeWatchlistActions(),
-            settings = FakeSettingsRepository(),
         )
         advanceUntilIdle()
 
@@ -79,7 +86,6 @@ class ProfileViewModelTest {
         val viewModel = ProfileViewModel(
             historyStore = FakeHistoryActions(listOf(entry())),
             watchlistStore = FakeWatchlistActions(),
-            settings = FakeSettingsRepository(),
         )
         advanceUntilIdle()
 
@@ -90,62 +96,11 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun serverInfo_isExposed() = profileTest {
-        val viewModel = ProfileViewModel(
-            historyStore = FakeHistoryActions(emptyList()),
-            watchlistStore = FakeWatchlistActions(),
-            settings = FakeSettingsRepository(serverUrl = "https://tv.example.com"),
-        )
-        advanceUntilIdle()
-
-        assertEquals("https://tv.example.com", viewModel.state.value.serverUrl)
-        assertEquals("3.1.0", viewModel.state.value.serverVersion)
-    }
-
-    @Test
-    fun refresh_reloadsServerUrl() = profileTest {
-        val settings = FakeSettingsRepository(serverUrl = "https://first.example.com")
-        val viewModel = ProfileViewModel(
-            historyStore = FakeHistoryActions(emptyList()),
-            watchlistStore = FakeWatchlistActions(),
-            settings = settings,
-        )
-        advanceUntilIdle()
-        assertEquals("https://first.example.com", viewModel.state.value.serverUrl)
-
-        settings.serverUrl = "https://second.example.com"
-        viewModel.refresh()
-        advanceUntilIdle()
-
-        assertEquals("https://second.example.com", viewModel.state.value.serverUrl)
-    }
-
-    @Test
-    fun showLiveTab_isLoadedAndUpdated() = profileTest {
-        val settings = FakeSettingsRepository(showLiveTab = true)
-        val viewModel = ProfileViewModel(
-            historyStore = FakeHistoryActions(emptyList()),
-            watchlistStore = FakeWatchlistActions(),
-            settings = settings,
-        )
-        advanceUntilIdle()
-
-        assertTrue(viewModel.state.value.showLiveTab)
-
-        viewModel.setShowLiveTab(false)
-        advanceUntilIdle()
-
-        assertFalse(viewModel.state.value.showLiveTab)
-        assertFalse(settings.showLiveTab)
-    }
-
-    @Test
     fun watchlist_isExposedFromStore() = profileTest {
         val entry = watchlistEntry()
         val viewModel = ProfileViewModel(
             historyStore = FakeHistoryActions(emptyList()),
             watchlistStore = FakeWatchlistActions(listOf(entry)),
-            settings = FakeSettingsRepository(),
         )
         advanceUntilIdle()
 
@@ -159,7 +114,6 @@ class ProfileViewModelTest {
         val viewModel = ProfileViewModel(
             historyStore = FakeHistoryActions(emptyList()),
             watchlistStore = watchlist,
-            settings = FakeSettingsRepository(),
         )
         advanceUntilIdle()
 
@@ -177,7 +131,6 @@ class ProfileViewModelTest {
         val viewModel = ProfileViewModel(
             historyStore = FakeHistoryActions(emptyList()),
             watchlistStore = watchlist,
-            settings = FakeSettingsRepository(),
         )
         advanceUntilIdle()
 
@@ -279,43 +232,5 @@ class ProfileViewModelTest {
         override suspend fun replace(entries: List<WatchlistEntry>) {
             state.value = entries
         }
-    }
-
-    private class FakeSettingsRepository(
-        var serverUrl: String = "https://tv.example.com",
-        var showLiveTab: Boolean = false,
-        private val profile: ServerProfile? = ServerProfile(
-            version = "3.1.0",
-            capabilities = ServerCapabilities(
-                hasDiscoveryDefaults = true,
-                hasLiveSources = true,
-                hasSubscriptions = true,
-            ),
-            lastCheckedAt = 0,
-        ),
-    ) : SettingsRepository {
-        override suspend fun currentServerUrl(): String = serverUrl
-
-        override suspend fun currentServerProfile(): ServerProfile? = profile
-
-        override suspend fun currentSourceCount(): Int = 0
-
-        override suspend fun currentLiveSourceCount(): Int = 0
-
-        override suspend fun currentPlaybackSettings(): PlaybackSettings = PlaybackSettings()
-
-        override suspend fun updatePlaybackSettings(settings: PlaybackSettings) = Unit
-
-        override suspend fun currentThemeMode(): ThemeMode = ThemeMode.PAPER
-
-        override suspend fun setThemeMode(mode: ThemeMode) = Unit
-
-        override suspend fun currentShowLiveTab(): Boolean = showLiveTab
-
-        override suspend fun setShowLiveTab(enabled: Boolean) {
-            showLiveTab = enabled
-        }
-
-        override suspend fun logout() = Unit
     }
 }

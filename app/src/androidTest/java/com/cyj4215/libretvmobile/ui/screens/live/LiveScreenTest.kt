@@ -167,6 +167,23 @@ class LiveScreenTest {
             .assertIsDisplayed()
     }
 
+    @Test
+    fun emptyState_showsFriendlyCopyWithoutInternalConfig() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveScreen(
+                    state = LiveUiState.Empty,
+                    visibleChannels = emptyList(),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("没有可用直播频道").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "可以到“设置 → 数据源 → 直播源”添加 M3U 订阅，或在服务端配置默认直播源后刷新。",
+        ).assertIsDisplayed()
+    }
+
     private fun channel(name: String): LiveChannel = LiveChannel(
         id = name,
         name = name,

@@ -48,7 +48,7 @@ fun AppDestination.isTopLevelRoute(route: String?): Boolean =
     AppDestination.fromRoute(route) == this
 
 /**
- * @param showLiveTab 是否把“直播”作为底边栏一级入口；默认关闭，由“我的”页开关控制。
+ * @param showLiveTab 是否把“直播”作为底边栏一级入口；默认关闭，由“设置”页开关控制。
  */
 @Composable
 fun MainAppShell(
@@ -117,7 +117,7 @@ fun MainAppShell(
 }
 
 private fun AppDestination.label(): String = when (this) {
-    AppDestination.DISCOVER -> "发现"
+    AppDestination.DISCOVER -> "影视"
     AppDestination.ANIME -> "番剧"
     AppDestination.SEARCH -> "搜索"
     AppDestination.LIVE -> "直播"

@@ -99,7 +99,7 @@ fun LiveScreen(
             )
             is LiveUiState.Empty -> PaperEmptyState(
                 title = "没有可用直播频道",
-                message = "请在 VPS 配置 DEFAULT_LIVE_SOURCES，或手动添加 M3U 直播源。",
+                message = "可以到“设置 → 数据源 → 直播源”添加 M3U 订阅，或在服务端配置默认直播源后刷新。",
                 modifier = Modifier.padding(horizontal = 20.dp),
                 actionLabel = "重试",
                 onAction = onRefresh,

@@ -1,10 +1,19 @@
 package com.cyj4215.libretvmobile.ui.screens.profile
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.cyj4215.libretvmobile.data.api.SourceConfig
@@ -24,103 +33,65 @@ class ProfileScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun historyList_showsEpisodeAndRemainingTime() {
+    fun historySheet_titleIsHeadingAndSheetHasNoDuplicateCopy() {
         composeRule.setContent {
             LibreTvMobileTheme {
                 ProfileScreen(state = state(history = listOf(entry())))
             }
         }
 
-        composeRule.onNodeWithText("测试历史").assertIsDisplayed()
-        composeRule.onNodeWithText("第 1 集 · 剩余 6 分钟").assertIsDisplayed()
+        composeRule.onNodeWithText("查看全部").performClick()
+        composeRule.onNodeWithTag("history-sheet-title").assert(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading),
+        )
+        composeRule.onAllNodesWithText("播放历史").assertCountEquals(2)
     }
 
     @Test
-    fun historyWithoutDuration_showsUnknownRemaining() {
+    fun topBar_showsOnlyTitleAndSettingsEntry() {
+        var settingsClicks = 0
         composeRule.setContent {
             LibreTvMobileTheme {
-                ProfileScreen(state = state(history = listOf(entry(durationMs = 0))))
+                ProfileScreen(state = state(), onSettings = { settingsClicks++ })
             }
         }
 
-        composeRule.onNodeWithText("第 1 集 · 剩余时间未知").assertIsDisplayed()
+        composeRule.onNodeWithText("我的").assertIsDisplayed()
+        composeRule.onNodeWithText("设置").performClick()
+        assertEquals(1, settingsClicks)
+
+        composeRule.onNodeWithText("片源管理").assertDoesNotExist()
+        composeRule.onNodeWithText("直播源").assertDoesNotExist()
+        composeRule.onNodeWithText("显示直播入口").assertDoesNotExist()
+        composeRule.onNodeWithText("底边栏").assertDoesNotExist()
+        composeRule.onNodeWithText("tv.example.com", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("LibreTV 3.1.0", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("App ", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun loadingState_showsNoEmptyHint() {
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                ProfileScreen(state = ProfileUiState(loading = true))
-            }
-        }
-
-        composeRule.onNodeWithText("还没有播放记录").assertDoesNotExist()
-        composeRule.onNodeWithText("正在读取观看记录…").assertIsDisplayed()
-    }
-
-    @Test
-    fun emptyHistory_showsEmptyHint() {
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                ProfileScreen(state = state())
-            }
-        }
-
-        composeRule.onNodeWithText("还没有播放记录").assertIsDisplayed()
-    }
-
-    @Test
-    fun removeButton_invokesRemoveCallback() {
-        var removed: HistoryEntry? = null
+    fun watchlist_isFirstContentSection() {
         composeRule.setContent {
             LibreTvMobileTheme {
                 ProfileScreen(
-                    state = state(history = listOf(entry())),
-                    onRemoveHistory = { removed = it },
+                    state = state(
+                        history = listOf(entry()),
+                        continueWatching = listOf(entry()),
+                        watchlist = listOf(watchlistEntry()),
+                    ),
                 )
             }
         }
 
-        composeRule.onNodeWithContentDescription("删除 测试历史").performClick()
-        composeRule.onNodeWithText("删除播放记录").assertIsDisplayed()
-        composeRule.onNodeWithText("删除").performClick()
-
-        assertEquals("vod-1", removed?.vodId)
+        val watchlistBounds = composeRule.onNodeWithText("我的片单").getUnclippedBoundsInRoot()
+        val continueBounds = composeRule.onNodeWithText("继续观看").getUnclippedBoundsInRoot()
+        val historyBounds = composeRule.onNodeWithText("播放历史").getUnclippedBoundsInRoot()
+        assertTrue(watchlistBounds.top < continueBounds.top)
+        assertTrue(continueBounds.top < historyBounds.top)
     }
 
     @Test
-    fun clearButton_requiresConfirmation() {
-        var cleared = false
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                ProfileScreen(
-                    state = state(history = listOf(entry())),
-                    onClearHistory = { cleared = true },
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("清空").performClick()
-        assertFalse(cleared)
-
-        composeRule.onNodeWithText("清空记录").performClick()
-        assertTrue(cleared)
-    }
-
-    @Test
-    fun continueWatching_shownWhenPresent() {
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                ProfileScreen(state = state(continueWatching = listOf(entry())))
-            }
-        }
-
-        composeRule.onNodeWithText("继续观看").assertIsDisplayed()
-        composeRule.onNodeWithText("第 1 集 · 剩余 6 分钟").assertIsDisplayed()
-    }
-
-    @Test
-    fun watchlistRail_showsStatusLabel() {
+    fun watchlistRail_showsStatusLabelAndManagesEntries() {
         composeRule.setContent {
             LibreTvMobileTheme {
                 ProfileScreen(state = state(watchlist = listOf(watchlistEntry())))
@@ -129,10 +100,11 @@ class ProfileScreenTest {
 
         composeRule.onNodeWithText("我的片单").assertIsDisplayed()
         composeRule.onNodeWithText("想看").assertIsDisplayed()
+        composeRule.onNodeWithText("管理").assertIsDisplayed()
     }
 
     @Test
-    fun emptyWatchlist_alwaysShowsSectionAndHint() {
+    fun emptyWatchlist_showsSectionAndHintWithoutManage() {
         composeRule.setContent {
             LibreTvMobileTheme {
                 ProfileScreen(state = state())
@@ -189,106 +161,236 @@ class ProfileScreenTest {
     }
 
     @Test
-    fun entries_openTargetScreens() {
-        var sources = 0
-        var liveSources = 0
-        var settings = 0
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                ProfileScreen(
-                    state = state(),
-                    onSources = { sources++ },
-                    onLiveSources = { liveSources++ },
-                    onSettings = { settings++ },
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("片源管理").performClick()
-        composeRule.onNodeWithText("直播源").performClick()
-        composeRule.onNodeWithText("设置").performClick()
-
-        assertEquals(1, sources)
-        assertEquals(1, liveSources)
-        assertEquals(1, settings)
-    }
-
-    @Test
-    fun showLiveTabSwitch_isOffByDefaultAndReportsChange() {
-        var enabled: Boolean? = null
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                ProfileScreen(
-                    state = state(),
-                    onShowLiveTabChanged = { enabled = it },
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("显示直播入口").assertIsDisplayed().assertIsOff().performClick()
-
-        assertEquals(true, enabled)
-    }
-
-    @Test
-    fun showLiveTabSwitch_showsEnabledState() {
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                ProfileScreen(state = state(showLiveTab = true))
-            }
-        }
-
-        composeRule.onNodeWithText("显示直播入口").assertIsOn()
-    }
-
-    @Test
-    fun historyRow_withoutCover_showsTitleInitialPlaceholder() {
-        composeRule.setContent {
-            LibreTvMobileTheme {
-                ProfileScreen(state = state(history = listOf(entry())))
-            }
-        }
-
-        composeRule.onNodeWithText("测").assertIsDisplayed()
-    }
-
-    @Test
-    fun continueWatchingCard_withoutCover_showsTitleInitialPlaceholder() {
+    fun continueWatching_shownOnlyWhenPresent() {
         composeRule.setContent {
             LibreTvMobileTheme {
                 ProfileScreen(state = state(continueWatching = listOf(entry())))
             }
         }
 
-        composeRule.onNodeWithText("测").assertIsDisplayed()
+        composeRule.onNodeWithText("继续观看").assertIsDisplayed()
+        composeRule.onNodeWithText("第 1 集 · 剩余 6 分钟").assertIsDisplayed()
+        composeRule.onAllNodesWithText("测").onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun history_isNotInlineOnProfile() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(history = listOf(entry())))
+            }
+        }
+
+        // The single-row entry summarizes the history instead of listing it inline.
+        composeRule.onNodeWithText("播放历史").assertIsDisplayed()
+        composeRule.onNodeWithText("查看全部").assertIsDisplayed()
+        composeRule.onNodeWithText("最近：测试历史", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("删除 测试历史").assertDoesNotExist()
+        composeRule.onNodeWithText("清空").assertDoesNotExist()
+        composeRule.onNodeWithText("还没有观看记录").assertDoesNotExist()
+    }
+
+    @Test
+    fun historyEntry_showsRecordCountAndLatestSummary() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(history = listOf(entry(title = "测试历史", vodId = "vod-1"))))
+            }
+        }
+
+        composeRule.onNodeWithText("1 条记录 · 最近：测试历史").assertIsDisplayed()
+    }
+
+    @Test
+    fun historyEntry_showsLoadingState() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = ProfileUiState(loading = true))
+            }
+        }
+
+        composeRule.onNodeWithText("正在读取播放记录…").assertIsDisplayed()
+    }
+
+    @Test
+    fun historyEntry_showsEmptyState() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state())
+            }
+        }
+
+        composeRule.onNodeWithText("还没有观看记录").assertIsDisplayed()
+    }
+
+    @Test
+    fun openingHistorySheet_showsSheetWithListAndCloses() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(history = listOf(entry(title = "测试历史", vodId = "vod-1"))))
+            }
+        }
+
+        composeRule.onNodeWithText("查看全部").performClick()
+        composeRule.onNodeWithTag("history-sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("history-sheet-title").assertIsDisplayed()
+            .assertTextEquals("播放历史")
+        composeRule.onNodeWithText("1 条记录").assertIsDisplayed()
+        // The title also appears on the profile row behind the sheet; scope to the sheet body.
+        composeRule.onAllNodesWithText("测试历史").onLast().assertIsDisplayed()
+        composeRule.onNodeWithText("第 1 集 · 剩余 6 分钟").assertIsDisplayed()
+
+        composeRule.onNodeWithText("关闭").performClick()
+        composeRule.onNodeWithTag("history-sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun historySheet_showsLoadingState() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(loading = true))
+            }
+        }
+
+        composeRule.onNodeWithText("查看全部").performClick()
+        composeRule.onNodeWithTag("history-sheet").assertIsDisplayed()
+        composeRule.onNodeWithText("正在读取…").assertIsDisplayed()
+        composeRule.onNodeWithText("正在读取观看记录…").assertIsDisplayed()
+        composeRule.onNodeWithText("清空").assertIsNotEnabled()
+    }
+
+    @Test
+    fun historySheet_showsEmptyStateAndDisablesClear() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state())
+            }
+        }
+
+        composeRule.onNodeWithText("查看全部").performClick()
+        composeRule.onNodeWithTag("history-sheet").assertIsDisplayed()
+        composeRule.onNodeWithText("还没有播放记录").assertIsDisplayed()
+        composeRule.onNodeWithText("去影视页找一部，播放后会自动记录在这里。").assertIsDisplayed()
+        composeRule.onNodeWithText("清空").assertIsNotEnabled()
+    }
+
+    @Test
+    fun historySheet_clickResumesEntryAndRemovalRequiresConfirmation() {
+        var resumed: HistoryEntry? = null
+        var removed: HistoryEntry? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(
+                    state = state(history = listOf(entry(title = "测试历史", vodId = "vod-1"))),
+                    onResume = { resumed = it },
+                    onRemoveHistory = { removed = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("查看全部").performClick()
+        composeRule.onNodeWithTag("history-sheet").assertIsDisplayed()
+        composeRule.onAllNodesWithText("测试历史").onLast().performClick()
+        assertEquals("vod-1", resumed?.vodId)
+
+        composeRule.onNodeWithContentDescription("删除 测试历史").performClick()
+        composeRule.onNodeWithText("删除播放记录").assertIsDisplayed()
+        assertEquals(null, removed)
+
+        composeRule.onNodeWithText("删除").performClick()
+        assertEquals("vod-1", removed?.vodId)
+    }
+
+    @Test
+    fun historySheet_clearRequiresConfirmation() {
+        var cleared = false
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(
+                    state = state(history = listOf(entry(title = "测试历史", vodId = "vod-1"))),
+                    onClearHistory = { cleared = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("查看全部").performClick()
+        composeRule.onNodeWithText("清空").performClick()
+        assertFalse(cleared)
+        composeRule.onNodeWithText("清空播放记录").assertIsDisplayed()
+
+        composeRule.onNodeWithText("清空记录").performClick()
+        assertTrue(cleared)
+    }
+
+    @Test
+    fun historySheet_withoutDuration_showsUnknownRemaining() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(
+                    state = state(history = listOf(entry(title = "测试历史", durationMs = 0))),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("查看全部").performClick()
+        composeRule.onNodeWithText("第 1 集 · 剩余时间未知").assertIsDisplayed()
+    }
+
+    @Test
+    fun historySheet_longList_showsAllEntriesInScrollableBody() {
+        val entries = (1..8).map { index ->
+            entry(title = "历史第${index}条", vodId = "vod-${index}")
+        }
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(history = entries))
+            }
+        }
+
+        composeRule.onNodeWithText("查看全部").performClick()
+        composeRule.onNodeWithTag("history-sheet").assertIsDisplayed()
+        composeRule.onNodeWithText("8 条记录").assertIsDisplayed()
+        composeRule.onNodeWithText("历史第1条").assertIsDisplayed()
+    }
+
+    @Test
+    fun historySheet_withoutCover_showsTitleInitialPlaceholder() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(history = listOf(entry())))
+            }
+        }
+
+        composeRule.onNodeWithText("查看全部").performClick()
+        composeRule.onNodeWithTag("history-sheet").assertIsDisplayed()
+        composeRule.onAllNodesWithText("测").onLast().assertIsDisplayed()
     }
 
     private fun state(
         history: List<HistoryEntry> = emptyList(),
         continueWatching: List<HistoryEntry> = emptyList(),
         watchlist: List<WatchlistEntry> = emptyList(),
-        showLiveTab: Boolean = false,
+        loading: Boolean = false,
     ) = ProfileUiState(
-        serverUrl = "https://tv.example.com",
-        serverVersion = "3.1.0",
         history = history,
         continueWatching = continueWatching,
         watchlist = watchlist,
-        showLiveTab = showLiveTab,
-        loading = false,
+        loading = loading,
     )
 
     private fun entry(
+        title: String = "测试历史",
+        vodId: String = "vod-1",
         durationMs: Long = 600_000,
     ): HistoryEntry = HistoryEntry(
-        title = "测试历史",
+        title = title,
         cover = "",
         source = SourceConfig(
             id = "source",
             name = "测试源",
             url = "https://source.example.com/api.php/provide/vod",
         ),
-        vodId = "vod-1",
+        vodId = vodId,
         episodes = listOf("https://cdn.example.com/1.m3u8"),
         episodeIndex = 0,
         positionMs = 240_000,
