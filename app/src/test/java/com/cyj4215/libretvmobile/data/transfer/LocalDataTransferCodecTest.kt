@@ -44,7 +44,6 @@ class LocalDataTransferCodecTest {
                 source = RecommendSource.DOUBAN,
                 doubanType = "tv",
                 doubanTag = "国产剧",
-                bangumiWeekday = 3,
                 hotListId = "douban_tv_weekly",
             ),
         )
@@ -58,6 +57,20 @@ class LocalDataTransferCodecTest {
     fun decode_legacyFileWithoutRecommendPreference_succeedsWithNull() {
         val legacy = """{"version":1,"sources":[],"liveSources":[],"history":[],"watchlist":[],"settings":{},"themeMode":"PAPER"}"""
 
+        val decoded = LocalDataTransferCodec.decode(legacy)
+
+        assertTrue(decoded.isSuccess)
+        assertEquals(null, decoded.getOrThrow().recommendPreference)
+    }
+
+    @Test
+    fun decode_legacyBangumiRecommendPreference_dropsToNull() {
+        val encoded = LocalDataTransferCodec.encode(
+            snapshot().copy(recommendPreference = RecommendPreference(source = RecommendSource.DOUBAN)),
+        )
+        val legacy = encoded.replace("\"source\":\"DOUBAN\"", "\"source\":\"BANGUMI\"")
+
+        assertTrue(legacy.contains("BANGUMI"))
         val decoded = LocalDataTransferCodec.decode(legacy)
 
         assertTrue(decoded.isSuccess)

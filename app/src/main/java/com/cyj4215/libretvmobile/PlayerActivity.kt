@@ -54,6 +54,7 @@ import com.cyj4215.libretvmobile.player.StableSystemBarInsets
 import com.cyj4215.libretvmobile.player.VodPlayerController
 import com.cyj4215.libretvmobile.player.WebFallbackActivity
 import com.cyj4215.libretvmobile.player.WebFallbackContract
+import com.cyj4215.libretvmobile.player.findSourceAlternatives
 import com.cyj4215.libretvmobile.player.sourceAlternativesAfterSwitch
 import com.cyj4215.libretvmobile.player.sourceSwitchEpisodeIndex
 import com.cyj4215.libretvmobile.data.local.ThemeMode
@@ -170,6 +171,7 @@ class PlayerActivity : ComponentActivity() {
                             )
                         },
                         onSwitchSource = ::switchSource,
+                        onLoadSourceAlternatives = ::loadSourceAlternatives,
                         onSwitchEpisode = created::playIndex,
                         onRelogin = { relogin() },
                     )
@@ -285,57 +287,86 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun switchSource(item: SearchItem) {
-        val currentRequest = activeRequest as? PlaybackRequest.Vod ?: return
+    /**
+     * Switches the playback source and returns an inline error for the picker, or null when
+     * the next player activity was launched (or the session recovery path was started).
+     */
+    private suspend fun switchSource(
+        item: SearchItem,
+        currentAlternatives: List<SearchItem>,
+    ): String? {
+        val currentRequest = activeRequest as? PlaybackRequest.Vod
+            ?: return "当前无法切换来源，请关闭播放器后重试。"
         val currentIndex = controller?.state?.value?.episodeIndex ?: currentRequest.initialIndex
         val container = (application as LibreTvApplication).container
-        lifecycleScope.launch {
-            when (val result = container.repository.detail(item)) {
-                is ApiResult.Success -> {
-                    val episodes = result.value.episodes
-                    if (episodes.isEmpty()) {
-                        Toast.makeText(this@PlayerActivity, "该来源暂不可用", Toast.LENGTH_SHORT).show()
-                        return@launch
-                    }
-                    val nextIndex = sourceSwitchEpisodeIndex(currentIndex, episodes.size)
-                    if (nextIndex != currentIndex) {
-                        Toast.makeText(
-                            this@PlayerActivity,
-                            "新来源剧集较少，已从第 1 集开始播放",
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                    val source = container.repository.resolveSource(item) ?: SourceConfig(
-                        id = UrlNormalizer.sourceId(item.sourceUrl),
-                        key = item.sourceKey,
-                        name = item.sourceName,
-                        url = item.sourceUrl,
-                        origins = setOf(SourceOrigin.MANUAL),
-                    )
-                    val nextRequest = PlaybackRequest.Vod(
-                        title = result.value.info.title.ifBlank { item.name },
-                        cover = result.value.info.cover.ifBlank { item.pic },
-                        source = source,
-                        vodId = item.vodId,
-                        episodes = episodes,
-                        initialIndex = nextIndex,
-                        alternatives = sourceAlternativesAfterSwitch(currentRequest, item),
-                        currentItem = item,
-                    )
-                    startActivity(PlaybackContract.toIntent(this@PlayerActivity, nextRequest))
-                    finish()
+        return when (val result = container.repository.detail(item)) {
+            is ApiResult.Success -> {
+                val episodes = result.value.episodes
+                if (episodes.isEmpty()) {
+                    return "该来源没有可播放剧集，请重试或选择其他来源。"
                 }
-                is ApiResult.HttpFailure -> {
-                    if (isSessionExpiredFailure(result)) {
-                        relogin(notifySessionExpired = false)
-                    } else {
-                        Toast.makeText(this@PlayerActivity, "该来源暂不可用", Toast.LENGTH_SHORT).show()
-                    }
+                val nextIndex = sourceSwitchEpisodeIndex(currentIndex, episodes.size)
+                if (nextIndex != currentIndex) {
+                    Toast.makeText(
+                        this@PlayerActivity,
+                        "新来源剧集较少，已从第 1 集开始播放",
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
-                is ApiResult.NetworkFailure,
-                is ApiResult.ParseFailure,
-                -> Toast.makeText(this@PlayerActivity, "该来源暂不可用", Toast.LENGTH_SHORT).show()
+                val source = container.repository.resolveSource(item) ?: SourceConfig(
+                    id = UrlNormalizer.sourceId(item.sourceUrl),
+                    key = item.sourceKey,
+                    name = item.sourceName,
+                    url = item.sourceUrl,
+                    origins = setOf(SourceOrigin.MANUAL),
+                )
+                val nextRequest = PlaybackRequest.Vod(
+                    title = result.value.info.title.ifBlank { item.name },
+                    cover = result.value.info.cover.ifBlank { item.pic },
+                    source = source,
+                    vodId = item.vodId,
+                    episodes = episodes,
+                    initialIndex = nextIndex,
+                    alternatives = sourceAlternativesAfterSwitch(
+                        currentRequest.copy(alternatives = currentAlternatives),
+                        item,
+                    ),
+                    currentItem = item,
+                )
+                startActivity(PlaybackContract.toIntent(this@PlayerActivity, nextRequest))
+                finish()
+                null
             }
+            is ApiResult.HttpFailure -> {
+                if (isSessionExpiredFailure(result)) {
+                    relogin(notifySessionExpired = false)
+                    null
+                } else {
+                    "该来源暂不可用，请重试或选择其他来源。"
+                }
+            }
+            is ApiResult.NetworkFailure -> "网络不可用，请重试或选择其他来源。"
+            is ApiResult.ParseFailure -> "该来源返回的内容无法解析，请选择其他来源。"
+        }
+    }
+
+    /**
+     * Looks up other sources for the current VOD title on demand. Used when a player was
+     * opened without pre-loaded alternatives (history resume or a raced detail load).
+     */
+    private suspend fun loadSourceAlternatives(): ApiResult<List<SearchItem>> {
+        val request = activeRequest as? PlaybackRequest.Vod
+            ?: return ApiResult.Success(emptyList())
+        val title = request.title.ifBlank { request.currentItem?.name.orEmpty() }.trim()
+        if (title.isBlank()) return ApiResult.Success(emptyList())
+        val container = (application as LibreTvApplication).container
+        return when (val result = container.repository.search(title)) {
+            is ApiResult.Success -> ApiResult.Success(
+                findSourceAlternatives(request, result.value.items),
+            )
+            is ApiResult.HttpFailure -> result
+            is ApiResult.NetworkFailure -> result
+            is ApiResult.ParseFailure -> result
         }
     }
 

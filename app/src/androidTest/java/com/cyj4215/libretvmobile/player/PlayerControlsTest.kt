@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.cyj4215.libretvmobile.data.local.ThemeMode
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -61,6 +62,38 @@ class PlayerControlsTest {
 
         composeRule.onNodeWithContentDescription("播放进度").assertIsDisplayed()
         composeRule.onNodeWithText("换台").assertDoesNotExist()
+        composeRule.onNodeWithText("换源").assertDoesNotExist()
+    }
+
+    @Test
+    fun vodControls_showSourceLineAndOpenSourceEntry() {
+        var opened = 0
+        composeRule.setContent {
+            LibreTvMobileTheme(themeMode = ThemeMode.INK) {
+                VodControls(
+                    state = pauseState(),
+                    onBack = {},
+                    onTogglePlay = {},
+                    onSeek = {},
+                    onPrevious = {},
+                    onNext = {},
+                    onOpenEpisodes = {},
+                    onSpeed = {},
+                    onAspect = {},
+                    onRotate = {},
+                    onPip = {},
+                    onWebFallback = {},
+                    sourceName = "源 A",
+                    onOpenSources = { opened++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("源 A").assertIsDisplayed()
+        composeRule.onNodeWithText("换源").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("切换播放来源").performClick()
+
+        assertEquals(1, opened)
     }
 
     @Test

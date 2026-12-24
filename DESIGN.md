@@ -129,6 +129,17 @@ components:
     backgroundColor: "{colors.paper-container-high}"
     textColor: "{colors.ink}"
     rounded: "{rounded.lg}"
+  source-picker:
+    backgroundColor: "{colors.paper-container-high}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+  source-picker-current:
+    backgroundColor: "{colors.paper-container-highest}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+  startup:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
 ---
 
 # Design System: LibreTV Mobile
@@ -201,15 +212,20 @@ LibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”�
 手机优先的单栏结构，无平板/横屏专用布局或 WindowSizeClass 分支。
 
 - **页面框架**: `PaperScaffold` 由顶栏与内容区组成。顶栏横向内边距 20dp、纵向 18dp，标题与副标题间距 5dp，底部以 1dp `outline` 细分隔线收口；内容填满剩余高度。
-- **内容边距**: 发现页网格左右 16dp、上下 12dp；详情/我的/设置等列表左右 20dp；搜索页左右 12dp；播放器控件覆盖层四周 12dp。
+- **内容边距**: 发现页与番剧专区网格左右 16dp、上下 12dp；详情/我的/设置/番剧详情/找片源列表左右 20dp；搜索页左右 12dp；播放器控件覆盖层四周 12dp。
 - **节奏**: 区块之间 16–18dp，列表项之间 8–12dp，按钮/标签之间 8dp，紧凑元信息之间 2–6dp。
-- **发现页**: 顶部副标题为“日期 · 服务器”刊头式行；两列固定网格（`LazyVerticalGrid` Fixed(2)），列距 12dp、行距 16dp；顶部 16:9 轮播横跨两列，轮播每 5 秒自动切换；下方海报保持 2:3 比例。来源标签下方默认只显示当前筛选摘要与带图标的“筛选”按钮；展开后各筛选组以可换行的 `PaperTabFlow` 呈现，并通过展开动画出现，不把选项隐藏在横向滚动里。
+- **发现页**: 顶部副标题为“日期 · 服务器”刊头式行；两列固定网格（`LazyVerticalGrid` Fixed(2)），列距 12dp、行距 16dp；顶部 16:9 轮播横跨两列，轮播每 5 秒自动切换；下方海报保持 2:3 比例。来源标签为“豆瓣热门 / 豆瓣榜单”；来源标签下方默认只显示当前筛选摘要与带图标的“筛选”按钮；展开后各筛选组以可换行的 `PaperTabFlow` 呈现，并通过展开动画出现，不把选项隐藏在横向滚动里。
+- **番剧专区 · 分类（默认）**: `PaperScaffold` “番剧” + “类型浏览 · 资料来自 Bangumi”副标题与右上“刷新”；两列 `LazyVerticalGrid`（列距 12dp、行距 16dp）；顶部两行 `PaperTabs`：模式“分类 / 当季放送”，类型“全部 / 热血 / 奇幻 / 恋爱 / 科幻 / 治愈 / 日常 / 搞笑 / 校园 / 悬疑 / 机战 / 运动 / 音乐 / 历史 / 冒险 / 异世界 / 推理 / 百合 / 催泪 / 后宫 / 偶像 / 竞技 / 穿越 / 战斗”（横向滚动）；分区标题为“全部番剧 · 按热门 / {类型} · 按热门”，右侧“共 N 部”；卡片网格按热门排序，滚动接近底部自动加载下一页，尾部依次可显示“正在加载更多… / 错误条 + 重试 / 已显示全部 N 部 / 加载更多”按钮；刷新失败但已有数据时保留卡片，并在类型标签下显示“刷新失败：…，当前显示上次结果”+“重试”；无数据给“没有找到这类番剧”+“刷新”；页尾标注“番剧资料来自 Bangumi 番组计划，仅供检索参考，不代表片源可用。”
+- **番剧专区 · 当季放送**: 同一 `PaperScaffold` “番剧” + “{季度} · 当季放送”副标题与右上“刷新”；模式标签下为放送表 `PaperTabs` “今天 / 周一…周日 / 全部”（横向滚动），下方为“今天更新 · 周X / 周X放送 / 本季全部 · 按评分”分区标题与“N 部”；刷新失败但已有数据时保留列表，并在标签下显示错误条与“重试”；空列表给“没有可显示的番剧”+“刷新”；页尾来源标注同上。两个模式各自保留已加载列表。
+- **番剧详情页**: `PaperScaffold` “番剧详情” + 返回；112×168dp 封面与标题/原名/元信息并排（元信息为评分、排名、开播日期、放送星期原文、话数中有则显示）；下方整行两个等宽按钮“找片源”（`PaperButton`）与“去搜索页”（`PaperOutlinedButton`），按钮下以 bodySmall 纸灰说明“找片源会用中文名、原名或别名搜索你已启用的片源，看看有没有可播放资源。”；简介小节（长文 6 行截断 + 展开/收起）、别名、标签与来源标注；加载/失败时摘要与操作保持可见。
+- **找片源页**: `PaperScaffold` “找片源” + 返回 + 右上“去搜索页”，副标题《番剧名》；加载态显示“正在用「名字」搜索已启用的片源…”、已尝试与将补搜的变体；结果区显示“找到 N 部影片 · M 个来源”、已尝试名字、失败源区与复用搜索分组行（含“命中：中文名/原名/别名”）；空态按是否源级失败区分文案，并给出“重试 / 重试失败源”“换名字再搜”（换行的 `PaperOutlinedButton`）与“去搜索页”；无片源时给“去配置片源”与“重试”。
 - **详情页**: 顶部 112×168dp 海报与信息列并排，间距 16dp；内容区 20dp 内边距、18dp 垂直间距；简介是顶部分隔线引出的小节（标题 titleMedium + 正文 + 展开/收起）；剧集按每行 4 列的纸切按钮网格惰性渲染；主播放入口为末尾全宽填充按钮。
 - **我的页**: 单列 `LazyColumn`；服务器域名以 headlineSmall 衬线刊头 + 1dp 细线呈现版本信息；片源管理、直播源、设置与底边栏开关作为“管理”区紧随其后；继续观看为横向滚动 `PosterCard` 行（宽 132dp）；播放历史每行以细分隔线收口。
 - **列表行**: 可选 28dp 宽序号列，标题与元信息上下排列，行内纵向 12dp；底部 1dp 分隔线为 outline 65% 透明度。
 - **二级页顶栏**: 详情、片源管理、设置、直播源统一使用 `PaperScaffold` 的 `leading` 返回槽位，标题为 headlineMedium 衬线并带 heading 语义，底部分隔线与顶级页一致。
-- **底部导航**: 固定在底部 `NavigationBar`，上沿一条 1dp outline 细线；容器纸面、无 tonal elevation，选中项使用实心图标、secondaryContainer 指示器与 SemiBold 标签；标签为发现、搜索、可选直播、我的；直播入口默认隐藏，由“我的 → 底边栏”控制。
-- **弹窗**: 使用 Material `Dialog`/`AlertDialog` 与暖纸容器色；标题 titleLarge 衬线；剧集/来源/频道列表最大高度 420dp；剧集网格自适应 64dp 最小列宽、8dp 间距。
+- **底部导航**: 固定在底部 `NavigationBar`，上沿一条 1dp outline 细线；容器纸面、无 tonal elevation，选中项使用实心图标、secondaryContainer 指示器与 SemiBold 标签；标签为发现、番剧、搜索、可选直播、我的；番剧使用 `Tv` 实心/描边图标；直播入口默认隐藏，由“我的 → 底边栏”控制（开启时 5 项）。
+- **启动页**: 已有服务器地址与会话时，启动只显示纸/墨底色的品牌页（不出现连接表单）：居中 `LibreTV Mobile`（headlineMedium 衬线，带 heading 语义）→ 32dp 细线 → `素纸放映室`（labelMedium 纸灰），下方 20dp 环形进度与 `正在进入…`（bodySmall 纸灰）。校验最多等待 2 秒；通过后直达发现，无会话/失效进入连接页，超时或离线则先进入发现并由页面错误态处理；旋转不重新出现。
+- **弹窗与底部面板**: 剧集/频道使用 Material `Dialog`/`AlertDialog` + 暖纸容器色，列表最大高度 420dp；来源选择使用 Material `ModalBottomSheet`（顶部 12dp 圆角、暖纸/墨黑容器、最大宽度 560dp、带 0.6 黑色遮罩），标题 titleLarge 衬线；整个面板内容区可滚动，高度上限为窗口高度的 78%（200–620dp），短横屏、大字体与长来源列表都不裁切内容。剧集网格自适应 64dp 最小列宽、8dp 间距。
 - **播放器**: 全屏 `Box` 纯黑；顶部与底部控制条分别贴近上下边缘，视频区域按画面比例模式居中或填满；播放中控制层 3 秒无操作自动隐藏。
 
 ## Elevation & Depth
@@ -229,11 +245,13 @@ LibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”�
 ## Components
 **PaperScaffold（页面框架）** — 编辑页头加细线收口。顶栏为标题（headlineMedium 衬线，带 `heading()` 语义）+ 可选副标题（bodyMedium 纸灰）+ 可选前置/动作插槽，底部 1dp `outline` 分隔；内容直接承接在分隔线下，背景为页面底色。二级页面用 `leading` 放“返回”并复用同一顶栏。
 
+**Startup（启动页）** — 回访且已有服务器地址与会话时的全屏品牌过渡，使用纸/墨页面底色；内容为居中 `LibreTV Mobile`（headlineMedium 衬线）、32dp 1dp 细线、`素纸放映室`（labelMedium 纸灰）、20dp 环形进度与 `正在进入…`（bodySmall 纸灰），不包含服务器地址或密码输入。只在校验已保存会话期间出现（最多 2 秒），避免每次启动先闪出连接表单；首次使用、无会话或登录失效仍进入 `SetupScreen`。
+
 **PaperSectionHeader（分区标题）** — 列表页的章节起手式。左侧可选序号（labelMedium 纸灰），标题用 titleLarge 衬线并占据剩余宽度（带 `heading()` 语义），右侧放 TextButton 动作（如“清空”“管理”“刷新”）；上下 12dp 留白。
 
 **PaperListRow（列表行）** — 历史、片源与设置列表的标准行。标题（titleMedium 衬线，最多 2 行省略）在上、元信息（bodySmall 纸灰，最多 2 行省略）在下，可选 28dp 序号列与右侧文字动作；整行可点击时合并语义，底部 1dp 分隔线为 outline 65%。
 
-**PaperTabs（文本标签）** — 无胶囊的编辑式标签栏。横向滚动，标签为 TextButton + labelLarge，并暴露 selected 语义；选中态文字为 SemiBold 墨色并在下方显示 28×2dp 墨色短线，未选中为 Normal 纸灰；间距 4dp。用于发现页来源、设置页主题、直播分组等。可换行的 `PaperTabFlow` 共用同一标签样式，用于展开后的筛选组，确保全部选项可见。
+**PaperTabs（文本标签）** — 无胶囊的编辑式标签栏。横向滚动，标签为 TextButton + labelLarge，并暴露 selected 语义；选中态文字为 SemiBold 墨色并在下方显示 28×2dp 墨色短线，未选中为 Normal 纸灰；间距 4dp。用于发现页来源、番剧专区模式（分类/当季放送）与类型标签（全部/热血/…）、当季放送表（今天/周一…周日/全部）、设置页主题、直播分组等。可换行的 `PaperTabFlow` 共用同一标签样式，用于展开后的筛选组，确保全部选项可见。
 
 **PaperButton / PaperOutlinedButton（纸切动作）** — 全应用动作按钮的统一入口。`PaperButton` 使用墨黑/主题 primary 底与 onPrimary 字，`PaperOutlinedButton` 使用 1dp outline 线与 primary 字（破坏性动作传 error 色）；二者均为 8dp 纸切圆角、横向 20dp/纵向 12dp 内边距（剧集格等密集场景可传 8dp），视觉高度 44dp，保留 48dp 触控目标。不再使用 Material 默认全圆角药丸按钮。搜索框“搜索”、片源对话框确认、设置退出登录、播放器剧集格与来源切换、空态/错误重试均使用它们。
 
@@ -245,15 +263,21 @@ LibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”�
 
 **DiscoverCard（发现页海报卡）** — 纸面占位的 2:3 海报（10dp 圆角），右上角 0.65 黑底评分角标（6dp 圆角、labelMedium 白字）；下方标题 titleMedium 衬线（最多 2 行）与 bodySmall 纸灰元信息（类型 · 评分）。整卡可点击并按片名搜索，始终写明“点击按片名搜索片源”。
 
+**AnimeCard（番剧卡片）** — 2:3 封面（10dp 圆角、纸面占位与片名首字兜底）+ 右上 0.65 黑底评分角标（6dp 圆角、labelMedium 白字，无评分不显示）；下方中文名 titleMedium 衬线（最多 2 行）、原名（bodySmall 纸灰，仅在与中文名不同时显示）与元信息（bodySmall 纸灰：当季放送卡为“周X · 开播日期”，分类卡为“类型1 · 类型2 · 开播日期”，缺失的片段省略）。整卡可点击（合并语义、`testTag("anime-card")`），点击进入番剧详情，不直接播放。
+
+**SearchGroupRow / FailureRow（搜索分组与失败源行）** — 搜索页与找片源页共用。分组行 76×108dp 封面（8dp 圆角）+ 片名（titleMedium 最多 2 行）+ 年份/类型 + “N 个来源”（找片源页追加“ · 命中：中文名/原名/别名”）+ 备注；失败行显示来源名（bodyMedium）与原因（bodySmall 纸灰）。
+
 **PosterCard（继续观看卡）** — 宽 132dp 的 2:3 封面卡，10dp 圆角裁剪；底部叠 3dp 进度条（白色进度 + 0.5 黑轨道），标题 titleMedium 衬线，可选副标题 bodySmall 纸灰位于海报下方；用于“我的 → 继续观看与片单”横向行。
 
-**Detail（详情页）** — `PaperScaffold` “资源详情”顶栏；内容由 112×168dp 海报、影片标题（headlineSmall 衬线）、来源名（bodyMedium primary）与元信息（bodySmall 纸灰）组成；简介为顶部分隔线引出的独立小节；片单状态行使用 `PaperButton`/`PaperOutlinedButton`，其他来源用文字按钮打开来源弹窗，剧集为每行 4 列的 `PaperOutlinedButton` 惰性网格。
+**Detail（详情页）** — `PaperScaffold` “资源详情”顶栏；内容由 112×168dp 海报、影片标题（headlineSmall 衬线）与元信息（bodySmall 纸灰）组成；其下以 1dp 细线引出“播放来源”区：左侧为当前来源名（titleMedium 衬线），右侧在其他来源就绪时提供 `PaperOutlinedButton`“换源（N）”，加载中、失败重试与“暂无可换来源”在同一区给出状态；简介为顶部分隔线引出的独立小节；片单状态行使用 `PaperButton`/`PaperOutlinedButton`，剧集为每行 4 列的 `PaperOutlinedButton` 惰性网格。
 
-**Dialog / Sheet（弹窗与选择面板）** — 剧集面板、来源面板、频道面板均为 Material `Dialog` + `Card`，表面使用暖纸容器色；标题 titleLarge 衬线，内容区 padding 16dp、项目间距 12dp；列表行 8dp 横向内边距、12dp 纵向内边距、点击态与语义描述；当前项以文字标注或高亮。`ConfirmDialog` 标题为 titleLarge 衬线。
+**Dialog / Sheet（弹窗与选择面板）** — 剧集面板与频道面板为 Material `Dialog` + `Card`，表面使用暖纸容器色；标题 titleLarge 衬线，内容区 padding 16dp、项目间距 12dp；列表行 8dp 横向内边距、12dp 纵向内边距、点击态与语义描述；当前项以文字标注或高亮。`ConfirmDialog` 标题为 titleLarge 衬线。
 
-**Player 控制层（VodControls / LiveControls）** — 覆盖在纯黑画面上的两层半透明黑面板：顶栏 0.65 黑（#A6000000）、4dp 横向/2dp 纵向内边距，含白色“返回” TextButton、白色 titleMedium 衬线标题与 0.8 白色画质标签；底部面板 0.67 黑、10dp 横向/8dp 纵向内边距，含进度条（缓冲 0.4 白、轨道 0.13 白）、时间行、主要操作行（播放/暂停图标按钮、上集/下集、选集、倍速、画面比例）与“更多”菜单（旋转、小窗，按需显示“网页兼容播放”）。倍速/画面比例/更多菜单展开期间通过交互保持状态暂停自动隐藏；错误卡片显示时手势层不接收播放手势。直播面板额外显示“正在播出 / 接下来”节目文字；错误时显示 `PlayerErrorCard`（暖纸容器卡片、警示红消息、主/次动作按钮与“更多”菜单）。
+**SourcePicker（来源选择面板）** — 详情页与播放器共用的 Material `ModalBottomSheet`。顶部为 32×3dp 细线拖拽把手；面板内容整体上下滚动，高度上限为窗口的 78%（200–620dp），短横屏、大字体和长列表都不裁切；遮罩、返回与拖拽始终可关闭。内容顺序：标题“选择播放来源”（titleLarge 衬线，带 heading 语义）+ 影片名（bodyMedium 纸灰）+ “关闭” → 查找/切换错误提示（`errorContainer`、liveRegion，出现时自动滚回可见位置）→ “当前来源”块（`surfaceContainerHighest` 底 + 1dp `primary` 边、10dp 圆角；labelMedium“当前来源” + titleMedium 衬线来源名 + bodySmall 元信息/当前剧集）→ “其他来源（N）”分区（titleMedium 衬线）与平铺行：来源名 titleMedium 衬线、年份/备注 bodySmall 纸灰、右侧“切换”labelLarge 主色，行间 1dp `outlineVariant` 细线，行高 ≥56dp，整行合并语义并以 `onClickLabel` 声明“切换到来源 X”；当前来源不重复出现在列表中。查找中显示“正在查找其他来源…”；查找失败显示错误条与“重试”；完成但无其他来源显示“暂无可换来源”与“重新查找来源”；切换中锁定其他行并在目标行显示 16dp 进度环 + “切换中”，同时以 stateDescription 告知读屏。播放器内可附加“换源后保持当前选集…”的说明。面板本身使用 `surfaceContainerHigh`、0dp tonal elevation、无自定义阴影；当前块与行内不做嵌套卡片。
 
-**NavigationBar（底部导航）** — Material 3 底部导航，上沿 1dp outline 细线、容器为纸面且 tonalElevation 为 0；图标在选中时切换为 Filled，未选中为 Outlined；指示器使用暖纸 secondaryContainer，选中标签 SemiBold；标签为发现/搜索/直播/我的；直播项由偏好控制显隐，非顶级页面不显示底部导航。
+**Player 控制层（VodControls / LiveControls）** — 覆盖在纯黑画面上的两层半透明黑面板：顶栏 0.65 黑（#A6000000）、4dp 横向/2dp 纵向内边距，含白色“返回” TextButton、白色 titleMedium 衬线标题；标题下方以 labelSmall 0.8 白色显示“当前来源 · 画质”，VOD 右侧始终提供白色“换源”文字按钮（contentDescription“切换播放来源”；无预载其他来源时打开面板后按片名查找）。底部面板 0.67 黑、10dp 横向/8dp 纵向内边距，含进度条（缓冲 0.4 白、轨道 0.13 白）、时间行、主要操作行（播放/暂停图标按钮、上集/下集、选集、倍速、画面比例）与“更多”菜单（旋转、小窗，按需显示“网页兼容播放”）。倍速/画面比例/更多菜单或来源面板展开期间通过交互保持状态暂停自动隐藏；错误卡片显示时手势层不接收播放手势。直播面板额外显示“正在播出 / 接下来”节目文字；错误时显示 `PlayerErrorCard`（暖纸容器卡片、警示红消息、主/次动作按钮与“更多”菜单）。
+
+**NavigationBar（底部导航）** — Material 3 底部导航，上沿 1dp outline 细线、容器为纸面且 tonalElevation 为 0；图标在选中时切换为 Filled，未选中为 Outlined；指示器使用暖纸 secondaryContainer，选中标签 SemiBold；标签为发现/番剧/搜索/可选直播/我的；直播项由偏好控制显隐，非顶级页面不显示底部导航；开启直播时为 5 项，需在 320dp 窄屏验收。
 
 **我的页刊头（Profile Server）** — 站点域名使用 headlineSmall 衬线作为刊头，下接 1dp outline 细线与版本/App 信息；其下“管理”区使用 PaperListRow，历史行以 65% outline 细线收口。
 
@@ -270,7 +294,10 @@ LibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”�
 - **Do** 空态、加载与错误都给出明确文案和可执行动作（重试、去配置片源、换源等）。
 - **Do** 在“我的”与列表页保持编辑式排版：站点刊头、区块标题带动作时左右对齐，列表行为“标题 + 元信息”两级；管理入口放在可增长的历史/片单之前。
 - **Do** 播放器使用纯黑底、白色图标文字与半透明黑控制条（顶栏 0.65 黑、底部面板 0.67 黑）；菜单展开时保持控制层可见。
+- **Do** 来源选择用底部面板：当前来源作为唯一带 1dp 主色细边的容器块，其他来源用带“切换”标签的平铺细线行；查找/切换中或失败时保持面板打开并就地反馈，失败后仍可直接重试；面板整体可滚动以适配短横屏与大字体。
+- **Do** 已保存服务器与会话时用品牌启动页过渡并直达发现，不把连接表单当作回访首屏；无会话、登录失效或首次使用才进入连接/登录页。
 - **Do** 为封面与海报提供占位底色与片名首字兜底，图片加载失败时不留空白或裂图；长剧集列表按行惰性渲染，筛选选项用换行标签而非隐藏滚动。
+- **Do** 番剧资料标注来源与“仅供检索参考”，找片源标注命中的名字；空态区分“没搜到/可能还没更新”与“源级失败可重试”，不把资料或推荐说成可播放资源。分类页类型标签使用 Bangumi 实际存在的题材标签（`AnimeGenres.filters`），按热门排序；刷新失败保留旧数据并明确标注“当前显示上次结果”。
 
 ### Don't:
 - **Don't** 使用渐变、玻璃拟态、彩色卡片墙、霓虹色或大面积投影。

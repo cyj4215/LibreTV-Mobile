@@ -4,7 +4,7 @@
 
 ## 事实源
 
-- 产品范围、接口、取舍：`docs/superpowers/specs/2026-12-07-libretv-mobile-design.md`。
+- 产品范围、接口、取舍：`docs/superpowers/specs/2026-12-07-libretv-mobile-design.md`；番剧专区见 `docs/superpowers/specs/2026-12-24-anime-zone-design.md` 与 `docs/superpowers/specs/2026-12-24-anime-zone-browse-design.md`（后者修订数据通道与分类浏览）。
 - 产品定位与长期原则：`PRODUCT.md`；视觉与组件规范：`DESIGN.md`（frontmatter token 为规范值）。
 - 代码结构、构建命令以仓库实际文件为准；新增或变更命令后同步更新本文件。
 
@@ -17,6 +17,8 @@
 ## 接口与安全
 
 - 先核对 LibreTV API 的实际请求和响应，再实现 UI；重点覆盖 `/api/status`、`/api/auth`、`/api/search`、`/api/detail`、`/api/source-list`。
+- 番剧资料由客户端直连 Bangumi 公开只读接口（`https://api.bgm.tv`）：`GET /calendar`、`GET /v0/subjects/{id}`、`POST /v0/search/subjects`（分类/标签浏览）。请求带应用 UA `LibreTVMobile/<versionName> (Android; unofficial LibreTV client)`，**不发送 Cookie、账号、站点地址或设备标识**；不登录 Bangumi、不改上游服务端。分类筛选不要改用 `GET /v0/subjects` 的 `tag` 参数（实测被忽略，只有 `cat` 生效）；上游 `/api/proxy` 只有 GET，无法转发 POST，所以番剧不走代理（`/api/proxy` 仍用于封面与播放回退）。内容检索、账号与会话仍只走用户自己的服务端。
+- 搜索请求要为没有 `key` 的订阅源/手动源补稳定本地 key，并把失败项映射回来源名（`sourceKey` 还原为来源原 key）；否则失败源会显示“未知来源”且无法只重试失败源。找片源复用现有 `/api/search`，按“中文名（缺则原名）→ 原名 → 一个中文别名”最多 3 个词，先中后补，自动搜索不写入最近搜索。
 - 密码、`ltv_session`、cookie、token 不写日志、不提交、不放进错误信息。
 - 网络错误、会话失效、空结果、片源失败都要有明确 UI 状态和重试路径。
 
@@ -25,6 +27,7 @@
 - 使用仓库的 Gradle wrapper；提交前至少运行：`./gradlew testDebugUnitTest lint assembleDebug`；发布前运行 `assembleRelease` 并验证 APK 签名。
 - 本机默认 `java` 是 JDK 11，会直接构建失败；跑 Gradle 前先 `export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`（或同名 JDK 17）。
 - 每个功能至少验证：正常路径、网络失败、会话失效、空结果或无片源。
+- 番剧专区改动需验证：资料解析缺字段兜底、Bangumi 直连失败可重试、分类页切类型/分页/刷新失败保留旧数据、找片源自动补搜与失败源重试、旧 `BANGUMI` 偏好/旧导出迁移；并运行 `./gradlew :app:compileDebugAndroidTestKotlin` 保证 UI 测试源码可编译（无设备时 UI 测试不执行）。
 - 修改播放器后验证 HLS、MP4、续播、切集、全屏/PiP 和代理重试。
 - 不能本地运行时，说明原因并列出 CI 应执行的命令。
 

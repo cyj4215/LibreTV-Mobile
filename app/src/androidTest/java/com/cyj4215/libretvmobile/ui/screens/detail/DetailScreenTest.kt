@@ -60,7 +60,8 @@ class DetailScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("其他来源（1）").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("换源（1）").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("选择播放来源").assertIsDisplayed()
         composeRule.onNodeWithText("源 B").assertIsDisplayed()
     }
 
@@ -77,9 +78,28 @@ class DetailScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("其他来源（1）").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("源 B").assertIsDisplayed()
         composeRule.onNodeWithText("其他来源加载失败：搜索失败").assertIsDisplayed()
+        composeRule.onNodeWithText("换源（1）").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("源 B").assertIsDisplayed()
+    }
+
+    @Test
+    fun alternatives_sheetSelectionSwitchesSource() {
+        val alternative = alternativeItem()
+        var switched: SearchItem? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                DetailScreen(
+                    state = successState(alternatives = listOf(alternative)),
+                    onSwitchSource = { switched = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("换源（1）").performClick()
+        composeRule.onNodeWithText("源 B").performClick()
+
+        assertEquals(alternative, switched)
     }
 
     @Test
@@ -128,9 +148,9 @@ class DetailScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("其他来源").assertIsDisplayed()
-        composeRule.onNodeWithText("暂无其他来源").assertIsDisplayed()
-        composeRule.onNodeWithText("其他来源（0）").assertDoesNotExist()
+        composeRule.onNodeWithText("播放来源").assertIsDisplayed()
+        composeRule.onNodeWithText("暂无可换来源").assertIsDisplayed()
+        composeRule.onNodeWithText("换源（0）").assertDoesNotExist()
     }
 
     @Test

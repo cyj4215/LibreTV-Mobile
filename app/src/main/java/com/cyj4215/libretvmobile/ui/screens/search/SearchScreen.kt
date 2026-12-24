@@ -1,6 +1,5 @@
 package com.cyj4215.libretvmobile.ui.screens.search
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -32,8 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +41,8 @@ import com.cyj4215.libretvmobile.data.api.SearchFailure
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.local.RecentSearchActions
 import com.cyj4215.libretvmobile.data.repository.SearchRepository
-import com.cyj4215.libretvmobile.ui.components.CoverImage
+import com.cyj4215.libretvmobile.ui.components.FailureRow
+import com.cyj4215.libretvmobile.ui.components.SearchGroupRow
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
@@ -274,87 +271,6 @@ fun SearchScreen(
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FailureRow(failure: SearchFailure) {
-    Column {
-        Text(
-            text = failure.sourceName,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        if (failure.message.isNotBlank()) {
-            Text(
-                text = failure.message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchGroupRow(
-    group: SearchGroup,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val posterModifier = Modifier
-                .size(width = 76.dp, height = 108.dp)
-                .clip(RoundedCornerShape(8.dp))
-            CoverImage(
-                rawUrl = group.preferredItem.pic,
-                contentDescription = group.title,
-                modifier = posterModifier,
-                contentScale = ContentScale.Crop,
-                fallbackText = group.title.take(1),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
-                    text = group.title,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                val meta = listOf(group.preferredItem.year, group.preferredItem.typeName)
-                    .filter(String::isNotBlank)
-                    .joinToString(" · ")
-                if (meta.isNotBlank()) {
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = "${group.sources.size} 个来源",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (group.preferredItem.remarks.isNotBlank()) {
-                    Text(
-                        text = group.preferredItem.remarks,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }

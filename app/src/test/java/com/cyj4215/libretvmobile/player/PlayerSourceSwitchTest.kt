@@ -74,6 +74,103 @@ class PlayerSourceSwitchTest {
         assertEquals(current.cover, rebuilt.pic)
     }
 
+    @Test
+    fun sourceAlternativesAfterSwitch_prefersCurrentItemSourceKey() {
+        val current = request(
+            title = "测试剧集",
+            cover = "https://img.example.com/cover.jpg",
+            sourceKey = "a",
+            vodId = "1",
+        ).copy(
+            source = SourceConfig(
+                id = "hash-of-a",
+                key = "",
+                name = "源 A",
+                url = "https://a.example.com/api.php/provide/vod",
+                origins = setOf(SourceOrigin.SERVER_DEFAULT),
+            ),
+            currentItem = source("源 A", "a", "1"),
+        )
+        val selected = source("源 B", "b", "2")
+
+        val result = sourceAlternativesAfterSwitch(currentRequest = current, selected = selected)
+
+        assertEquals(listOf("a"), result.map { it.sourceKey })
+    }
+
+    @Test
+    fun findSourceAlternatives_matchesTitleAndExcludesCurrentSource() {
+        val current = request(
+            title = "测试剧集",
+            cover = "https://img.example.com/cover.jpg",
+            sourceKey = "a",
+            vodId = "1",
+        ).copy(currentItem = source("源 A", "a", "1"))
+        val alternative = source("源 B", "b", "2")
+        val unrelated = source("源 C", "c", "3", name = "另一部剧")
+
+        val result = findSourceAlternatives(
+            request = current,
+            items = listOf(source("源 A", "a", "1"), alternative, unrelated),
+        )
+
+        assertEquals(listOf(alternative), result)
+    }
+
+    @Test
+    fun findSourceAlternatives_historyRequestWithoutCurrentItemMatchesByNameAndVodId() {
+        val current = request(
+            title = "测试剧集",
+            cover = "",
+            sourceKey = "a",
+            vodId = "1",
+        )
+        val alternative = source("源 B", "b", "2")
+
+        val result = findSourceAlternatives(
+            request = current,
+            items = listOf(source("源 A", "a", "1"), alternative),
+        )
+
+        assertEquals(listOf(alternative), result)
+    }
+
+    @Test
+    fun findSourceAlternatives_prefersKnownYearGroup() {
+        val current = request(
+            title = "同名剧集",
+            cover = "",
+            sourceKey = "a",
+            vodId = "1",
+        ).copy(currentItem = source("源 A", "a", "1").copy(name = "同名剧集", year = "2026"))
+        val sameYear = source("源 B", "b", "2", name = "同名剧集").copy(year = "2026")
+        val otherYear = source("源 C", "c", "3", name = "同名剧集").copy(year = "2020")
+
+        val result = findSourceAlternatives(
+            request = current,
+            items = listOf(source("源 A", "a", "1"), otherYear, sameYear),
+        )
+
+        assertEquals(listOf(sameYear), result)
+    }
+
+    @Test
+    fun findSourceAlternatives_noMatchingTitleReturnsEmpty() {
+        val current = request(
+            title = "测试剧集",
+            cover = "",
+            sourceKey = "a",
+            vodId = "1",
+        )
+
+        val result = findSourceAlternatives(
+            request = current,
+            items = listOf(source("源 B", "b", "2", name = "完全不同")),
+        )
+
+        assertEquals(emptyList<SearchItem>(), result)
+    }
+
     private fun request(
         title: String,
         cover: String,

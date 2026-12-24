@@ -3,7 +3,6 @@ package com.cyj4215.libretvmobile.data.repository
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.AppStatus
-import com.cyj4215.libretvmobile.data.api.BangumiCalendarDay
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
 import com.cyj4215.libretvmobile.data.api.LiveChannel
 import com.cyj4215.libretvmobile.data.api.LiveEpg
@@ -373,9 +372,6 @@ class LiveRepositoryTest {
             pageStart: Int,
             pageSize: Int,
         ): ApiResult<List<RecommendItem>> = ApiResult.NetworkFailure("unused")
-
-        override suspend fun bangumiCalendar(): ApiResult<List<BangumiCalendarDay>> =
-            ApiResult.NetworkFailure("unused")
 
         override suspend fun hotList(id: String): ApiResult<List<RecommendItem>> =
             ApiResult.NetworkFailure("unused")

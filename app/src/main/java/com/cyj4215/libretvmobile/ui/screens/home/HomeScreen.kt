@@ -70,10 +70,8 @@ import java.time.LocalDate
 private val sourceEntries = listOf(
     RecommendSource.DOUBAN,
     RecommendSource.HOT_LIST,
-    RecommendSource.BANGUMI,
 )
-private val sourceLabels = listOf("豆瓣热门", "豆瓣榜单", "新番放送")
-private val weekdays = listOf("全部", "周一", "周二", "周三", "周四", "周五", "周六", "周日")
+private val sourceLabels = listOf("豆瓣热门", "豆瓣榜单")
 private const val BANNER_SIZE = 5
 
 @Composable
@@ -400,18 +398,6 @@ private fun RecommendationFilters(
                 )
             }
         }
-        RecommendSource.BANGUMI -> {
-            val selected = preference.bangumiWeekday ?: 0
-            PaperTabFlow(
-                labels = weekdays,
-                selectedIndex = selected,
-                onSelect = { index ->
-                    onPreferenceChange(
-                        preference.copy(bangumiWeekday = index.takeIf { it > 0 }),
-                    )
-                },
-            )
-        }
         RecommendSource.HOT_LIST -> {
             val selected = DiscoverCatalog.hotLists
                 .indexOfFirst { it.id == preference.hotListId }
@@ -437,9 +423,6 @@ private fun filterSummary(preference: RecommendPreference): String = when (prefe
         val type = if (preference.doubanType == "tv") "剧集" else "电影"
         val tag = preference.doubanTag.ifBlank { DiscoverCatalog.DEFAULT_DOUBAN_TAG }
         "$type · $tag"
-    }
-    RecommendSource.BANGUMI -> {
-        preference.bangumiWeekday?.let { weekdays.getOrNull(it) } ?: "全部"
     }
     RecommendSource.HOT_LIST -> {
         DiscoverCatalog.hotLists

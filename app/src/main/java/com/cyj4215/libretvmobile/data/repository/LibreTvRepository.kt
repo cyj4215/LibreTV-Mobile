@@ -266,16 +266,6 @@ class LibreTvRepository(
                 pageStart = pageStart,
                 pageSize = DiscoverCatalog.DOUBAN_PAGE_SIZE,
             )
-            RecommendSource.BANGUMI -> when (val loaded = api.bangumiCalendar()) {
-                is ApiResult.Success -> ApiResult.Success(
-                    loaded.value
-                        .filter { day -> normalized.bangumiWeekday == null || day.weekday == normalized.bangumiWeekday }
-                        .flatMap { it.items },
-                )
-                is ApiResult.HttpFailure -> loaded
-                is ApiResult.NetworkFailure -> loaded
-                is ApiResult.ParseFailure -> loaded
-            }
             RecommendSource.HOT_LIST -> api.hotList(normalized.hotListId)
         }
         handleUnauthorized(result)
@@ -599,4 +589,5 @@ class LibreTvRepository(
     private companion object {
         const val SOURCE_TEST_KEYWORD = "1"
     }
+
 }

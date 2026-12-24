@@ -49,7 +49,49 @@ class MainAppShellTest {
 
         composeRule.onNodeWithText("直播").assertDoesNotExist()
         composeRule.onNodeWithText("发现").assertIsDisplayed()
+        composeRule.onNodeWithText("番剧").assertIsDisplayed()
         composeRule.onNodeWithText("搜索").assertIsDisplayed()
+        composeRule.onNodeWithText("我的").assertIsDisplayed()
+    }
+
+    @Test
+    fun bottomBar_navigatesToAnime() {
+        var selected: AppDestination? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                MainAppShell(
+                    currentRoute = "discover",
+                    onNavigate = { selected = it },
+                ) {
+                    Text("内容")
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("番剧").performClick()
+
+        assertEquals(AppDestination.ANIME, selected)
+    }
+
+    @Test
+    fun bottomBar_showsFiveItemsWhenLiveEnabled() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                MainAppShell(
+                    currentRoute = "anime",
+                    showLiveTab = true,
+                    onNavigate = {},
+                ) {
+                    Text("内容")
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("发现").assertIsDisplayed()
+        composeRule.onNodeWithText("番剧").assertIsDisplayed()
+        composeRule.onNodeWithText("搜索").assertIsDisplayed()
+        composeRule.onNodeWithText("直播").assertIsDisplayed()
+        composeRule.onNodeWithText("我的").assertIsDisplayed()
     }
 
     @Test

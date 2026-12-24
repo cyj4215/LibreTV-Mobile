@@ -58,7 +58,7 @@ class LibreTvApi(
             put(
                 "sources",
                 JSONArray().apply {
-                    enabledSources.forEach { put(it.toRequestJson()) }
+                    enabledSources.forEach { put(it.toSearchRequestJson()) }
                 },
             )
             put("filterAdult", false)
@@ -67,7 +67,7 @@ class LibreTvApi(
             request = requestBuilder("/api/search")
                 .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                 .build(),
-            parser = LibreTvJson::parseSearch,
+            parser = { body -> enrichFailures(LibreTvJson.parseSearch(body), enabledSources) },
         )
     }
 
@@ -100,11 +100,6 @@ class LibreTvApi(
     ): ApiResult<List<RecommendItem>> = executeJson(
         request = requestBuilder(ApiUrl.douban(baseUrl, type, tag, pageStart, pageSize)).get().build(),
         parser = DiscoverJson::parseItems,
-    )
-
-    override suspend fun bangumiCalendar(): ApiResult<List<BangumiCalendarDay>> = executeJson(
-        request = requestBuilder(ApiUrl.bangumi(baseUrl)).get().build(),
-        parser = DiscoverJson::parseBangumi,
     )
 
     override suspend fun hotList(id: String): ApiResult<List<RecommendItem>> = executeJson(
@@ -152,6 +147,30 @@ class LibreTvApi(
         put("url", url)
         if (detail.isNotBlank()) put("detail", detail)
         put("isAdult", isAdult)
+    }
+
+    /**
+     * 搜索请求：订阅源/手动源可能没有 key；补一个稳定的本地 key，服务端的失败项才能被识别并映射回来源名。
+     * key 取规范化 URL 的稳定 id，保证同一源在不同次搜索里得到同一个键。
+     */
+    private fun SourceConfig.toSearchRequestJson(): JSONObject = toRequestJson().apply {
+        put("key", searchKey())
+    }
+
+    private fun SourceConfig.searchKey(): String =
+        key.ifBlank { id.ifBlank { UrlNormalizer.sourceId(url) } }
+
+    private fun enrichFailures(result: SearchResult, requested: List<SourceConfig>): SearchResult {
+        if (result.failures.isEmpty()) return result
+        val byRequestKey = requested.associateBy { it.searchKey() }
+        val failures = result.failures.map { failure ->
+            val source = byRequestKey[failure.sourceKey] ?: return@map failure
+            failure.copy(
+                sourceKey = source.key,
+                sourceName = source.name.ifBlank { failure.sourceName },
+            )
+        }
+        return result.copy(failures = failures, failedSources = failures.size)
     }
 
     private suspend fun <T> executeJson(
@@ -232,9 +251,6 @@ class LibreTvApi(
             .addQueryParameter("pageStart", pageStart.toString())
             .addQueryParameter("pageSize", pageSize.toString())
             .build()
-
-        fun bangumi(baseUrl: String): HttpUrl =
-            UrlNormalizer.apiUrl(baseUrl, "/api/bangumi/calendar").toHttpUrl()
 
         fun hotList(baseUrl: String, id: String): HttpUrl =
             UrlNormalizer.apiUrl(baseUrl, "/api/hot-list")

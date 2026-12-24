@@ -101,14 +101,11 @@ class HomeViewModelTest {
         advanceUntilIdle()
         viewModel.setDoubanTag("国产剧")
         advanceUntilIdle()
-        viewModel.setBangumiWeekday(3)
-        advanceUntilIdle()
         viewModel.setHotListId("baidu_teleplay")
         advanceUntilIdle()
 
         assertEquals("tv", repo.lastPreference?.doubanType)
         assertEquals("国产剧", repo.lastPreference?.doubanTag)
-        assertEquals(3, repo.lastPreference?.bangumiWeekday)
         assertEquals("douban_movie_weekly", repo.lastPreference?.hotListId)
     }
 

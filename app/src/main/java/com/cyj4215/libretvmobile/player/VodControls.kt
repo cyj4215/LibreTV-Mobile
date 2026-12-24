@@ -17,8 +17,10 @@ fun VodControls(
     onRotate: () -> Unit,
     onPip: () -> Unit,
     onWebFallback: () -> Unit,
-    onMenuExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
+    sourceName: String? = null,
+    onOpenSources: (() -> Unit)? = null,
 ) {
     PlayerControls(
         state = state,
@@ -34,6 +36,8 @@ fun VodControls(
         onPip = onPip,
         onWebFallback = onWebFallback,
         onMenuExpandedChange = onMenuExpandedChange,
+        sourceName = sourceName,
+        onOpenSources = onOpenSources,
         modifier = modifier,
     )
 }

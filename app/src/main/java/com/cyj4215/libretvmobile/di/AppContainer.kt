@@ -1,6 +1,7 @@
 package com.cyj4215.libretvmobile.di
 
 import android.content.Context
+import com.cyj4215.libretvmobile.data.api.BangumiApi
 import com.cyj4215.libretvmobile.data.api.LibreTvApi
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
 import com.cyj4215.libretvmobile.data.local.AppPreferences
@@ -11,6 +12,8 @@ import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import com.cyj4215.libretvmobile.data.local.SourceHealthStore
 import com.cyj4215.libretvmobile.data.local.WatchlistStore
 import com.cyj4215.libretvmobile.data.repository.DiscoverRepository
+import com.cyj4215.libretvmobile.data.repository.AnimeRepository
+import com.cyj4215.libretvmobile.data.repository.AnimeRepositoryImpl
 import com.cyj4215.libretvmobile.data.repository.LibreTvRepository
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.data.repository.LiveRepositoryImpl
@@ -59,6 +62,7 @@ class AppContainer(context: Context) {
     val playbackRepository = PlaybackRepository(historyStore, preferences)
 
     val updateChecker: UpdateChecker = GitHubUpdateChecker(httpClient)
+    val animeRepository: AnimeRepository = AnimeRepositoryImpl(BangumiApi(httpClient))
     val localDataTransfer: LocalDataTransfer = DefaultLocalDataTransfer(
         preferences = preferences,
         history = historyStore,

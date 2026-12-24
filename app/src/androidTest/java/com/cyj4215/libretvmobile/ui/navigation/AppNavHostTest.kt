@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import com.cyj4215.libretvmobile.LibreTvApplication
 import com.cyj4215.libretvmobile.data.api.AppStatus
@@ -13,6 +14,7 @@ import com.cyj4215.libretvmobile.data.repository.ConnectResult
 import com.cyj4215.libretvmobile.data.repository.ConnectionRepository
 import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -28,8 +30,115 @@ class AppNavHostTest {
         .container
 
     @After
-    fun clearPendingPlayback() {
+    fun clearStartupAndPendingState() {
+        runBlocking {
+            container.preferences.clearServerConfig()
+            container.sessionStore.clear()
+        }
         container.playbackRecoveryStore.clear()
+    }
+
+    @Test
+    fun savedSession_opensDiscoverWithoutShowingSetup() {
+        seedSavedSession()
+        var launchCount = 0
+
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                AppNavHost(
+                    container = container,
+                    setupRepository = ConnectedRepository,
+                    launchPlayback = { launchCount++ },
+                    discoverContent = { Text("Discover stub") },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Discover stub").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Discover stub").assertIsDisplayed()
+        composeRule.onNodeWithText("连接 LibreTV").assertDoesNotExist()
+        composeRule.onNodeWithText("正在进入…").assertDoesNotExist()
+        assertEquals(0, launchCount)
+    }
+
+    @Test
+    fun savedSession_launchesPendingPlaybackWithoutShowingSetup() {
+        val request = playbackRequest()
+        seedSavedSession()
+        container.playbackRecoveryStore.set(request)
+        var launched: PlaybackRequest? = null
+        var launchCount = 0
+
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                AppNavHost(
+                    container = container,
+                    setupRepository = ConnectedRepository,
+                    launchPlayback = {
+                        launched = it
+                        launchCount++
+                    },
+                    discoverContent = { Text("Discover stub") },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchCount == 1 }
+        composeRule.waitForIdle()
+
+        assertEquals(request, launched)
+        assertEquals(1, launchCount)
+        assertNull(container.playbackRecoveryStore.consume())
+        composeRule.onNodeWithText("Discover stub").assertIsDisplayed()
+        composeRule.onNodeWithText("连接 LibreTV").assertDoesNotExist()
+    }
+
+    @Test
+    fun savedSessionNetworkFailure_opensDiscoverInsteadOfSetup() {
+        seedSavedSession()
+        var launchCount = 0
+
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                AppNavHost(
+                    container = container,
+                    setupRepository = OfflineRepository,
+                    launchPlayback = { launchCount++ },
+                    discoverContent = { Text("Discover stub") },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Discover stub").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Discover stub").assertIsDisplayed()
+        composeRule.onNodeWithText("连接 LibreTV").assertDoesNotExist()
+        assertEquals(0, launchCount)
+    }
+
+    @Test
+    fun expiredSavedSession_opensPasswordSetupWithNotice() {
+        seedSavedSession()
+
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                AppNavHost(
+                    container = container,
+                    setupRepository = PasswordRequiredRepository,
+                    launchPlayback = {},
+                    discoverContent = { Text("Discover stub") },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("访问密码").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("访问密码").assertIsDisplayed()
+        composeRule.onNodeWithText("登录已过期", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Discover stub").assertDoesNotExist()
     }
 
     @Test
@@ -118,6 +227,13 @@ class AppNavHostTest {
         initialIndex = 0,
     )
 
+    private fun seedSavedSession() {
+        runBlocking {
+            container.preferences.setServerUrl("https://tv.example.com")
+            container.sessionStore.saveCookie("test-session")
+        }
+    }
+
     private object ConnectedRepository : ConnectionRepository {
         private val status = AppStatus(
             passwordRequired = true,
@@ -131,5 +247,23 @@ class AppNavHostTest {
 
         override suspend fun connect(baseUrl: String, password: String?): ConnectResult =
             ConnectResult.Connected(status)
+    }
+
+    private object OfflineRepository : ConnectionRepository {
+        override suspend fun loadSavedSession(): ConnectResult = ConnectResult.Failure(
+            message = "网络请求失败",
+            baseUrl = "https://tv.example.com",
+        )
+
+        override suspend fun connect(baseUrl: String, password: String?): ConnectResult =
+            ConnectResult.Failure("网络请求失败", baseUrl = baseUrl)
+    }
+
+    private object PasswordRequiredRepository : ConnectionRepository {
+        override suspend fun loadSavedSession(): ConnectResult =
+            ConnectResult.PasswordRequired("https://tv.example.com")
+
+        override suspend fun connect(baseUrl: String, password: String?): ConnectResult =
+            ConnectResult.PasswordRequired(baseUrl)
     }
 }

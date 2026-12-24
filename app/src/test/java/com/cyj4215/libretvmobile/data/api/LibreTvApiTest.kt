@@ -140,6 +140,32 @@ class LibreTvApiTest {
     }
 
     @Test
+    fun search_withoutKey_sendsStableKeyAndMapsFailureBackToSourceName() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"list":[],"failures":[{"sourceKey":"source_manual","error":"超时"}]}""",
+            ),
+        )
+        val manual = SourceConfig(
+            id = "source_manual",
+            key = "",
+            name = "手动源",
+            url = "https://manual.example.com/api.php/provide/vod",
+        )
+        val api = api { }
+
+        val result = api.search("测试", listOf(manual))
+
+        assertTrue(result is ApiResult.Success)
+        result as ApiResult.Success
+        assertEquals("手动源", result.value.failures.single().sourceName)
+        assertEquals("", result.value.failures.single().sourceKey)
+        assertEquals("超时", result.value.failures.single().message)
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("source_manual", body.getJSONArray("sources").getJSONObject(0).getString("key"))
+    }
+
+    @Test
     fun detail_encodesSourceJsonAndIdInQuery() = runBlocking {
         server.enqueue(
             MockResponse()
@@ -186,17 +212,6 @@ class LibreTvApiTest {
         assertEquals("热门", request.requestUrl!!.queryParameter("tag"))
         assertEquals("25", request.requestUrl!!.queryParameter("pageStart"))
         assertEquals("50", request.requestUrl!!.queryParameter("pageSize"))
-    }
-
-    @Test
-    fun bangumiCalendar_readsDays() = runBlocking {
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"days":[]}"""))
-        val api = api { }
-
-        val result = api.bangumiCalendar()
-
-        assertTrue(result is ApiResult.Success)
-        assertEquals("/api/bangumi/calendar", server.takeRequest().requestUrl!!.encodedPath)
     }
 
     @Test

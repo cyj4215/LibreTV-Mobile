@@ -23,6 +23,10 @@ LibreTV Mobile is an unofficial client and is not affiliated with LibreSpark or 
 | org.json | 20240303 | JSON License |
 | AndroidX Test / Compose UI Test | Current resolved versions | Apache-2.0 |
 
+## Data sources
+
+- [Bangumi 番组计划](https://bgm.tv/) — 番剧资料来自 Bangumi 公开只读接口（`https://api.bgm.tv`：日历、条目与分类浏览），运行时由客户端直连带应用 UA、不发送 Cookie，不随应用分发；本项目与 Bangumi 无隶属关系。
+
 ## Project references
 
 - [LibreSpark/LibreTV](https://github.com/LibreSpark/LibreTV) — server API and product behavior reference. LibreTV is AGPL-3.0-or-later.

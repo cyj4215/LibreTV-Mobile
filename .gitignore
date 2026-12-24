@@ -13,3 +13,5 @@ captures/
 .cxx/
 dist/
 .serena/
+.codex/
+graphify-out/

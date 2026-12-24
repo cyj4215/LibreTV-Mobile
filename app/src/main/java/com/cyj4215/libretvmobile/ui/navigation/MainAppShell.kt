@@ -9,10 +9,12 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 
 enum class AppDestination(val route: String) {
     DISCOVER("discover"),
+    ANIME("anime"),
     SEARCH("search"),
     LIVE("live"),
     PROFILE("profile"),
@@ -115,6 +118,7 @@ fun MainAppShell(
 
 private fun AppDestination.label(): String = when (this) {
     AppDestination.DISCOVER -> "发现"
+    AppDestination.ANIME -> "番剧"
     AppDestination.SEARCH -> "搜索"
     AppDestination.LIVE -> "直播"
     AppDestination.PROFILE -> "我的"
@@ -122,6 +126,7 @@ private fun AppDestination.label(): String = when (this) {
 
 private fun AppDestination.icon(selected: Boolean) = when (this) {
     AppDestination.DISCOVER -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+    AppDestination.ANIME -> if (selected) Icons.Filled.Tv else Icons.Outlined.Tv
     AppDestination.SEARCH -> if (selected) Icons.Filled.Search else Icons.Outlined.Search
     AppDestination.LIVE -> if (selected) Icons.Filled.LiveTv else Icons.Outlined.LiveTv
     AppDestination.PROFILE -> if (selected) Icons.Filled.Person else Icons.Outlined.Person

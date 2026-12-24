@@ -1,6 +1,7 @@
 package com.cyj4215.libretvmobile.data.api
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,6 +80,15 @@ class LibreTvJsonTest {
         assertEquals(ImageMode.PROXY, status.defaultImageMode)
         assertEquals("央视组", status.defaultLiveSources.single().name)
         assertEquals("https://live.example/epg.xml", status.defaultLiveSources.single().epg)
+    }
+
+    @Test
+    fun parseStatus_legacyBangumiRecommendSource_fallsBackToNull() {
+        val status = LibreTvJson.parseStatus(
+            """{"passwordRequired":true,"verified":true,"version":"2.24.3","defaultRecommendSource":"bangumi"}""",
+        )
+
+        assertNull(status.defaultRecommendSource)
     }
 
     @Test

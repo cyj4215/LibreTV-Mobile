@@ -78,15 +78,6 @@ class HomeViewModel(
         selectPreference(preference)
     }
 
-    fun setBangumiWeekday(weekday: Int?) {
-        selectPreference(
-            _state.value.preference.copy(
-                source = RecommendSource.BANGUMI,
-                bangumiWeekday = weekday?.takeIf { it in 1..7 },
-            ),
-        )
-    }
-
     fun setHotListId(id: String) {
         selectPreference(
             _state.value.preference.copy(

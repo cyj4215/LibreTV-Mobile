@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,8 +28,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.SearchItem
+import com.cyj4215.libretvmobile.ui.components.SourcePickerSheet
+import com.cyj4215.libretvmobile.ui.components.sourceMetaLine
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @UnstableApi
 @Composable
@@ -42,25 +48,103 @@ fun PlayerScreen(
     onBrightnessDelta: (Float) -> Unit,
     onVolumeDelta: (Float) -> Unit,
     onWebFallback: () -> Unit,
-    onSwitchSource: (SearchItem) -> Unit,
+    onSwitchSource: suspend (SearchItem, List<SearchItem>) -> String?,
+    onLoadSourceAlternatives: suspend () -> ApiResult<List<SearchItem>>,
     onSwitchEpisode: (Int) -> Unit,
     onRelogin: () -> Unit,
 ) {
     val state by session.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val gestureInsets = calculatePlayerGestureInsets(
         topSystemBarsPx = stableInsets.statusBarTopPx,
         bottomNavigationBarsPx = stableInsets.navigationBarBottomPx,
         density = density.density,
     )
+    val liveChannels = (request as? PlaybackRequest.Live)?.channels.orEmpty()
+    val vodRequest = request as? PlaybackRequest.Vod
+    val initialAlternatives = vodRequest?.alternatives.orEmpty()
     var episodeSheetVisible by remember { mutableStateOf(false) }
     var channelSheetVisible by remember { mutableStateOf(false) }
     var sourceSheetVisible by remember { mutableStateOf(false) }
+    var sourceAlternatives by remember(vodRequest) { mutableStateOf(initialAlternatives) }
+    var alternativesLoaded by remember(vodRequest) { mutableStateOf(initialAlternatives.isNotEmpty()) }
+    var alternativesLoading by remember(vodRequest) { mutableStateOf(false) }
+    var alternativesError by remember(vodRequest) { mutableStateOf<String?>(null) }
+    var alternativesJob by remember(vodRequest) { mutableStateOf<Job?>(null) }
+    var sourceSwitchJob by remember { mutableStateOf<Job?>(null) }
+    var pendingSourceKey by remember { mutableStateOf<String?>(null) }
+    var pendingSourceVodId by remember { mutableStateOf<String?>(null) }
+    var sourceSwitchError by remember { mutableStateOf<String?>(null) }
     BackHandler(onBack = onBack)
 
-    val liveChannels = (request as? PlaybackRequest.Live)?.channels.orEmpty()
-    val vodRequest = request as? PlaybackRequest.Vod
-    val alternatives = vodRequest?.alternatives.orEmpty()
+    val currentSourceName = vodRequest?.source?.name?.takeIf { it.isNotBlank() }
+        ?: vodRequest?.currentItem?.sourceName.orEmpty()
+    val currentSourceKey = vodRequest?.currentItem?.sourceKey?.takeIf { it.isNotBlank() }
+        ?: vodRequest?.source?.key?.takeIf { it.isNotBlank() }
+        ?: vodRequest?.source?.id.orEmpty()
+    val currentSourceMeta = vodRequest?.currentItem?.let(::sourceMetaLine).orEmpty()
+    val loadSourceAlternatives: () -> Unit = {
+        if (alternativesJob?.isActive != true) {
+            alternativesError = null
+            alternativesLoading = true
+            alternativesJob = scope.launch {
+                when (val result = onLoadSourceAlternatives()) {
+                    is ApiResult.Success -> {
+                        sourceAlternatives = result.value
+                        alternativesLoaded = true
+                        alternativesLoading = false
+                    }
+                    is ApiResult.HttpFailure -> {
+                        alternativesError = result.message.ifBlank { "查找其他来源失败" }
+                        alternativesLoading = false
+                    }
+                    is ApiResult.NetworkFailure -> {
+                        alternativesError = result.message.ifBlank { "网络不可用，无法查找其他来源" }
+                        alternativesLoading = false
+                    }
+                    is ApiResult.ParseFailure -> {
+                        alternativesError = result.message.ifBlank { "查找其他来源失败" }
+                        alternativesLoading = false
+                    }
+                }
+            }
+        }
+    }
+    val openSourceSheet: () -> Unit = {
+        sourceSwitchError = null
+        session.setControlsVisible(true)
+        sourceSheetVisible = true
+        if (!alternativesLoaded && !alternativesLoading) {
+            loadSourceAlternatives()
+        }
+    }
+    val dismissSourceSheet: () -> Unit = {
+        sourceSwitchJob?.cancel()
+        sourceSwitchJob = null
+        alternativesJob?.cancel()
+        alternativesJob = null
+        alternativesLoading = false
+        alternativesError = null
+        pendingSourceKey = null
+        pendingSourceVodId = null
+        sourceSwitchError = null
+        sourceSheetVisible = false
+    }
+    val selectSource: (SearchItem) -> Unit = { item ->
+        sourceSwitchError = null
+        pendingSourceKey = item.sourceKey
+        pendingSourceVodId = item.vodId
+        sourceSwitchJob?.cancel()
+        sourceSwitchJob = scope.launch {
+            val message = onSwitchSource(item, sourceAlternatives)
+            if (message != null) {
+                pendingSourceKey = null
+                pendingSourceVodId = null
+                sourceSwitchError = message
+            }
+        }
+    }
     val onSwitchChannel = {
         if (liveChannels.isNotEmpty()) channelSheetVisible = true
     }
@@ -75,6 +159,9 @@ fun PlayerScreen(
             delay(3_000)
             session.setControlsVisible(false)
         }
+    }
+    LaunchedEffect(sourceSheetVisible) {
+        session.setControlsInteraction(sourceSheetVisible)
     }
 
     BoxWithConstraints(
@@ -179,6 +266,8 @@ fun PlayerScreen(
                     onPip = onPip,
                     onWebFallback = onWebFallback,
                     onMenuExpandedChange = session::setControlsInteraction,
+                    sourceName = currentSourceName,
+                    onOpenSources = if (vodRequest != null) openSourceSheet else null,
                 )
             }
         }
@@ -208,16 +297,23 @@ fun PlayerScreen(
         }
 
         if (sourceSheetVisible && vodRequest != null) {
-            PlayerSourceSheet(
-                alternatives = alternatives,
-                currentSourceName = vodRequest.source.name,
-                currentSourceKey = vodRequest.source.key.ifBlank { vodRequest.source.id },
+            SourcePickerSheet(
+                filmTitle = vodRequest.title.ifBlank { vodRequest.currentItem?.name.orEmpty() },
+                currentSourceName = currentSourceName,
+                currentSourceMeta = currentSourceMeta,
+                currentSourceKey = currentSourceKey,
                 currentVodId = vodRequest.vodId,
-                onSelect = { item ->
-                    sourceSheetVisible = false
-                    onSwitchSource(item)
-                },
-                onDismiss = { sourceSheetVisible = false },
+                currentEpisodeLabel = "第 ${state.episodeIndex + 1}/${state.episodeCount} 集",
+                alternatives = sourceAlternatives,
+                alternativesLoading = alternativesLoading,
+                alternativesError = alternativesError,
+                onRetryAlternatives = loadSourceAlternatives,
+                pendingSourceKey = pendingSourceKey,
+                pendingSourceVodId = pendingSourceVodId,
+                errorMessage = sourceSwitchError,
+                note = "换源后保持当前选集，从本集开头播放；新来源集数不足时回到第 1 集。",
+                onSelect = selectSource,
+                onDismiss = dismissSourceSheet,
             )
         }
 
@@ -240,7 +336,7 @@ fun PlayerScreen(
                 errorKind = state.errorKind,
                 isLive = session.isLive,
                 hasNextEpisode = !state.nextEpisodeDisabled,
-                hasSourceAlternative = !session.isLive && alternatives.isNotEmpty(),
+                hasSourceAlternative = !session.isLive,
                 hasLiveChannel = session.isLive && liveChannels.isNotEmpty(),
                 webFallbackAvailable = state.webFallbackAvailable,
                 reloginAvailable = true,
@@ -259,8 +355,8 @@ fun PlayerScreen(
                             PlaybackRecoveryAction.RETRY_PROXY -> session.retryWithProxy()
 
                             PlaybackRecoveryAction.SWITCH_SOURCE -> {
-                                if (!session.isLive && alternatives.isNotEmpty()) {
-                                    sourceSheetVisible = true
+                                if (!session.isLive) {
+                                    openSourceSheet()
                                 }
                             }
 

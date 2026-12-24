@@ -1,6 +1,5 @@
 package com.cyj4215.libretvmobile.ui.screens.detail
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,7 +32,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -51,6 +48,8 @@ import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperOutlinedButton
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
+import com.cyj4215.libretvmobile.ui.components.SourcePickerSheet
+import com.cyj4215.libretvmobile.ui.components.sourceMetaLine
 
 @Composable
 fun DetailRoute(
@@ -166,11 +165,6 @@ private fun DetailContent(
                         text = info.title.ifBlank { state.currentItem.name },
                         style = MaterialTheme.typography.headlineSmall,
                     )
-                    Text(
-                        text = state.currentItem.sourceName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
                     val meta = listOf(info.year, info.area, info.remarks)
                         .filter(String::isNotBlank)
                         .joinToString(" · ")
@@ -183,6 +177,18 @@ private fun DetailContent(
                     }
                 }
             }
+        }
+
+        item {
+            DetailSourceSection(
+                currentSourceName = state.currentItem.sourceName,
+                alternatives = state.alternatives,
+                alternativesLoading = state.alternativesLoading,
+                alternativesError = state.alternativesError,
+                switchingSource = state.switchingSource,
+                onOpenSources = { sourceDialogVisible = true },
+                onRetryAlternatives = onRetryAlternatives,
+            )
         }
 
         if (state.switchingSource) {
@@ -308,48 +314,6 @@ private fun DetailContent(
         }
 
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "其他来源",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (state.alternatives.isNotEmpty()) {
-                    TextButton(onClick = { sourceDialogVisible = true }) {
-                        Text("其他来源（${state.alternatives.size}）")
-                    }
-                }
-                if (state.alternativesLoading) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text(text = "正在加载其他来源…", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                state.alternativesError?.let { error ->
-                    Text(
-                        text = "其他来源加载失败：$error",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    TextButton(onClick = onRetryAlternatives) { Text("重试") }
-                }
-                if (
-                    state.alternatives.isEmpty() &&
-                    !state.alternativesLoading &&
-                    state.alternativesError == null
-                ) {
-                    Text(
-                        text = "暂无其他来源",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        item {
             PaperButton(
                 onClick = { onPlayEpisode(0) },
                 modifier = Modifier.fillMaxWidth(),
@@ -361,14 +325,21 @@ private fun DetailContent(
     }
 
     if (sourceDialogVisible) {
-        SourceDialog(
-            current = state.currentItem,
+        SourcePickerSheet(
+            filmTitle = info.title.ifBlank { state.currentItem.name },
+            currentSourceName = state.currentItem.sourceName,
+            currentSourceMeta = sourceMetaLine(state.currentItem),
+            currentSourceKey = state.currentItem.sourceKey,
+            currentVodId = state.currentItem.vodId,
             alternatives = state.alternatives,
-            onDismiss = { sourceDialogVisible = false },
+            alternativesLoading = state.alternativesLoading,
+            alternativesError = state.alternativesError,
+            onRetryAlternatives = onRetryAlternatives,
             onSelect = { item ->
                 sourceDialogVisible = false
                 onSwitchSource(item)
             },
+            onDismiss = { sourceDialogVisible = false },
         )
     }
 }
@@ -466,51 +437,77 @@ private fun watchlistLabel(status: WatchlistStatus): String = when (status) {
 internal const val EPISODE_GRID_COLUMNS = 4
 
 @Composable
-private fun SourceDialog(
-    current: SearchItem,
+private fun DetailSourceSection(
+    currentSourceName: String,
     alternatives: List<SearchItem>,
-    onDismiss: () -> Unit,
-    onSelect: (SearchItem) -> Unit,
+    alternativesLoading: Boolean,
+    alternativesError: String?,
+    switchingSource: Boolean,
+    onOpenSources: () -> Unit,
+    onRetryAlternatives: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(text = "选择播放来源", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = "当前：${current.sourceName}",
+                    text = "播放来源",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(alternatives.size) { index ->
-                        val item = alternatives[index]
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelect(item) }
-                                .padding(vertical = 10.dp),
-                        ) {
-                            Text(text = item.sourceName, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                text = listOf(item.year, item.remarks)
-                                    .filter(String::isNotBlank)
-                                    .joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                TextButton(onClick = onDismiss) { Text("取消") }
+                Text(
+                    text = currentSourceName.ifBlank { "未知来源" },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+            if (alternatives.isNotEmpty()) {
+                PaperOutlinedButton(
+                    onClick = onOpenSources,
+                    enabled = !switchingSource,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text("换源（${alternatives.size}）")
+                }
+            }
+        }
+        when {
+            alternativesLoading -> Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                    text = if (alternatives.isEmpty()) "正在加载其他来源…" else "正在更新其他来源…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            alternativesError != null -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "其他来源加载失败：$alternativesError",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = onRetryAlternatives) { Text("重试") }
+            }
+            alternatives.isEmpty() -> Text(
+                text = "暂无可换来源",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

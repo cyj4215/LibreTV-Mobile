@@ -56,8 +56,10 @@ fun PlayerControls(
     onRotate: () -> Unit,
     onPip: () -> Unit,
     onWebFallback: () -> Unit,
-    onMenuExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
+    sourceName: String? = null,
+    onOpenSources: (() -> Unit)? = null,
 ) {
     var speedMenuVisible by remember { mutableStateOf(false) }
     var aspectMenuVisible by remember { mutableStateOf(false) }
@@ -65,6 +67,10 @@ fun PlayerControls(
     var scrubbing by remember { mutableStateOf(false) }
     var scrubValue by remember { mutableFloatStateOf(state.progressFraction) }
     val anyMenuOpen = speedMenuVisible || aspectMenuVisible || moreMenuVisible
+    val topBarSubtitle = listOfNotNull(
+        sourceName?.trim()?.takeIf(String::isNotEmpty),
+        state.qualityLabel?.trim()?.takeIf(String::isNotEmpty),
+    ).joinToString(" · ")
 
     LaunchedEffect(state.progressFraction, scrubbing) {
         if (!scrubbing) scrubValue = state.progressFraction
@@ -90,20 +96,33 @@ fun PlayerControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = onBack) { Text("返回", color = Color.White) }
-            Text(
-                text = state.title,
+            Column(
                 modifier = Modifier.weight(1f),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            state.qualityLabel?.let { quality ->
+            ) {
                 Text(
-                    text = quality,
-                    color = Color(0xCCFFFFFF),
-                    style = MaterialTheme.typography.labelMedium,
+                    text = state.title,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium,
                 )
+                if (topBarSubtitle.isNotBlank()) {
+                    Text(
+                        text = topBarSubtitle,
+                        color = Color(0xCCFFFFFF),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+            if (onOpenSources != null) {
+                TextButton(
+                    onClick = onOpenSources,
+                    modifier = Modifier.semantics { contentDescription = "切换播放来源" },
+                ) {
+                    Text("换源", color = Color.White)
+                }
             }
         }
 

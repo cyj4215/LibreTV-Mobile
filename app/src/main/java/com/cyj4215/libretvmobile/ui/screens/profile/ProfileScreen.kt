@@ -393,7 +393,7 @@ private fun ShowLiveTabRow(
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "开启后底边栏出现“直播”；关闭后仅保留发现、搜索和我的。",
+                     text = "开启后底边栏额外出现“直播”；关闭后保留发现、番剧、搜索和我的。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

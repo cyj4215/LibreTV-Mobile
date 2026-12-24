@@ -3,7 +3,6 @@ package com.cyj4215.libretvmobile.data.repository
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.AppStatus
-import com.cyj4215.libretvmobile.data.api.BangumiCalendarDay
 import com.cyj4215.libretvmobile.data.api.ImageMode
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
 import com.cyj4215.libretvmobile.data.api.LiveEpg
@@ -679,6 +678,17 @@ class LibreTvRepositoryTest {
         assertEquals(sources.size, sources.map { it.id }.distinct().size)
     }
 
+    @Test
+    fun currentPreference_withoutStoredOrDefaultSource_usesHotList() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        val repository = support.repository { _, _, _ -> FakeApi("https://tv.example.com", { null }, {}) }
+
+        val preference = repository.currentPreference()
+
+        assertEquals(RecommendSource.HOT_LIST, preference.source)
+    }
+
     private fun TestScope.createSupport(): Support {
         val dir = Files.createTempDirectory("libretv-repository").toFile()
         val preferencesStore = PreferenceDataStoreFactory.create(
@@ -753,7 +763,6 @@ class LibreTvRepositoryTest {
         var searchResult: ApiResult<SearchResult> = ApiResult.Success(SearchResult(emptyList(), 0))
         var detailResult: ApiResult<VideoDetail> = ApiResult.NetworkFailure("unused")
         var doubanResult: ApiResult<List<RecommendItem>> = ApiResult.NetworkFailure("unused")
-        var bangumiResult: ApiResult<List<BangumiCalendarDay>> = ApiResult.NetworkFailure("unused")
         var hotListResult: ApiResult<List<RecommendItem>> = ApiResult.NetworkFailure("unused")
         var lastDoubanType: String? = null
         var lastDoubanTag: String? = null
@@ -807,9 +816,6 @@ class LibreTvRepositoryTest {
             lastDoubanPageSize = pageSize
             return doubanResult
         }
-
-        override suspend fun bangumiCalendar(): ApiResult<List<BangumiCalendarDay>> =
-            bangumiResult
 
         override suspend fun hotList(id: String): ApiResult<List<RecommendItem>> {
             lastHotListId = id

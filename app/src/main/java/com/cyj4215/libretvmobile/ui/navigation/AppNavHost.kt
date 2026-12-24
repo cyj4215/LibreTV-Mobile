@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,17 +29,24 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import androidx.navigation.navArgument
 import com.cyj4215.libretvmobile.data.api.SearchItem
 import com.cyj4215.libretvmobile.data.api.ImageMode
+import com.cyj4215.libretvmobile.data.api.AnimeSummary
 import com.cyj4215.libretvmobile.data.repository.ConnectionRepository
 import com.cyj4215.libretvmobile.di.AppContainer
 import com.cyj4215.libretvmobile.player.PlaybackContract
 import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.ui.components.CoverImageConfig
 import com.cyj4215.libretvmobile.ui.components.LocalCoverImageConfig
+import com.cyj4215.libretvmobile.ui.components.StartupScreen
 import com.cyj4215.libretvmobile.ui.screens.detail.DetailRoute
+import com.cyj4215.libretvmobile.ui.screens.anime.AnimeDetailRoute
+import com.cyj4215.libretvmobile.ui.screens.anime.AnimeFindRoute
+import com.cyj4215.libretvmobile.ui.screens.anime.AnimeZoneRoute
 import com.cyj4215.libretvmobile.ui.screens.settings.SettingsRoute
 import com.cyj4215.libretvmobile.ui.screens.sources.SourcesRoute
 import com.cyj4215.libretvmobile.ui.screens.home.HomeRoute
@@ -51,6 +59,9 @@ import com.cyj4215.libretvmobile.ui.screens.setup.SetupRoute
 private object Routes {
     const val SETUP = "setup"
     const val DISCOVER = "discover"
+    const val ANIME = "anime"
+    const val ANIME_DETAIL = "anime_detail/{anime}"
+    const val ANIME_FIND = "anime_find/{anime}"
     const val SEARCH = "search?query={query}"
     const val LIVE = "live"
     const val PROFILE = "profile"
@@ -61,6 +72,10 @@ private object Routes {
 
     fun search(query: String): String = "search?query=${Uri.encode(query)}"
     fun detail(item: SearchItem): String = "detail/${SearchItemRouteCodec.encode(item)}"
+    fun animeDetail(summary: AnimeSummary): String =
+        "anime_detail/${AnimeSummaryRouteCodec.encode(summary)}"
+    fun animeFind(summary: AnimeSummary): String =
+        "anime_find/${AnimeSummaryRouteCodec.encode(summary)}"
 }
 
 @Composable
@@ -87,7 +102,46 @@ internal fun AppNavHost(
     val showLiveTab by container.preferences.showLiveTab.collectAsStateWithLifecycle(
         initialValue = false,
     )
-    var sessionExpiredNotice by remember { mutableStateOf(false) }
+    var sessionExpiredNotice by rememberSaveable { mutableStateOf(false) }
+    var startupResolved by rememberSaveable { mutableStateOf(false) }
+    var startupStartsMain by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(container, setupRepository, startupResolved) {
+        if (startupResolved) return@LaunchedEffect
+        val serverUrl = container.preferences.serverUrl.first()
+        val hasSession = if (serverUrl.isBlank()) {
+            false
+        } else {
+            runCatching { container.sessionStore.readCookie() }.getOrNull()?.isNotBlank() == true
+        }
+        val resolution = try {
+            resolveStartup(
+                serverUrl = serverUrl,
+                hasSession = hasSession,
+                probe = { setupRepository.loadSavedSession() },
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (serverUrl.isNotBlank() && hasSession) {
+                StartupResolution.Main
+            } else {
+                StartupResolution.Setup()
+            }
+        }
+        if (resolution is StartupResolution.Setup) {
+            sessionExpiredNotice = resolution.sessionExpired
+        }
+        if (resolution is StartupResolution.Main) {
+            container.playbackRecoveryStore.consume()?.let(launchPlayback)
+        }
+        startupStartsMain = resolution is StartupResolution.Main
+        startupResolved = true
+    }
+    if (!startupResolved) {
+        StartupScreen()
+        return
+    }
+    val startDestination = if (startupStartsMain) Routes.DISCOVER else Routes.SETUP
     val currentTopLevel = AppDestination.fromRoute(backStackEntry?.destination?.route)
     BackHandler(enabled = currentTopLevel != null && currentTopLevel != AppDestination.DISCOVER) {
         navController.navigate(Routes.DISCOVER) {
@@ -130,7 +184,7 @@ internal fun AppNavHost(
     ) {
         NavHost(
             navController = navController,
-            startDestination = Routes.SETUP,
+            startDestination = startDestination,
         ) {
         composable(Routes.SETUP) {
             val context = LocalContext.current
@@ -161,6 +215,65 @@ internal fun AppNavHost(
                     preferences = container.preferences,
                     onSearch = { query -> navController.navigate(Routes.search(query)) },
                     dataChanged = container.dataChanged,
+                )
+            }
+        }
+
+        composable(Routes.ANIME) {
+            AnimeZoneRoute(
+                animeRepository = container.animeRepository,
+                onOpenAnime = { summary ->
+                    navController.navigate(Routes.animeDetail(summary))
+                },
+            )
+        }
+
+        composable(
+            route = Routes.ANIME_DETAIL,
+            arguments = listOf(navArgument("anime") { type = NavType.StringType }),
+        ) { entry ->
+            val encoded = entry.arguments?.getString("anime").orEmpty()
+            val summary = AnimeSummaryRouteCodec.decode(encoded)
+            if (summary == null) {
+                PlaceholderPage(
+                    title = "番剧详情",
+                    message = "无法读取番剧信息，请返回重新选择",
+                    onBack = { navController.popBackStack() },
+                )
+            } else {
+                AnimeDetailRoute(
+                    initial = summary,
+                    animeRepository = container.animeRepository,
+                    onBack = { navController.popBackStack() },
+                    onFindSources = { target ->
+                        navController.navigate(Routes.animeFind(target))
+                    },
+                    onOpenSearch = { query -> navController.navigate(Routes.search(query)) },
+                )
+            }
+        }
+
+        composable(
+            route = Routes.ANIME_FIND,
+            arguments = listOf(navArgument("anime") { type = NavType.StringType }),
+        ) { entry ->
+            val encoded = entry.arguments?.getString("anime").orEmpty()
+            val summary = AnimeSummaryRouteCodec.decode(encoded)
+            if (summary == null) {
+                PlaceholderPage(
+                    title = "找片源",
+                    message = "无法读取番剧信息，请返回重新选择",
+                    onBack = { navController.popBackStack() },
+                )
+            } else {
+                AnimeFindRoute(
+                    initial = summary,
+                    animeRepository = container.animeRepository,
+                    searchRepository = container.repository,
+                    onBack = { navController.popBackStack() },
+                    onOpenItem = { item -> navController.navigate(Routes.detail(item)) },
+                    onOpenSearch = { query -> navController.navigate(Routes.search(query)) },
+                    onConfigureSources = { navController.navigate(Routes.SOURCES) },
                 )
             }
         }

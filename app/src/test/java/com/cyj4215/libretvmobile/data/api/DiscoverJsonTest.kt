@@ -18,15 +18,6 @@ class DiscoverJsonTest {
     }
 
     @Test
-    fun parseBangumiCalendar_preservesWeekdayOrder() {
-        val days = DiscoverJson.parseBangumi(
-            """{"days":[{"weekday":1,"items":[]},{"weekday":7,"items":[]}]}""",
-        )
-
-        assertEquals(listOf(1, 7), days.map { it.weekday })
-    }
-
-    @Test
     fun parseHotList_readsItems() {
         val items = DiscoverJson.parseItems(
             """{"items":[{"id":"2","title":"沙丘 2","cover":"https://img/2.jpg","rating":"8.3","isTv":false}]}""",

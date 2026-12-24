@@ -218,7 +218,6 @@ object LibreTvJson {
 
     private fun String.toRecommendSource(): RecommendSource? = when (this) {
         "douban" -> RecommendSource.DOUBAN
-        "bangumi" -> RecommendSource.BANGUMI
         "hot-list" -> RecommendSource.HOT_LIST
         else -> null
     }

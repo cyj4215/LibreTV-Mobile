@@ -15,7 +15,6 @@ object RecommendPreferenceCodec {
         put("source", value.source.name)
         put("doubanType", value.doubanType)
         put("doubanTag", value.doubanTag)
-        value.bangumiWeekday?.let { put("bangumiWeekday", it) }
         put("hotListId", value.hotListId)
     }.toString()
 
@@ -30,7 +29,6 @@ object RecommendPreferenceCodec {
                 source = source,
                 doubanType = item.optString("doubanType", "movie"),
                 doubanTag = item.optString("doubanTag", "热门"),
-                bangumiWeekday = item.optInt("bangumiWeekday", -1).takeIf { it in 1..7 },
                 hotListId = item.optString("hotListId", "douban_movie_weekly"),
             )
         }.getOrNull()

@@ -2,7 +2,6 @@ package com.cyj4215.libretvmobile.data.api
 
 enum class RecommendSource {
     DOUBAN,
-    BANGUMI,
     HOT_LIST,
 }
 
@@ -23,11 +22,5 @@ data class RecommendPreference(
     val source: RecommendSource,
     val doubanType: String = "movie",
     val doubanTag: String = "热门",
-    val bangumiWeekday: Int? = null,
     val hotListId: String = "douban_movie_weekly",
-)
-
-data class BangumiCalendarDay(
-    val weekday: Int,
-    val items: List<RecommendItem>,
 )

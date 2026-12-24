@@ -102,6 +102,27 @@ class DefaultLocalDataTransferTest {
     }
 
     @Test
+    fun import_legacyBangumiExportWithoutUsablePreference_keepsLocalPreference() = runTest {
+        val preferences = preferences()
+        preferences.setRecommendPreference(
+            RecommendPreference(source = RecommendSource.DOUBAN, doubanType = "tv", doubanTag = "国产剧"),
+        )
+        val transfer = DefaultLocalDataTransfer(
+            preferences = preferences,
+            history = MemoryHistory(emptyList()),
+            watchlist = MemoryWatchlist(emptyList()),
+        )
+        val snapshot = newSnapshot().copy(recommendPreference = null)
+
+        transfer.import(snapshot)
+
+        assertEquals(
+            RecommendPreference(source = RecommendSource.DOUBAN, doubanType = "tv", doubanTag = "国产剧"),
+            preferences.recommendPreference.first(),
+        )
+    }
+
+    @Test
     fun importFailure_restoresWrittenStoresAndLeavesLaterStoresUntouched() = runTest {
         val preferences = preferences()
         val oldSource = source()
@@ -119,7 +140,7 @@ class DefaultLocalDataTransferTest {
         preferences.setThemeMode(ThemeMode.PAPER)
         preferences.setShowLiveTab(false)
         preferences.setRecommendPreference(
-            RecommendPreference(source = RecommendSource.BANGUMI, bangumiWeekday = 2),
+            RecommendPreference(source = RecommendSource.HOT_LIST, hotListId = "douban_tv_chinese"),
         )
         val history = MemoryHistory(listOf(oldHistory)).apply {
             progressState.value = mapOf("progress:old" to 30_000L)
@@ -141,7 +162,7 @@ class DefaultLocalDataTransferTest {
         assertEquals(ThemeMode.PAPER, preferences.themeMode.first())
         assertFalse(preferences.showLiveTab.first())
         assertEquals(
-            RecommendPreference(source = RecommendSource.BANGUMI, bangumiWeekday = 2),
+            RecommendPreference(source = RecommendSource.HOT_LIST, hotListId = "douban_tv_chinese"),
             preferences.recommendPreference.first(),
         )
     }
@@ -165,7 +186,7 @@ class DefaultLocalDataTransferTest {
         preferences.setThemeMode(ThemeMode.PAPER)
         preferences.setShowLiveTab(false)
         preferences.setRecommendPreference(
-            RecommendPreference(source = RecommendSource.BANGUMI, bangumiWeekday = 2),
+            RecommendPreference(source = RecommendSource.HOT_LIST, hotListId = "douban_tv_chinese"),
         )
         val history = MemoryHistory(listOf(oldHistory)).apply {
             progressState.value = mapOf("progress:old" to 30_000L)
@@ -188,7 +209,7 @@ class DefaultLocalDataTransferTest {
         assertEquals(ThemeMode.PAPER, preferences.themeMode.first())
         assertFalse(preferences.showLiveTab.first())
         assertEquals(
-            RecommendPreference(source = RecommendSource.BANGUMI, bangumiWeekday = 2),
+            RecommendPreference(source = RecommendSource.HOT_LIST, hotListId = "douban_tv_chinese"),
             preferences.recommendPreference.first(),
         )
     }
