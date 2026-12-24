@@ -30,6 +30,7 @@ fun PosterCard(
     posterUrl: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    badge: String? = null,
     progress: Float? = null,
     width: Int = 132,
     onClick: () -> Unit,
@@ -54,6 +55,19 @@ fun PosterCard(
                     fallbackText = title.take(1),
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (!badge.isNullOrBlank()) {
+                    Text(
+                        text = badge,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
                 if (progress != null) {
                     LinearProgressIndicator(
                         progress = { progress.coerceIn(0f, 1f) },

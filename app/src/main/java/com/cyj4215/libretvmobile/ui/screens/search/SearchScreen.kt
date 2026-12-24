@@ -8,13 +8,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +51,8 @@ import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperButton
+import com.cyj4215.libretvmobile.ui.components.PaperCard
+import com.cyj4215.libretvmobile.ui.components.PaperSectionHeader
 
 @Composable
 fun SearchRoute(
@@ -148,43 +154,37 @@ fun SearchScreen(
             }
 
             when (state) {
-                is SearchUiState.Idle -> Column(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                is SearchUiState.Idle -> LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
                 ) {
                     if (state.recentQueries.isEmpty()) {
-                        Text(
-                            text = "输入关键词开始搜索",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "最近搜索",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium,
+                        item {
+                            PaperEmptyState(
+                                title = "开始找片",
+                                message = "输入片名关键词，一次搜索所有已启用的点播片源。",
                             )
-                            TextButton(onClick = onClearRecent) { Text("清空") }
                         }
-                        state.recentQueries.forEach { recent ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TextButton(
-                                    onClick = { onRecentQuery(recent) },
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(recent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                IconButton(onClick = { onRemoveRecent(recent) }) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = "删除 $recent",
+                    } else {
+                        item {
+                            PaperCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+                                Column {
+                                    PaperSectionHeader(
+                                        title = "最近搜索",
+                                        action = {
+                                            TextButton(onClick = onClearRecent) { Text("清空") }
+                                        },
                                     )
+                                    state.recentQueries.forEachIndexed { index, recent ->
+                                        RecentSearchRow(
+                                            query = recent,
+                                            onClick = { onRecentQuery(recent) },
+                                            onRemove = { onRemoveRecent(recent) },
+                                        )
+                                        if (index != state.recentQueries.lastIndex) {
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -195,7 +195,10 @@ fun SearchScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 is SearchUiState.NoSources -> Column(
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
                 ) {
                     PaperEmptyState(
                         title = "还没有可用的点播片源",
@@ -211,67 +214,132 @@ fun SearchScreen(
                     onAction = onRetry,
                 )
                 is SearchUiState.Success -> {
-                    if (state.failures.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = "有 ${state.failures.size} 个片源暂时不可用",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            state.failures.forEach { failure ->
-                                FailureRow(failure)
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (state.failures.isNotEmpty()) {
+                            item {
+                                SearchFailureCard(
+                                    state = state,
+                                    onRetryFailed = onRetryFailed,
+                                )
                             }
-                            state.retryError?.let { error ->
+                        } else if (state.failedSources > 0) {
+                            item {
                                 Text(
-                                    text = error,
+                                    text = "有 ${state.failedSources} 个片源暂时不可用",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
-                            TextButton(
-                                onClick = onRetryFailed,
-                                enabled = !state.retrying,
-                            ) {
-                                Text(if (state.retrying) "正在重试…" else "重试失败源")
-                            }
                         }
-                    } else if (state.failedSources > 0) {
-                        Text(
-                            text = "有 ${state.failedSources} 个片源暂时不可用",
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (state.groups.isEmpty()) {
-                        PaperEmptyState(
-                            title = "没有找到相关影片",
-                            message = "可以换个关键词，或到片源管理检查可用片源。",
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                            actionLabel = "去片源管理",
-                            onAction = onConfigureSources,
-                        )
-                    } else {
-                        Text(
-                            text = "找到 ${state.movieCount} 部影片 · ${state.sourceCount} 个来源",
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(state.groups, key = { "${it.title}|${it.preferredItem.year}" }) { group ->
-                                SearchGroupRow(group = group, onClick = { onOpenItem(group.preferredItem) })
+                        if (state.groups.isEmpty()) {
+                            item {
+                                PaperEmptyState(
+                                    title = "没有找到相关影片",
+                                    message = "可以换个关键词，或到片源管理检查可用片源。",
+                                    actionLabel = "去片源管理",
+                                    onAction = onConfigureSources,
+                                )
+                            }
+                        } else {
+                            item {
+                                Text(
+                                    text = "找到 ${state.movieCount} 部影片 · ${state.sourceCount} 个来源",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            itemsIndexed(
+                                items = state.groups,
+                                key = { _, group -> "${group.title}|${group.preferredItem.year}" },
+                            ) { _, group ->
+                                SearchGroupRow(
+                                    group = group,
+                                    onClick = { onOpenItem(group.preferredItem) },
+                                )
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentSearchRow(
+    query: String,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.History,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = onClick,
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = query,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        IconButton(onClick = onRemove) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = "删除 $query",
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchFailureCard(
+    state: SearchUiState.Success,
+    onRetryFailed: () -> Unit,
+) {
+    PaperCard(contentPadding = PaddingValues(14.dp)) {
+        Text(
+            text = "有 ${state.failures.size} 个片源暂时不可用",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        state.failures.forEach { failure ->
+            FailureRow(failure)
+        }
+        state.retryError?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(
+                onClick = onRetryFailed,
+                enabled = !state.retrying,
+            ) {
+                Text(if (state.retrying) "正在重试…" else "重试失败源")
             }
         }
     }

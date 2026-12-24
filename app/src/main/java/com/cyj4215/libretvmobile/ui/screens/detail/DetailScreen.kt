@@ -13,9 +13,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +47,10 @@ import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.repository.DetailRepository
 import com.cyj4215.libretvmobile.player.PlaybackRequest
 import com.cyj4215.libretvmobile.ui.components.CoverImage
+import com.cyj4215.libretvmobile.ui.components.PaperBadge
+import com.cyj4215.libretvmobile.ui.components.PaperBadgeTone
 import com.cyj4215.libretvmobile.ui.components.PaperButton
+import com.cyj4215.libretvmobile.ui.components.PaperCard
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperOutlinedButton
@@ -208,9 +215,8 @@ private fun DetailContent(
 
         state.sourceError?.let { message ->
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                PaperCard(contentPadding = PaddingValues(14.dp)) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(text = "换源失败", style = MaterialTheme.typography.titleSmall)
@@ -274,34 +280,80 @@ private fun DetailContent(
         }
 
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "片单",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                state.watchlistStatus?.let { current ->
-                    Text(
-                        text = "已在片单：${watchlistLabel(current)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+            PaperCard(contentPadding = PaddingValues(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = if (state.watchlistStatus != null) {
+                            Icons.Filled.Bookmark
+                        } else {
+                            Icons.Outlined.BookmarkBorder
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = if (state.watchlistStatus != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
+                    Text(
+                        text = "片单",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    state.watchlistStatus?.let { current ->
+                        PaperBadge(
+                            text = "已在片单：${watchlistLabel(current)}",
+                            tone = PaperBadgeTone.Ink,
+                        )
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "想看、在看或看完，随时可以调整。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     WatchlistStatus.entries.forEach { status ->
                         val selected = state.watchlistStatus == status
+                        val buttonModifier = Modifier
+                            .weight(1f)
+                            .semantics {
+                                this.selected = selected
+                            }
                         if (selected) {
-                            PaperButton(onClick = { onAddToWatchlist(status) }) {
+                            PaperButton(
+                                onClick = { onAddToWatchlist(status) },
+                                modifier = buttonModifier,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            ) {
                                 Text(watchlistLabel(status))
                             }
                         } else {
-                            PaperOutlinedButton(onClick = { onAddToWatchlist(status) }) {
+                            PaperOutlinedButton(
+                                onClick = { onAddToWatchlist(status) },
+                                modifier = buttonModifier,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            ) {
                                 Text(watchlistLabel(status))
                             }
                         }
                     }
                 }
                 if (state.watchlistStatus != null) {
-                    TextButton(onClick = onRemoveFromWatchlist) { Text("移出片单") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = onRemoveFromWatchlist) { Text("移出片单") }
+                    }
                 }
                 state.watchlistMessage?.let { message ->
                     Text(

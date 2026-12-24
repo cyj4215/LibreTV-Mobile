@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -35,7 +36,9 @@ import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
+import com.cyj4215.libretvmobile.ui.components.PaperBadge
 import com.cyj4215.libretvmobile.ui.components.PaperButton
+import com.cyj4215.libretvmobile.ui.components.PaperCard
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
@@ -186,12 +189,8 @@ private fun LiveSourceRow(
     onDelete: () -> Unit,
 ) {
     val isManual = SourceOrigin.MANUAL in source.origins
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    PaperCard(contentPadding = PaddingValues(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -209,12 +208,20 @@ private fun LiveSourceRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = source.name,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = source.name,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    PaperBadge(text = liveProvenanceLabel(source.origins))
+                }
                 Text(
                     text = hostOf(source.url),
                     maxLines = 1,
@@ -235,6 +242,7 @@ private fun LiveSourceRow(
             Switch(checked = source.enabled, onCheckedChange = null)
         }
         if (isManual) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -242,6 +250,7 @@ private fun LiveSourceRow(
                 TextButton(onClick = onEdit) { Text("编辑") }
                 TextButton(onClick = onDelete) { Text("删除") }
             }
+        }
         }
     }
 }
@@ -301,3 +310,9 @@ private fun LiveSourceDialog(
 
 private fun hostOf(url: String): String =
     runCatching { URI(url).host.orEmpty().ifBlank { url } }.getOrDefault(url)
+
+private fun liveProvenanceLabel(origins: Set<SourceOrigin>): String = buildList {
+    if (SourceOrigin.SERVER_DEFAULT in origins) add("服务端")
+    if (SourceOrigin.SERVER_SUBSCRIPTION in origins) add("订阅")
+    if (SourceOrigin.MANUAL in origins) add("手动")
+}.joinToString(" · ").ifEmpty { "未知来源" }

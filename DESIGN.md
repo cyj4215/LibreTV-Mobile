@@ -220,13 +220,13 @@ LibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”�
 - **番剧详情页**: `PaperScaffold` “番剧详情” + 返回；112×168dp 封面与标题/原名/元信息并排（元信息为评分、排名、开播日期、放送星期原文、话数中有则显示）；下方整行两个等宽按钮“找片源”（`PaperButton`）与“去搜索页”（`PaperOutlinedButton`），按钮下以 bodySmall 纸灰说明“找片源会用中文名、原名或别名搜索你已启用的片源，看看有没有可播放资源。”；简介小节（长文 6 行截断 + 展开/收起）、别名、标签与来源标注；加载/失败时摘要与操作保持可见。
 - **找片源页**: `PaperScaffold` “找片源” + 返回 + 右上“去搜索页”，副标题《番剧名》；加载态显示“正在用「名字」搜索已启用的片源…”、已尝试与将补搜的变体；结果区显示“找到 N 部影片 · M 个来源”、已尝试名字、失败源区与复用搜索分组行（含“命中：中文名/原名/别名”）；空态按是否源级失败区分文案，并给出“重试 / 重试失败源”“换名字再搜”（换行的 `PaperOutlinedButton`）与“去搜索页”；无片源时显示“没有可用片源”空态与“去片源管理”按钮，另有“重试”。
 - **详情页**: 顶部 112×168dp 海报与信息列并排，间距 16dp；内容区 20dp 内边距、18dp 垂直间距；简介是顶部分隔线引出的小节（标题 titleMedium + 正文 + 展开/收起）；剧集按每行 4 列的纸切按钮网格惰性渲染；主播放入口为末尾全宽填充按钮。
-- **我的页**: `PaperScaffold` 标题“我的”+ 右上角文字按钮“设置”（进入设置页的唯一入口，无服务器域名/版本刊头、无“管理”区、无底边栏开关）。单列 `LazyColumn`（左右 20dp、上下 12dp，区块间距 10dp）：① `我的片单` 分区（`PaperSectionHeader`）+ 横向 `PosterCard` 行（宽 132dp，标题为片名、副标题为想看/在看/看完状态，点击按片名搜索）或空态提示“还没有片单条目，可在影片详情页选择「想看」「在看」或「看完」加入。”；有片单时右上显示“管理”打开“管理片单”弹窗（最大高度 420dp，可改状态/移除）；② `继续观看` 分区（仅当存在可续播条目时显示）横向 `PosterCard` 行，副标题“第 N 集 · 剩余 …”，带进度条，点击续播；③ `播放历史` 单行入口（`PaperListRow`：标题 + 摘要，trailing“查看全部”），摘要为“N 条记录 · 最近：片名”，加载中显示“正在读取播放记录…”，无记录显示“还没有观看记录”；点击打开播放历史底部弹窗；④ 页尾 `bodySmall` 纸灰的非官方/GPL 声明。
+- **我的页**: `PaperScaffold` 标题“我的”+ 右上角文字按钮“设置”（进入设置页的唯一入口，无服务器域名/版本刊头、无“管理”区、无底边栏开关）。单列 `LazyColumn`（左右 20dp、上下 12dp，区块间距 10dp）：① `我的片单` 分区（`PaperSectionHeader`）；为空时以 `PaperCard` 纸面提示卡显示“还没有片单条目，可在影片详情页选择「想看」「在看」或「看完」加入。”且不显示“管理”；有条目时先显示 `bodySmall` 汇总“共 N 部 · 想看 X · 在看 Y · 看完 Z”，其下为等宽四格 `WatchlistStatusFilter`（全部/想看/在看/看完，每格显示数量与 `selected` 语义，选中格 `secondaryContainer` 暖纸底、未选透明），再下方为横向 `WatchlistCard` 行（宽 152dp 纸面卡片：2:3 封面 + 状态纸签 + 片名 + 年份/进度说明；在看且匹配历史时显示“第 N 集 · 已看 X%”与 3dp 进度条，点击按片名搜索）；筛选无结果时显示纸面提示卡；右上“管理”打开“管理片单”底部弹窗；② `继续观看` 分区（仅当存在可续播条目时显示）横向 `PosterCard` 行，副标题“第 N 集 · 剩余 …”，带进度条，点击续播；③ `播放历史` 单行入口（`PaperListRow`：标题 + 摘要，trailing“查看全部”），摘要为“N 条记录 · 最近：片名”，加载中显示“正在读取播放记录…”，无记录显示“还没有观看记录”；点击打开播放历史底部弹窗；④ 页尾细线 + `bodySmall` 纸灰的非官方/GPL 声明。
 - **列表行**: 可选 28dp 宽序号列，标题与元信息上下排列，行内纵向 12dp；底部 1dp 分隔线为 outline 65% 透明度。
 - **二级页顶栏**: 详情、片源管理、设置、直播源统一使用 `PaperScaffold` 的 `leading` 返回槽位，标题为 headlineMedium 衬线并带 heading 语义，底部分隔线与顶级页一致。
-- **底部导航**: 固定在底部 `NavigationBar`，上沿一条 1dp outline 细线；容器纸面、无 tonal elevation，选中项使用实心图标、secondaryContainer 指示器与 SemiBold 标签；标签为影视、番剧、搜索、可选直播、我的；番剧使用 `Tv` 实心/描边图标；直播入口默认隐藏，由“设置 → 底边栏 → 显示直播入口”控制（开启时 5 项；关闭时保留影视、番剧、搜索、我的）。内部路由/枚举仍使用 `DISCOVER` / `discover`，仅用户可见文案为“影视”。
+- **底部导航**: 固定在底部 `NavigationBar`，上沿一条 1dp outline 细线；容器纸面、无 tonal elevation，选中项使用实心图标、secondaryContainer 指示器与 SemiBold 标签；标签为影视、番剧、搜索、可选直播、我的；番剧使用 `Tv` 实心/描边图标；直播入口默认隐藏，由“设置 → 底边栏 → 显示直播入口”控制（开启时 5 项；关闭时保留影视、番剧、搜索、我的）。内部路由/枚举仍使用 `DISCOVER` / `discover`，仅用户可见文案为“影视”。导航栏使用 `WindowInsets.safeDrawing.only(Horizontal + Bottom)`：输入法弹出时整体上移到键盘上方，搜索页仍可直接点击“影视”等入口切回并自动收起键盘。
 - **启动页**: 已有服务器地址与会话时，启动只显示纸/墨底色的品牌页（不出现连接表单）：居中 `LibreTV Mobile`（headlineMedium 衬线，带 heading 语义）→ 32dp 细线 → `素纸放映室`（labelMedium 纸灰），下方 20dp 环形进度与 `正在进入…`（bodySmall 纸灰）。校验最多等待 2 秒；通过后直达影视页，无会话/失效进入连接页，超时或离线则先进入影视页并由页面错误态处理；旋转不重新出现。
-- **弹窗与底部面板**: 剧集/频道与“管理片单”使用 Material `Dialog` + 暖纸容器色，列表最大高度 420dp（320dp 窄屏/大字体待真机）；来源选择与播放历史使用同一个 Material `ModalBottomSheet` 几何（顶部 12dp 圆角、暖纸/墨黑容器、最大宽度 560dp、0.6 黑色遮罩、32×3dp 拖拽把手），标题 titleLarge 衬线（带 heading 语义）；整个面板内容区可滚动，高度上限为窗口高度的 78%（200–620dp），短横屏、大字体与长列表都不裁切内容。剧集网格自适应 64dp 最小列宽、8dp 间距。
-- **设置页**: `PaperScaffold` “设置” + 返回；单列 `verticalScroll` `Column`（内边距 20dp、卡片间距 16dp），依次为 **服务器连接**（地址、“LibreTV 版本 · App 版本”、API 能力“影视默认 / 直播源 / 订阅”、HTTP 警示）→ **数据源**（`PaperOutlinedButton`“点播片源”/“直播源”）→ **主题**（`PaperTabs` 纸上影单/墨黑/跟随系统）→ **底边栏**（“显示直播入口”整行可点的 `Switch`，说明“开启后底边栏额外出现“直播”；关闭后保留影视、番剧、搜索和我的。”）→ **播放** → **本地数据** → **诊断与更新** → **关于与许可** → **账户**（错误色描边退出登录按钮）。
+- **弹窗与底部面板**: 剧集/频道使用 Material `Dialog` + 暖纸容器色，列表最大高度 420dp（320dp 窄屏/大字体待真机）；来源选择、播放历史与“管理片单”共用同一个 Material `ModalBottomSheet` 几何（顶部 12dp 圆角、暖纸/墨黑容器、最大宽度 560dp、0.6 黑色遮罩、32×3dp 拖拽把手），标题 titleLarge 衬线（带 heading 语义）；整个面板内容区可滚动，高度上限为窗口高度的 78%（200–620dp），短横屏、大字体与长列表都不裁切内容。剧集网格自适应 64dp 最小列宽、8dp 间距。
+- **设置页**: `PaperScaffold` “设置” + 返回；单列 `verticalScroll` `Column`（内边距 20dp、卡片间距 16dp），依次为 **服务器连接**（地址、“LibreTV 版本 · App 版本”、API 能力“影视默认 / 直播源 / 订阅”、HTTP 警示）→ **数据源**（等宽 `PaperOutlinedButton`“点播片源”/“直播源”）→ **主题**（`PaperTabs` 纸上影单/墨黑/跟随系统）→ **底边栏**（“显示直播入口”整行可点的 `Switch`，说明“开启后底边栏额外出现“直播”；关闭后保留影视、番剧、搜索和我的。”）→ **播放**（两个开关行之间 1dp 细分隔线）→ **本地数据** → **诊断与更新** → **关于与许可** → **账户**（说明 + 错误色描边退出登录按钮）。所有分组统一使用 `PaperCard` 纸面卡片（surfaceContainerLow、10dp 圆角、1dp outlineVariant 细边、无阴影）。
 - **播放器**: 全屏 `Box` 纯黑；顶部与底部控制条分别贴近上下边缘，视频区域按画面比例模式居中或填满；播放中控制层 3 秒无操作自动隐藏。
 
 ## Elevation & Depth
@@ -256,9 +256,11 @@ LibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”�
 
 **PaperButton / PaperOutlinedButton（纸切动作）** — 全应用动作按钮的统一入口。`PaperButton` 使用墨黑/主题 primary 底与 onPrimary 字，`PaperOutlinedButton` 使用 1dp outline 线与 primary 字（破坏性动作传 error 色）；二者均为 8dp 纸切圆角、横向 20dp/纵向 12dp 内边距（剧集格等密集场景可传 8dp），视觉高度 44dp，保留 48dp 触控目标。不再使用 Material 默认全圆角药丸按钮。搜索框“搜索”、片源对话框确认、设置退出登录、播放器剧集格与来源切换、空态/错误重试均使用它们。
 
+**PaperCard（纸面卡片） / PaperBadge（纸签）** — `PaperCard` 是内容小模块的平面容器：`surfaceContainerLow` 底、10dp 圆角、1dp `outlineVariant` 细边、默认 16dp 内边距、无阴影，用于设置分组、片源/直播源行、搜索最近记录/结果/失败源、片单空态与详情提示；不使用嵌套卡片。`PaperBadge` 是 labelSmall 的小标签，6dp 纸切圆角、横向 8dp/纵向 3dp 内边距：Neutral 用 surfaceContainerHighest 底与纸灰字，Ink 用墨黑底/纸白字表示当前片单状态，Error 用 errorContainer 底与 onErrorContainer 字表示失败健康状态；来源标注、健康状态与直播分组使用它。
+
 **Inputs & Search（输入与搜索）** — `OutlinedTextField` 使用 6dp 圆角与 outline 发丝边；服务器地址、访问密码、搜索片名带无描述装饰图标（Language / Lock / Search），搜索主操作是紧凑的 `PaperButton`。错误/警示文案用 bodySmall 并可为警示红。
 
-**状态组件（Loading / Empty / Error）** — 全应用统一使用 `PaperLoadingState`（居中环形进度 + bodyMedium 纸灰说明）、`PaperEmptyState`（titleMedium 衬线标题 + bodyMedium 纸灰说明 + 可选 `PaperOutlinedButton` 动作）与 `PaperErrorState`（警示红文案 + `PaperOutlinedButton` 重试按钮）；旧 `ErrorState`/`LoadingState` 已移除。空态与错误都必须给出下一步文字或动作，设置加载失败同样提供“重试”。
+**状态组件（Loading / Empty / Error）** — 全应用统一使用 `PaperLoadingState`（24dp 环形进度 + bodyMedium 纸灰说明）、`PaperEmptyState`（28×2dp 墨色短线引出的 titleMedium 衬线标题 + bodyMedium 纸灰说明 + 可选 `PaperOutlinedButton` 动作）与 `PaperErrorState`（纸面卡片内警示红文案 + `PaperOutlinedButton` 重试按钮，1dp 35% 警示红边）；旧 `ErrorState`/`LoadingState` 已移除。空态与错误都必须给出下一步文字或动作，设置加载失败同样提供“重试”。
 
 **DiscoverBanner（影视页轮播）** — 16:9 圆角 12dp 的 pager；封面只加载一次并铺满，叠 0.65 黑遮罩；左侧白色标题（titleMedium 衬线）、白色 80% 透明度的类型/评分元信息与带 1dp 55% 白描边的 8dp 纸切“搜索片源 ›”标签；未选中的圆点 6dp、当前页 8dp。整张卡片是一个合并语义的可点击目标（Button 角色、onClickLabel“搜索片源”），不再嵌套第二个按钮。
 
@@ -266,13 +268,15 @@ LibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”�
 
 **AnimeCard（番剧卡片）** — 2:3 封面（10dp 圆角、纸面占位与片名首字兜底）+ 右上 0.65 黑底评分角标（6dp 圆角、labelMedium 白字，无评分不显示）；下方中文名 titleMedium 衬线（最多 2 行）、原名（bodySmall 纸灰，仅在与中文名不同时显示）与元信息（bodySmall 纸灰：当季放送卡为“周X · 开播日期”，分类卡为“类型1 · 类型2 · 开播日期”，缺失的片段省略）。整卡可点击（合并语义、`testTag("anime-card")`），点击进入番剧详情，不直接播放。
 
-**SearchGroupRow / FailureRow（搜索分组与失败源行）** — 搜索页与找片源页共用。分组行 76×108dp 封面（8dp 圆角）+ 片名（titleMedium 最多 2 行）+ 年份/类型 + “N 个来源”（找片源页追加“ · 命中：中文名/原名/别名”）+ 备注；失败行显示来源名（bodyMedium）与原因（bodySmall 纸灰）。
+**SearchGroupRow / FailureRow（搜索分组与失败源行）** — 搜索页与找片源页共用。分组行使用 `PaperCard`（12dp 内边距，整卡可点并合并语义）：76×108dp 封面（8dp 圆角）+ 片名（titleMedium 最多 2 行）+ 年份/类型 + “N 个来源”（找片源页追加“ · 命中：中文名/原名/别名”）+ 备注。搜索页最近记录集中在 `PaperCard` 内（历史图标 + 纸面文字行 + 单条删除与“清空”），失败源汇总为 `PaperCard` 提示卡（titleSmall 警示红标题、来源名/原因的 `FailureRow` 与行尾“重试失败源”），并和结果列表一起滚动。
 
-**PosterCard（继续观看卡）** — 宽 132dp 的 2:3 封面卡，10dp 圆角裁剪；底部叠 3dp 进度条（白色进度 + 0.5 黑轨道，仅继续观看传入），标题 titleMedium 衬线，可选副标题 bodySmall 纸灰位于海报下方；用于“我的”页“我的片单”（副标题为片单状态）与“继续观看”（副标题为“第 N 集 · 剩余 …”）两条横向行。
+**PosterCard（继续观看卡）** — 宽 132dp 的 2:3 封面卡，10dp 圆角裁剪；底部叠 3dp 进度条（白色进度 + 0.5 黑轨道），标题 titleMedium 衬线，可选副标题 bodySmall 纸灰位于海报下方；用于“我的”页“继续观看”（副标题为“第 N 集 · 剩余 …”）及继续观看横向行。
 
-**Detail（详情页）** — `PaperScaffold` “资源详情”顶栏；内容由 112×168dp 海报、影片标题（headlineSmall 衬线）与元信息（bodySmall 纸灰）组成；其下以 1dp 细线引出“播放来源”区：左侧为当前来源名（titleMedium 衬线），右侧在其他来源就绪时提供 `PaperOutlinedButton`“换源（N）”，加载中、失败重试与“暂无可换来源”在同一区给出状态；简介为顶部分隔线引出的独立小节；片单状态行使用 `PaperButton`/`PaperOutlinedButton`，剧集为每行 4 列的 `PaperOutlinedButton` 惰性网格。
+**WatchlistCard / WatchlistStatusFilter（片单卡与状态筛选）** — `WatchlistCard` 是 152dp 宽的 `PaperCard` 内容卡（8dp 内边距）：2:3 封面（8dp 圆角）左上叠状态纸签——“想看/看完”为纸白底墨字 + 55% outline 细边，“在看”为墨底纸白字；下方为片名（titleMedium 最多 2 行）、`bodySmall` 纸灰说明（年份；“在看”匹配历史时为“年份 · 第 N 集 · 已看 X%”，无历史时为“年份 · 准备继续看”，否则“按片名找片源”）；在看且历史进度 >0 时底部显示 3dp 墨色进度条。卡片以 `Button` 角色、`onClickLabel`“按片名搜索片源”点击；状态纸签暴露 contentDescription“片单状态：想看/在看/看完”。`WatchlistStatusFilter` 是等宽四格纸切标签（四格 `weight(1f)`、间距 4dp、8dp 圆角、纵向 8dp）：每格上下两行（labelLarge 名称 + labelSmall 数量），选中格用 `secondaryContainer` 底与 SemiBold 字并暴露 `selected`、`Role.Tab`，contentDescription 为“筛选{名称}片单，共 N 部”；用于“我的”片单区与“管理片单”弹窗。
 
-**Dialog / Sheet（弹窗与选择面板）** — 剧集面板、频道面板与“管理片单”为 Material `Dialog` + `Card`，表面使用暖纸容器色；标题 titleLarge 衬线，内容区 padding 16dp、项目间距 12dp；列表行 8dp 横向内边距、12dp 纵向内边距、点击态与语义描述；当前项以文字标注或高亮。`ConfirmDialog` 标题为 titleLarge 衬线，用于删除/清空等破坏性操作（“删除播放记录”“清空播放记录”“退出登录”等）。
+**Detail（详情页）** — `PaperScaffold` “资源详情”顶栏；内容由 112×168dp 海报、影片标题（headlineSmall 衬线）与元信息（bodySmall 纸灰）组成；其下以 1dp 细线引出“播放来源”区：左侧为当前来源名（titleMedium 衬线），右侧在其他来源就绪时提供 `PaperOutlinedButton`“换源（N）”，加载中、失败重试与“暂无可换来源”在同一区给出状态；简介为顶部分隔线引出的独立小节；换源失败提示使用 `PaperCard`；片单区是一张 `PaperCard`：标题行左侧为 20dp 书签图标（已在片单为实心墨色，否则描边纸灰）+“片单”titleMedium，右侧为当前状态 `PaperBadge` 墨色纸签“已在片单：想看/在看/看完”；下方附“想看、在看或看完，随时可以调整。”说明，三个状态按钮在 `Row` 中等宽排列（`weight(1f)`，`PaperButton` 高亮当前项，其余 `PaperOutlinedButton`）并暴露 selected 语义；已在片单时按钮下方右对齐“移出片单”TextButton；剧集为每行 4 列的 `PaperOutlinedButton` 惰性网格。
+
+**Dialog / Sheet（弹窗与选择面板）** — 剧集面板与频道面板为 Material `Dialog` + `Card`，表面使用暖纸容器色；标题 titleLarge 衬线，内容区 padding 16dp、项目间距 12dp；列表行 8dp 横向内边距、12dp 纵向内边距、点击态与语义描述；当前项以文字标注或高亮。`ConfirmDialog` 标题为 titleLarge 衬线，用于删除/清空等破坏性操作（“删除播放记录”“清空播放记录”“退出登录”等）。“管理片单”与播放历史、来源选择共用 `ModalBottomSheet`：标题 titleLarge 衬线 + `bodySmall` 计数（testTag `watchlist-sheet-summary`）+ “关闭”；下方为与“我的”页一致的 `WatchlistStatusFilter` 四格筛选条；条目行上方为 64×96dp 封面（8dp 圆角）+ 片名所在行（标题 titleMedium + 行尾带删除图标与“移除”文字的紧凑 TextButton，contentDescription“移除 片名”）+ 年份/当前状态（在看带“第 N 集”与 3dp 进度条）；下方为整行三个等宽状态按钮（当前状态实心高亮，contentDescription 为“将 片名 设为 状态”）；空列表显示“片单已清空”，筛选无结果显示“还没有「状态」的片目”。
 
 **HistorySheet（播放历史底部弹窗）** — 与 SourcePicker 同一 `ModalBottomSheet` 几何（顶部 12dp 圆角、`surfaceContainerHigh`、最大宽度 560dp、0.6 黑色遮罩、32×3dp 把手，`skipPartiallyExpanded = true`），整块内容可滚动、高度上限为窗口 78%（200–620dp）。内容顺序：标题行“播放历史”（titleLarge 衬线，heading 语义）+ 记录数（bodySmall 纸灰；加载中为“正在读取…”，否则“N 条记录”）+ `TextButton`“清空”（加载中或空列表禁用）与“关闭”；下方 1dp `outlineVariant` 分隔线；内容区按状态显示 `PaperLoadingState`“正在读取观看记录…”、`PaperEmptyState`（“还没有播放记录” / “去影视页找一部，播放后会自动记录在这里。”）或历史列表。列表行：56×84dp 封面（6dp 圆角）+ 片名（titleSmall，最多 2 行）+“第 N 集 · 剩余 …”（bodySmall 纸灰）+ 3dp 进度条 + 右侧 `Delete` 图标按钮（contentDescription“删除 片名”），行纵向 10dp、行间 1dp `outlineVariant`；点击行续播，删除/清空均弹出 `ConfirmDialog`（“删除播放记录”/“删除”，“清空播放记录”/“清空记录”）；可通过“关闭”、返回键、遮罩与下拉关闭。
 
@@ -280,11 +284,15 @@ LibreTV Mobile 把“找片”当作翻阅一份纸上影单，把“看片”�
 
 **Player 控制层（VodControls / LiveControls）** — 覆盖在纯黑画面上的两层半透明黑面板：顶栏 0.65 黑（#A6000000）、4dp 横向/2dp 纵向内边距，含白色“返回” TextButton、白色 titleMedium 衬线标题；标题下方以 labelSmall 0.8 白色显示“当前来源 · 画质”，VOD 右侧始终提供白色“换源”文字按钮（contentDescription“切换播放来源”；无预载其他来源时打开面板后按片名查找）。底部面板 0.67 黑、10dp 横向/8dp 纵向内边距，含进度条（缓冲 0.4 白、轨道 0.13 白）、时间行、主要操作行（播放/暂停图标按钮、上集/下集、选集、倍速、画面比例）与“更多”菜单（旋转、小窗，按需显示“网页兼容播放”）。倍速/画面比例/更多菜单或来源面板展开期间通过交互保持状态暂停自动隐藏；错误卡片显示时手势层不接收播放手势。直播面板额外显示“正在播出 / 接下来”节目文字；错误时显示 `PlayerErrorCard`（暖纸容器卡片、警示红消息、主/次动作按钮与“更多”菜单）。
 
-**NavigationBar（底部导航）** — Material 3 底部导航，上沿 1dp outline 细线、容器为纸面且 tonalElevation 为 0；图标在选中时切换为 Filled，未选中为 Outlined；指示器使用暖纸 secondaryContainer，选中标签 SemiBold；标签为影视/番剧/搜索/可选直播/我的；直播项由偏好控制显隐，非顶级页面不显示底部导航；开启直播时为 5 项，需在 320dp 窄屏验收。
+**NavigationBar（底部导航）** — Material 3 底部导航，上沿 1dp outline 细线、容器为纸面且 tonalElevation 为 0；图标在选中时切换为 Filled，未选中为 Outlined；指示器使用暖纸 secondaryContainer，选中标签 SemiBold；标签为影视/番剧/搜索/可选直播/我的；直播项由偏好控制显隐，非顶级页面不显示底部导航；开启直播时为 5 项，需在 320dp 窄屏验收。`windowInsets` 使用 `WindowInsets.safeDrawing.only(Horizontal + Bottom)`，输入法弹出时底边栏保持在键盘上方，搜索页可直接切回“影视”等一级页。
 
-**我的页（Profile）** — 顶栏 `PaperScaffold` 标题“我的”+ 右上角 `TextButton`“设置”；内容只保留个人内容（我的片单 → 继续观看 → 播放历史单行入口 → 页尾声明）。服务器信息、数据源入口与底边栏开关不在此页，统一在设置页；`ProfileViewModel` 只订阅历史与片单，不读取服务器信息或底边栏偏好。播放历史列表不在页内展开，点击单行入口打开 `HistorySheet`。
+**我的页（Profile）** — 顶栏 `PaperScaffold` 标题“我的”+ 右上角 `TextButton`“设置”；内容只保留个人内容（我的片单 → 继续观看 → 播放历史单行入口 → 页尾声明）。服务器信息、数据源入口与底边栏开关不在此页，统一在设置页；`ProfileViewModel` 只订阅历史与片单，不读取服务器信息或底边栏偏好。片单区显示状态汇总、四格 `WatchlistStatusFilter` 与带状态纸签/在看进度的 `WatchlistCard` 行，空态用 `PaperCard` 提示；“管理”打开 `ModalBottomSheet` 管理的片单（含相同筛选、计数、改状态、移除与在看进度）。播放历史列表不在页内展开，点击单行入口打开 `HistorySheet`。
 
 **关于与许可（Settings）** — 设置页底部提供“关于与许可”卡片：版本号、非官方声明、隐私摘要、GPL-3.0 与 LibreTV/DpadTV 致谢；其下是“账户”区与错误色描边的 `PaperOutlinedButton` 退出登录按钮。
+
+**片源管理 / 直播源 / 直播页** — 列表行统一使用 `PaperCard`（14dp 内边距、8dp 行距）：片源行显示服务端/订阅/手动纸签、host、健康状态纸签（可用=Ink、未知=Neutral、最近失败/不可用=Error）与最近检查/失败详情，手动源提供测试/编辑/删除文字动作；空态用 `PaperEmptyState`。直播源行同样带来源纸签、host、EPG 行，手动源以细分隔线隔开“编辑/删除”。直播频道行为平面细线行：44dp 纸面首字方牌（8dp 圆角、1dp 细边）、片名 + 分组纸签、节目单/重试节目单、右侧收藏图标按钮，行底 1dp `outlineVariant` 细线；搜索框带 Search 图标。
+
+**连接页（Setup）** — `PaperScaffold` “连接 LibreTV” + 副标题；会话过期红字提示后，服务器地址、HTTP/HTTPS 说明、可选的访问密码/说明/“更换服务器”放进一张 `PaperCard`；错误/加载沿用统一状态组件，主操作 `PaperButton` 通栏。
 
 **The Thin-Rule Component Rule.** 列表行与页面头部以细分隔线收口；主要操作使用 `PaperButton` 纸切填充按钮，次要操作使用 `PaperOutlinedButton` 或 TextButton，破坏性操作必须经过确认对话框。
 

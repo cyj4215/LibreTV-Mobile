@@ -2,6 +2,7 @@ package com.cyj4215.libretvmobile.ui.screens.sources
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -36,7 +37,11 @@ import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
+import com.cyj4215.libretvmobile.ui.components.PaperBadge
+import com.cyj4215.libretvmobile.ui.components.PaperBadgeTone
 import com.cyj4215.libretvmobile.ui.components.PaperButton
+import com.cyj4215.libretvmobile.ui.components.PaperCard
+import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
@@ -138,18 +143,11 @@ fun SourcesScreen(
                         )
                     }
                     if (state.sources.isEmpty()) {
-                        Card(modifier = Modifier.padding(20.dp)) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text("还没有可用的点播片源", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "可以点击右上角“添加”手动填写 CMS API 地址，或在服务端配置默认片源后刷新。",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
+                        PaperEmptyState(
+                            title = "还没有可用的点播片源",
+                            message = "可以点击右上角“添加”手动填写 CMS API 地址，或在服务端配置默认片源后刷新。",
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
@@ -227,10 +225,9 @@ private fun SourceRow(
 ) {
     val isManual = SourceOrigin.MANUAL in source.origins
     val healthLabel = sourceHealthLabel(health)
-    Card(modifier = Modifier.fillMaxWidth()) {
+    PaperCard(contentPadding = PaddingValues(14.dp)) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -249,12 +246,20 @@ private fun SourceRow(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = source.name,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = source.name,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        PaperBadge(text = provenanceLabel(source.origins))
+                    }
                     Text(
                         text = hostOf(source.url),
                         maxLines = 1,
@@ -262,26 +267,27 @@ private fun SourceRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
-                        text = provenanceLabel(source.origins),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = healthLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = when (healthLabel) {
-                            "可用" -> MaterialTheme.colorScheme.primary
-                            "未知" -> MaterialTheme.colorScheme.onSurfaceVariant
-                            else -> MaterialTheme.colorScheme.error
-                        },
-                    )
-                    sourceHealthDetail(health)?.let { detail ->
-                        Text(
-                            text = detail,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PaperBadge(
+                            text = healthLabel,
+                            tone = when (healthLabel) {
+                                "可用" -> PaperBadgeTone.Ink
+                                "未知" -> PaperBadgeTone.Neutral
+                                else -> PaperBadgeTone.Error
+                            },
                         )
+                        sourceHealthDetail(health)?.let { detail ->
+                            Text(
+                                text = detail,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 Switch(
@@ -289,6 +295,7 @@ private fun SourceRow(
                     onCheckedChange = null,
                 )
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -321,11 +328,8 @@ private fun SourceDialog(
     var url by remember(initial) { mutableStateOf(initial?.url.orEmpty()) }
     var detail by remember(initial) { mutableStateOf(initial?.detail.orEmpty()) }
     Dialog(onDismissRequest = onDismiss) {
-        Card {
+        PaperCard(contentPadding = PaddingValues(18.dp)) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(text = title, style = MaterialTheme.typography.titleLarge)

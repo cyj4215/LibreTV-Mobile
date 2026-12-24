@@ -2,6 +2,7 @@ package com.cyj4215.libretvmobile.ui.screens.setup
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -34,6 +35,7 @@ import com.cyj4215.libretvmobile.data.repository.ConnectionRepository
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperButton
+import com.cyj4215.libretvmobile.ui.components.PaperCard
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 
 @Composable
@@ -109,62 +111,66 @@ fun SetupScreen(
                 )
             }
 
-            OutlinedTextField(
-                value = serverUrl,
-                onValueChange = onServerChanged,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !busy && !passwordRequired,
-                singleLine = true,
-                label = { Text("服务器地址") },
-                placeholder = { Text("https://tv.example.com") },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Outlined.Language, contentDescription = null)
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Next,
-                ),
-            )
+            PaperCard(contentPadding = PaddingValues(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = serverUrl,
+                        onValueChange = onServerChanged,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy && !passwordRequired,
+                        singleLine = true,
+                        label = { Text("服务器地址") },
+                        placeholder = { Text("https://tv.example.com") },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Outlined.Language, contentDescription = null)
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Next,
+                        ),
+                    )
 
-            Text(
-                text = "公网访问请使用 HTTPS。HTTP 仅适合可信局域网；密码和会话可能被同一网络中的其他人窃听。",
-                modifier = Modifier.fillMaxWidth(),
-                color = if (serverUrl.startsWith("http://", ignoreCase = true)) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
+                    Text(
+                        text = "公网访问请使用 HTTPS。HTTP 仅适合可信局域网；密码和会话可能被同一网络中的其他人窃听。",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (serverUrl.startsWith("http://", ignoreCase = true)) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
 
-            if (passwordRequired) {
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = onPasswordChanged,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy,
-                    singleLine = true,
-                    label = { Text("访问密码") },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Outlined.Lock, contentDescription = null)
-                    },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { onLogin() }),
-                )
-                Text(
-                    text = "密码只用于本次登录，不会保存在设备上。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(
-                    onClick = onChangeServer,
-                    enabled = !busy,
-                ) {
-                    Text("更换服务器")
+                    if (passwordRequired) {
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = onPasswordChanged,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy,
+                            singleLine = true,
+                            label = { Text("访问密码") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Outlined.Lock, contentDescription = null)
+                            },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { onLogin() }),
+                        )
+                        Text(
+                            text = "密码只用于本次登录，不会保存在设备上。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(
+                            onClick = onChangeServer,
+                            enabled = !busy,
+                        ) {
+                            Text("更换服务器")
+                        }
+                    }
                 }
             }
 

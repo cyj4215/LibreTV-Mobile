@@ -59,6 +59,7 @@ import com.cyj4215.libretvmobile.ui.components.DiscoverCard
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperOutlinedButton
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import com.cyj4215.libretvmobile.ui.components.PaperSectionHeader
 import com.cyj4215.libretvmobile.ui.components.PaperTabFlow
@@ -167,7 +168,10 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TextButton(onClick = { filtersExpanded = !filtersExpanded }) {
+                        PaperOutlinedButton(
+                            onClick = { filtersExpanded = !filtersExpanded },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.Tune,
                                 contentDescription = null,

@@ -2,6 +2,7 @@ package com.cyj4215.libretvmobile.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -53,6 +54,7 @@ import com.cyj4215.libretvmobile.data.update.UpdateChecker
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
+import com.cyj4215.libretvmobile.ui.components.PaperCard
 import com.cyj4215.libretvmobile.ui.components.PaperOutlinedButton
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import com.cyj4215.libretvmobile.ui.components.PaperTabs
@@ -261,9 +263,8 @@ fun SettingsScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Card {
+                    PaperCard(contentPadding = PaddingValues(16.dp)) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text("服务器连接", style = MaterialTheme.typography.titleMedium)
@@ -293,22 +294,29 @@ fun SettingsScreen(
                         }
                     }
 
-                    Card {
+                    PaperCard(contentPadding = PaddingValues(16.dp)) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text("数据源", style = MaterialTheme.typography.titleMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PaperOutlinedButton(onClick = onOpenSources) { Text("点播片源") }
-                                PaperOutlinedButton(onClick = onOpenLiveSources) { Text("直播源") }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PaperOutlinedButton(
+                                    onClick = onOpenSources,
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("点播片源") }
+                                PaperOutlinedButton(
+                                    onClick = onOpenLiveSources,
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("直播源") }
                             }
                         }
                     }
 
-                    Card {
+                    PaperCard(contentPadding = PaddingValues(16.dp)) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text("主题", style = MaterialTheme.typography.titleMedium)
@@ -322,9 +330,8 @@ fun SettingsScreen(
                         }
                     }
 
-                    Card {
+                    PaperCard(contentPadding = PaddingValues(16.dp)) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             Text("底边栏", style = MaterialTheme.typography.titleMedium)
@@ -337,9 +344,8 @@ fun SettingsScreen(
                         }
                     }
 
-                    Card {
+                    PaperCard(contentPadding = PaddingValues(16.dp)) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             Text("播放", style = MaterialTheme.typography.titleMedium)
@@ -349,6 +355,7 @@ fun SettingsScreen(
                                 checked = state.settings.autoplayNext,
                                 onCheckedChange = onAutoplayNextChanged,
                             )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             SettingSwitchRow(
                                 title = "继续播放",
                                 description = "至少播放 5 秒后记录；距离片尾 10 秒内不恢复",
@@ -358,9 +365,8 @@ fun SettingsScreen(
                         }
                     }
 
-                    Card {
+                    PaperCard(contentPadding = PaddingValues(16.dp)) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text("本地数据", style = MaterialTheme.typography.titleMedium)
@@ -383,9 +389,8 @@ fun SettingsScreen(
                         }
                     }
 
-                    Card {
+                    PaperCard(contentPadding = PaddingValues(16.dp)) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text("诊断与更新", style = MaterialTheme.typography.titleMedium)
@@ -433,9 +438,8 @@ fun SettingsScreen(
                         }
                     }
 
-                    Card {
+                    PaperCard(contentPadding = PaddingValues(16.dp)) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text("关于与许可", style = MaterialTheme.typography.titleMedium)
@@ -461,12 +465,21 @@ fun SettingsScreen(
                         }
                     }
 
-                    Text("账户", style = MaterialTheme.typography.titleMedium)
-                    PaperOutlinedButton(
-                        onClick = { confirmLogout = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ) { Text("退出登录并清除服务器配置") }
+                    PaperCard(contentPadding = PaddingValues(16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("账户", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "退出登录会清除服务器地址、片源与登录会话，但保留本机观看记录。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            PaperOutlinedButton(
+                                onClick = { confirmLogout = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ) { Text("退出登录并清除服务器配置") }
+                        }
+                    }
                 }
             }
     }

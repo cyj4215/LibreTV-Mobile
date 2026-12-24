@@ -3,9 +3,9 @@ package com.cyj4215.libretvmobile.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -29,14 +29,14 @@ fun SearchGroupRow(
     modifier: Modifier = Modifier,
     matchLabel: String? = null,
 ) {
-    Column(
+    PaperCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) {},
+        contentPadding = PaddingValues(12.dp),
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -96,7 +96,7 @@ fun SearchGroupRow(
 /** 源级失败明细行：搜索页与番剧找片源页共用。 */
 @Composable
 fun FailureRow(failure: SearchFailure) {
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = failure.sourceName,
             style = MaterialTheme.typography.bodyMedium,

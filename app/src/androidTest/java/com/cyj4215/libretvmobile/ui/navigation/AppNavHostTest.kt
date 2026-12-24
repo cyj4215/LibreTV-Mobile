@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.cyj4215.libretvmobile.LibreTvApplication
 import com.cyj4215.libretvmobile.data.api.AppStatus
 import com.cyj4215.libretvmobile.data.api.SourceConfig
@@ -61,6 +62,38 @@ class AppNavHostTest {
         composeRule.onNodeWithText("连接 LibreTV").assertDoesNotExist()
         composeRule.onNodeWithText("正在进入…").assertDoesNotExist()
         assertEquals(0, launchCount)
+    }
+
+    @Test
+    fun bottomBar_returnsToDiscoverFromSearch() {
+        seedSavedSession()
+
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                AppNavHost(
+                    container = container,
+                    setupRepository = ConnectedRepository,
+                    launchPlayback = {},
+                    discoverContent = { Text("Discover stub") },
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Discover stub").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("搜索").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("搜索片名").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("影视").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Discover stub").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Discover stub").assertIsDisplayed()
+        composeRule.onNodeWithText("搜索片名").assertDoesNotExist()
     }
 
     @Test

@@ -1,9 +1,12 @@
 package com.cyj4215.libretvmobile.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -21,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -70,6 +74,62 @@ fun PaperOutlinedButton(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         contentPadding = contentPadding,
         content = content,
+    )
+}
+
+/** Flat paper card: warm paper surface, 1dp hairline and 10dp paper-cut geometry, no shadow. */
+@Composable
+fun PaperCard(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(contentPadding),
+        verticalArrangement = verticalArrangement,
+        content = content,
+    )
+}
+
+enum class PaperBadgeTone {
+    Neutral,
+    Ink,
+    Error,
+}
+
+/** Compact paper label for provenance, health and status metadata. */
+@Composable
+fun PaperBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    tone: PaperBadgeTone = PaperBadgeTone.Neutral,
+) {
+    val shape = MaterialTheme.shapes.extraSmall
+    val container = when (tone) {
+        PaperBadgeTone.Neutral -> MaterialTheme.colorScheme.surfaceContainerHighest
+        PaperBadgeTone.Ink -> MaterialTheme.colorScheme.primary
+        PaperBadgeTone.Error -> MaterialTheme.colorScheme.errorContainer
+    }
+    val contentColor = when (tone) {
+        PaperBadgeTone.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
+        PaperBadgeTone.Ink -> MaterialTheme.colorScheme.onPrimary
+        PaperBadgeTone.Error -> MaterialTheme.colorScheme.onErrorContainer
+    }
+    Text(
+        text = text,
+        modifier = modifier
+            .clip(shape)
+            .background(container)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = contentColor,
     )
 }
 

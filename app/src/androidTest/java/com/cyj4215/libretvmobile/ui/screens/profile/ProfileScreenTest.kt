@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -99,8 +100,50 @@ class ProfileScreenTest {
         }
 
         composeRule.onNodeWithText("我的片单").assertIsDisplayed()
-        composeRule.onNodeWithText("想看").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("片单状态：想看").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("筛选想看片单，共 1 部").assertIsDisplayed()
         composeRule.onNodeWithText("管理").assertIsDisplayed()
+    }
+
+    @Test
+    fun watchlistFilter_filtersCardsAndHighlightsSelection() {
+        val want = watchlistEntry()
+        val watching = watchlistEntry(title = "在看剧", status = WatchlistStatus.WATCHING)
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(watchlist = listOf(want, watching)))
+            }
+        }
+
+        composeRule.onNodeWithText("片单剧集").assertIsDisplayed()
+        composeRule.onNodeWithText("在看剧").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("筛选在看片单，共 1 部")
+            .performClick()
+            .assertIsSelected()
+        composeRule.onNodeWithText("片单剧集").assertDoesNotExist()
+        composeRule.onNodeWithText("在看剧").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("筛选全部片单，共 2 部").performClick()
+        composeRule.onNodeWithText("片单剧集").assertIsDisplayed()
+    }
+
+    @Test
+    fun watchingCard_showsHistoryProgress() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(
+                    state = state(
+                        history = listOf(entry(title = "在看剧")),
+                        watchlist = listOf(
+                            watchlistEntry(title = "在看剧", status = WatchlistStatus.WATCHING),
+                        ),
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("2026 · 第 1 集 · 已看 40%").assertIsDisplayed()
     }
 
     @Test
@@ -158,6 +201,23 @@ class ProfileScreenTest {
         assertEquals(entry.id, removedId)
         composeRule.onNodeWithText("关闭").performClick()
         composeRule.onNodeWithText("管理片单").assertDoesNotExist()
+    }
+
+    @Test
+    fun watchlistManager_opensAsBottomSheetWithStatusSummary() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                ProfileScreen(state = state(watchlist = listOf(watchlistEntry())))
+            }
+        }
+
+        composeRule.onNodeWithText("管理").performClick()
+        composeRule.onNodeWithTag("watchlist-sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("watchlist-sheet-summary")
+            .assertTextEquals("共 1 部 · 想看 1 · 在看 0 · 看完 0")
+        composeRule.onNodeWithContentDescription("将 片单剧集 设为 在看").assertIsDisplayed()
+        composeRule.onNodeWithText("关闭").performClick()
+        composeRule.onNodeWithTag("watchlist-sheet").assertDoesNotExist()
     }
 
     @Test
@@ -398,14 +458,17 @@ class ProfileScreenTest {
         updatedAt = 1,
     )
 
-    private fun watchlistEntry(): WatchlistEntry = WatchlistEntry(
-        id = watchlistCanonicalId("片单剧集"),
-        title = "片单剧集",
+    private fun watchlistEntry(
+        title: String = "片单剧集",
+        status: WatchlistStatus = WatchlistStatus.WANT_TO_WATCH,
+    ): WatchlistEntry = WatchlistEntry(
+        id = watchlistCanonicalId(title),
+        title = title,
         cover = "",
         year = "2026",
         sourceId = "source",
         vodId = "vod-1",
-        status = WatchlistStatus.WANT_TO_WATCH,
+        status = status,
         addedAt = 1,
         updatedAt = 1,
     )
