@@ -21,10 +21,10 @@ import androidx.compose.ui.unit.dp
 import com.cyj4215.libretvmobile.data.api.AnimeSummary
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
+import com.cyj4215.libretvmobile.ui.components.PaperFilterChips
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import com.cyj4215.libretvmobile.ui.components.PaperSectionHeader
-import com.cyj4215.libretvmobile.ui.components.PaperTabs
 
 @Composable
 fun AnimeSeasonScreen(
@@ -57,16 +57,16 @@ fun AnimeSeasonScreen(
                 onAction = onRefresh,
             )
             else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(minSize = 100.dp),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         AnimeModeTabs(current = AnimeZoneMode.SEASON, onOpenMode = onOpenMode)
-                        PaperTabs(
+                        PaperFilterChips(
                             labels = AnimeFormat.calendarTabs,
                             selectedIndex = tabIndexFor(state.selection),
                             onSelect = { index -> onSelect(selectionForTab(index)) },

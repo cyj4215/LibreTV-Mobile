@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -230,7 +231,7 @@ class HomeScreenTest {
 
         composeRule.onNodeWithText("筛选").performClick()
         listOf("电影周榜", "国产剧周榜", "海外剧周榜", "国内综艺", "海外综艺").forEach { label ->
-            composeRule.onNodeWithText(label).assertExists()
+            composeRule.onAllNodesWithText(label).onFirst().assertExists()
         }
         composeRule.onNodeWithText("百度热播剧").assertDoesNotExist()
     }

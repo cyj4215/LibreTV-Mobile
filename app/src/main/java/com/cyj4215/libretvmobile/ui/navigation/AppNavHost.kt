@@ -3,6 +3,9 @@ package com.cyj4215.libretvmobile.ui.navigation
 import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -185,6 +188,10 @@ internal fun AppNavHost(
         NavHost(
             navController = navController,
             startDestination = startDestination,
+            enterTransition = { fadeIn(animationSpec = tween(220)) },
+            exitTransition = { fadeOut(animationSpec = tween(160)) },
+            popEnterTransition = { fadeIn(animationSpec = tween(220)) },
+            popExitTransition = { fadeOut(animationSpec = tween(160)) },
         ) {
         composable(Routes.SETUP) {
             val context = LocalContext.current

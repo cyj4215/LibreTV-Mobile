@@ -1,16 +1,13 @@
 package com.cyj4215.libretvmobile.ui.screens.anime
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,8 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,13 +25,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.data.api.AnimeSummary
 import com.cyj4215.libretvmobile.data.repository.AnimeRepository
-import com.cyj4215.libretvmobile.ui.components.CoverImage
+import com.cyj4215.libretvmobile.ui.components.DetailHero
 import com.cyj4215.libretvmobile.ui.components.PaperButton
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperOutlinedButton
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
-import com.cyj4215.libretvmobile.ui.components.PaperSectionHeader
 
 @Composable
 fun AnimeDetailRoute(
@@ -97,77 +91,52 @@ fun AnimeDetailScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 112.dp, height = 168.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        CoverImage(
-                            rawUrl = cover,
-                            contentDescription = title,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                            fallbackText = title.take(1),
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = title.ifBlank { "未命名番剧" },
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        if (originalName.isNotBlank() && originalName != title) {
-                            Text(
-                                text = originalName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (metaItems.isNotEmpty()) {
-                            Text(
-                                text = metaItems.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    PaperButton(
-                        onClick = onFindSources,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("找片源") }
-                    PaperOutlinedButton(
-                        onClick = onOpenSearch,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("去搜索页") }
-                }
-            }
-            item {
-                Text(
-                    text = "找片源会用中文名、原名或别名搜索你已启用的片源，看看有没有可播放资源。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                DetailHero(
+                    title = title.ifBlank { "未命名番剧" },
+                    posterUrl = cover,
+                    posterFallbackText = title.take(1),
+                    originalTitle = originalName.takeIf { it.isNotBlank() && it != title },
+                    badges = metaItems,
                 )
+            }
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PaperButton(
+                            onClick = onFindSources,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                        ) { Text("找片源") }
+                        PaperOutlinedButton(
+                            onClick = onOpenSearch,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                        ) { Text("去搜索页") }
+                    }
+                    Text(
+                        text = "找片源会用中文名、原名或别名搜索你已启用的片源，看看有没有可播放资源。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (state.loading) {
                 item {
                     PaperLoadingState(
                         message = "正在获取番剧资料…",
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
                     )
                 }
             }
@@ -175,15 +144,20 @@ fun AnimeDetailScreen(
                 item {
                     PaperErrorState(
                         message = state.error,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
                         onAction = onRetry,
                     )
                 }
             }
             if (summaryText.isNotBlank()) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PaperSectionHeader(title = "简介")
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(text = "简介", style = MaterialTheme.typography.titleMedium)
                         val longText = summaryText.length > SUMMARY_COLLAPSE_LENGTH
                         Text(
                             text = summaryText,
@@ -192,7 +166,10 @@ fun AnimeDetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (longText) {
-                            TextButton(onClick = { expanded = !expanded }) {
+                            TextButton(
+                                onClick = { expanded = !expanded },
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                            ) {
                                 Text(if (expanded) "收起" else "展开")
                             }
                         }
@@ -201,8 +178,11 @@ fun AnimeDetailScreen(
             }
             if (aliases.isNotEmpty()) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PaperSectionHeader(title = "别名")
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(text = "别名", style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = aliases.joinToString(" / "),
                             style = MaterialTheme.typography.bodyMedium,
@@ -212,8 +192,11 @@ fun AnimeDetailScreen(
             }
             if (tags.isNotEmpty()) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PaperSectionHeader(title = "标签")
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(text = "标签", style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = tags.joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
@@ -224,6 +207,9 @@ fun AnimeDetailScreen(
             item {
                 Text(
                     text = "资料来自 Bangumi 番组计划，仅供检索参考，不代表片源可用。",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

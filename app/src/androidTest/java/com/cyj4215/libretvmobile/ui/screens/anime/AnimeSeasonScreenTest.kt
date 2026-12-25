@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.cyj4215.libretvmobile.data.api.AnimeCalendarDay
 import com.cyj4215.libretvmobile.data.api.AnimeSummary
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
@@ -111,7 +112,7 @@ class AnimeSeasonScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("全部").performClick()
+        composeRule.onNodeWithText("全部").performScrollTo().performClick()
 
         assertEquals(AnimeCalendarSelection.All, selected)
     }

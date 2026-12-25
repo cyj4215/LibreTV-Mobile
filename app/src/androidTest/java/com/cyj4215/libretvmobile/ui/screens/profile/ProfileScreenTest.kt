@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
 import com.cyj4215.libretvmobile.data.local.WatchlistEntry
@@ -86,9 +88,10 @@ class ProfileScreenTest {
 
         val watchlistBounds = composeRule.onNodeWithText("我的片单").getUnclippedBoundsInRoot()
         val continueBounds = composeRule.onNodeWithText("继续观看").getUnclippedBoundsInRoot()
-        val historyBounds = composeRule.onNodeWithText("播放历史").getUnclippedBoundsInRoot()
         assertTrue(watchlistBounds.top < continueBounds.top)
-        assertTrue(continueBounds.top < historyBounds.top)
+        // Long profile content scrolls: the history entry sits below the visible fold.
+        composeRule.onNodeWithTag("profile-list").performScrollToNode(hasText("播放历史"))
+        composeRule.onNodeWithText("播放历史").assertIsDisplayed()
     }
 
     @Test

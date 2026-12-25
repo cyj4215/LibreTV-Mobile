@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.cyj4215.libretvmobile.data.api.AnimeSummary
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
+import com.cyj4215.libretvmobile.ui.components.PaperFilterChips
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import com.cyj4215.libretvmobile.ui.components.PaperSectionHeader
@@ -69,17 +70,17 @@ fun AnimeCatalogScreen(
                 val gridState = rememberLazyGridState()
                 AutoLoadMoreEffect(state = state, gridState = gridState, onLoadMore = onLoadMore)
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(minSize = 100.dp),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AnimeModeTabs(current = AnimeZoneMode.CATALOG, onOpenMode = onOpenMode)
-                            PaperTabs(
+                            PaperFilterChips(
                                 labels = state.genres,
                                 selectedIndex = state.genres.indexOf(state.selectedGenre).coerceAtLeast(0),
                                 onSelect = { index -> state.genres.getOrNull(index)?.let(onSelectGenre) },

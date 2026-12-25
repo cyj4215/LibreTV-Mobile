@@ -9,15 +9,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,8 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -46,7 +44,7 @@ import com.cyj4215.libretvmobile.data.local.WatchlistActions
 import com.cyj4215.libretvmobile.data.local.WatchlistStatus
 import com.cyj4215.libretvmobile.data.repository.DetailRepository
 import com.cyj4215.libretvmobile.player.PlaybackRequest
-import com.cyj4215.libretvmobile.ui.components.CoverImage
+import com.cyj4215.libretvmobile.ui.components.DetailHero
 import com.cyj4215.libretvmobile.ui.components.PaperBadge
 import com.cyj4215.libretvmobile.ui.components.PaperBadgeTone
 import com.cyj4215.libretvmobile.ui.components.PaperButton
@@ -142,65 +140,62 @@ private fun DetailContent(
     var expanded by remember { mutableStateOf(false) }
     var sourceDialogVisible by remember { mutableStateOf(false) }
     val info = state.detail.info
+    val displayTitle = info.title.ifBlank { state.currentItem.name }
+    val metaLine = listOf(info.year, info.area, info.remarks)
+        .filter(String::isNotBlank)
+        .joinToString(" · ")
     val episodeRows = remember(state.detail.episodes) {
         state.detail.episodes.chunked(EPISODE_GRID_COLUMNS)
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                val posterModifier = Modifier
-                    .size(width = 112.dp, height = 168.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                CoverImage(
-                    rawUrl = info.cover,
-                    contentDescription = info.title.ifBlank { state.currentItem.name },
-                    modifier = posterModifier,
-                    contentScale = ContentScale.Crop,
-                    fallbackText = state.currentItem.name.take(1).ifBlank { info.title.take(1) },
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = info.title.ifBlank { state.currentItem.name },
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    val meta = listOf(info.year, info.area, info.remarks)
-                        .filter(String::isNotBlank)
-                        .joinToString(" · ")
-                    if (meta.isNotBlank()) {
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            DetailHero(
+                title = displayTitle,
+                posterUrl = info.cover,
+                posterFallbackText = state.currentItem.name.take(1).ifBlank { info.title.take(1) },
+                metaLine = metaLine,
+            )
         }
 
         item {
-            DetailSourceSection(
-                currentSourceName = state.currentItem.sourceName,
-                alternatives = state.alternatives,
-                alternativesLoading = state.alternativesLoading,
-                alternativesError = state.alternativesError,
-                switchingSource = state.switchingSource,
-                onOpenSources = { sourceDialogVisible = true },
-                onRetryAlternatives = onRetryAlternatives,
-            )
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PaperButton(
+                    onClick = { onPlayEpisode(0) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = state.detail.episodes.isNotEmpty(),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("播放第 1 集")
+                }
+                DetailSourceSection(
+                    currentSourceName = state.currentItem.sourceName,
+                    alternatives = state.alternatives,
+                    alternativesLoading = state.alternativesLoading,
+                    alternativesError = state.alternativesError,
+                    switchingSource = state.switchingSource,
+                    onOpenSources = { sourceDialogVisible = true },
+                    onRetryAlternatives = onRetryAlternatives,
+                )
+            }
         }
 
         if (state.switchingSource) {
             item {
                 Row(
+                    modifier = Modifier.padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -215,7 +210,10 @@ private fun DetailContent(
 
         state.sourceError?.let { message ->
             item {
-                PaperCard(contentPadding = PaddingValues(14.dp)) {
+                PaperCard(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    contentPadding = PaddingValues(14.dp),
+                ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -232,17 +230,28 @@ private fun DetailContent(
 
         if (info.description.isNotBlank()) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                var descriptionOverflowed by remember(info.description) { mutableStateOf(false) }
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(text = "简介", style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = info.description,
                         maxLines = if (expanded) Int.MAX_VALUE else 4,
                         overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { layout ->
+                            if (!expanded) descriptionOverflowed = layout.hasVisualOverflow
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) "收起" else "展开简介")
+                    if (expanded || descriptionOverflowed) {
+                        TextButton(
+                            onClick = { expanded = !expanded },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                        ) {
+                            Text(if (expanded) "收起" else "展开简介")
+                        }
                     }
                 }
             }
@@ -251,13 +260,16 @@ private fun DetailContent(
         item {
             Text(
                 text = "剧集（${state.detail.episodes.size}）",
+                modifier = Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.titleMedium,
             )
         }
         items(episodeRows.size) { rowIndex ->
             val startIndex = rowIndex * EPISODE_GRID_COLUMNS
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 repeat(EPISODE_GRID_COLUMNS) { column ->
@@ -268,7 +280,7 @@ private fun DetailContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .semantics { contentDescription = "播放第 ${index + 1} 集" },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         ) {
                             Text("${index + 1}")
                         }
@@ -280,7 +292,10 @@ private fun DetailContent(
         }
 
         item {
-            PaperCard(contentPadding = PaddingValues(16.dp)) {
+            PaperCard(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                contentPadding = PaddingValues(16.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -362,16 +377,6 @@ private fun DetailContent(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-            }
-        }
-
-        item {
-            PaperButton(
-                onClick = { onPlayEpisode(0) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = state.detail.episodes.isNotEmpty(),
-            ) {
-                Text("播放第 1 集")
             }
         }
     }
@@ -498,8 +503,10 @@ private fun DetailSourceSection(
     onOpenSources: () -> Unit,
     onRetryAlternatives: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    PaperCard(
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -511,7 +518,7 @@ private fun DetailSourceSection(
             ) {
                 Text(
                     text = "播放来源",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(

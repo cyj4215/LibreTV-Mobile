@@ -1,28 +1,33 @@
 package com.cyj4215.libretvmobile.player
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,12 +37,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -71,6 +89,7 @@ fun PlayerControls(
         sourceName?.trim()?.takeIf(String::isNotEmpty),
         state.qualityLabel?.trim()?.takeIf(String::isNotEmpty),
     ).joinToString(" · ")
+    val playLabel = if (state.isPlaying) "暂停" else "播放"
 
     LaunchedEffect(state.progressFraction, scrubbing) {
         if (!scrubbing) scrubValue = state.progressFraction
@@ -82,20 +101,29 @@ fun PlayerControls(
         onDispose { onMenuExpandedChange(false) }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Transparent)
-            .padding(12.dp),
+            .background(Color.Transparent),
     ) {
         Row(
             modifier = Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(Color(0xA6000000), MaterialTheme.shapes.medium)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.78f),
+                        0.55f to Color.Black.copy(alpha = 0.38f),
+                        1.0f to Color.Transparent,
+                    ),
+                )
+                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onBack) { Text("返回", color = Color.White) }
+            TextButton(
+                onClick = onBack,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            ) { Text("返回", color = Color.White) }
             Column(
                 modifier = Modifier.weight(1f),
             ) {
@@ -120,73 +148,136 @@ fun PlayerControls(
                 TextButton(
                     onClick = onOpenSources,
                     modifier = Modifier.semantics { contentDescription = "切换播放来源" },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Text("换源", color = Color.White)
                 }
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Row(
+            modifier = Modifier.align(Alignment.Center),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            IconButton(
+                onClick = onPrevious,
+                enabled = state.episodeIndex > 0,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipPrevious,
+                    contentDescription = "上一集",
+                    tint = if (state.episodeIndex > 0) Color.White else Color.White.copy(alpha = 0.35f),
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                    .clickable(
+                        onClickLabel = playLabel,
+                        role = Role.Button,
+                        onClick = onTogglePlay,
+                    )
+                    .semantics { contentDescription = playLabel },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+            IconButton(
+                onClick = onNext,
+                enabled = !state.nextEpisodeDisabled,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = "下一集",
+                    tint = if (!state.nextEpisodeDisabled) {
+                        Color.White
+                    } else {
+                        Color.White.copy(alpha = 0.35f)
+                    },
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+        }
 
         Column(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Color(0xAA000000), MaterialTheme.shapes.medium)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.28f to Color.Black.copy(alpha = 0.56f),
+                        1.0f to Color.Black.copy(alpha = 0.9f),
+                    ),
+                )
+                .padding(horizontal = 12.dp)
+                .padding(top = 24.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            LinearProgressIndicator(
-                progress = { state.bufferedFraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp),
-                color = Color(0x66FFFFFF),
-                trackColor = Color(0x22FFFFFF),
-            )
-            Slider(
-                value = if (scrubbing) scrubValue else state.progressFraction,
-                modifier = Modifier.semantics { contentDescription = "播放进度" },
-                onValueChange = {
+            PlayerSeekBar(
+                progress = if (scrubbing) scrubValue else state.progressFraction,
+                buffered = state.bufferedFraction,
+                enabled = state.durationMs > 0,
+                onScrubStart = { scrubbing = true },
+                onScrub = {
                     scrubbing = true
                     scrubValue = it
                 },
-                onValueChangeFinished = {
-                    if (state.durationMs > 0) onSeek((scrubValue * state.durationMs).toLong())
+                onScrubFinished = { value ->
+                    if (state.durationMs > 0) onSeek((value * state.durationMs).toLong())
                     scrubbing = false
                 },
-                enabled = state.durationMs > 0,
-            )
-            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                val shownPosition = if (scrubbing) (scrubValue * state.durationMs).toLong() else state.positionMs
-                Text(text = formatClock(shownPosition), color = Color.White, style = MaterialTheme.typography.bodySmall)
-                Text(text = formatClock(state.durationMs), color = Color.White, style = MaterialTheme.typography.bodySmall)
-            }
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                val shownPosition = if (scrubbing) (scrubValue * state.durationMs).toLong() else state.positionMs
+                Text(
+                    text = formatClock(shownPosition),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                )
+                Text(
+                    text = formatClock(state.durationMs),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                IconButton(onClick = onTogglePlay) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (state.isPlaying) "暂停" else "播放",
-                        tint = Color.White,
-                    )
+                TextButton(
+                    onClick = onOpenEpisodes,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Text("选集 ${state.episodeIndex + 1}/${state.episodeCount}", color = Color.White)
                 }
-                TextButton(onClick = onPrevious, enabled = state.episodeIndex > 0) { Text("上集") }
-                TextButton(onClick = onNext, enabled = !state.nextEpisodeDisabled) { Text("下集") }
-                TextButton(onClick = onOpenEpisodes) {
-                    Text("选集 ${state.episodeIndex + 1}/${state.episodeCount}")
-                }
+                Spacer(modifier = Modifier.weight(1f))
 
                 Box {
-                    TextButton(onClick = { speedMenuVisible = true }) {
-                        Text(formatSpeed(state.speed))
+                    TextButton(
+                        onClick = { speedMenuVisible = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(formatSpeed(state.speed), color = Color.White)
                     }
                     DropdownMenu(
                         expanded = speedMenuVisible,
@@ -205,8 +296,11 @@ fun PlayerControls(
                 }
 
                 Box {
-                    TextButton(onClick = { aspectMenuVisible = true }) {
-                        Text(aspectLabel(state.aspectMode))
+                    TextButton(
+                        onClick = { aspectMenuVisible = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(aspectLabel(state.aspectMode), color = Color.White)
                     }
                     DropdownMenu(
                         expanded = aspectMenuVisible,
@@ -225,7 +319,12 @@ fun PlayerControls(
                 }
 
                 Box {
-                    TextButton(onClick = { moreMenuVisible = true }) { Text("更多") }
+                    TextButton(
+                        onClick = { moreMenuVisible = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text("更多", color = Color.White)
+                    }
                     DropdownMenu(
                         expanded = moreMenuVisible,
                         onDismissRequest = { moreMenuVisible = false },
@@ -256,6 +355,128 @@ fun PlayerControls(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Continuous seek track with buffered, played and thumb layers. Uses a 48dp touch band so
+ * the thin visual track stays easy to scrub on a phone while keeping Material semantics.
+ */
+@Composable
+private fun PlayerSeekBar(
+    progress: Float,
+    buffered: Float,
+    enabled: Boolean,
+    onScrubStart: () -> Unit,
+    onScrub: (Float) -> Unit,
+    onScrubFinished: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val edgePaddingPx = with(density) { 10.dp.toPx() }
+    val trackHeightPx = with(density) { 4.dp.toPx() }
+    val thumbRadiusPx = with(density) { 7.dp.toPx() }
+    var widthPx by remember { mutableFloatStateOf(0f) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val currentOnScrubStart by rememberUpdatedState(onScrubStart)
+    val currentOnScrub by rememberUpdatedState(onScrub)
+    val currentOnScrubFinished by rememberUpdatedState(onScrubFinished)
+    val shownProgress = (dragFraction ?: progress).coerceIn(0f, 1f)
+    val shownBuffered = buffered.coerceIn(0f, 1f).coerceAtLeast(shownProgress)
+    val usableWidth = (widthPx - edgePaddingPx * 2f).coerceAtLeast(1f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .onSizeChanged { widthPx = it.width.toFloat() }
+            .semantics {
+                contentDescription = "播放进度"
+                if (enabled) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(shownProgress, 0f..1f)
+                    setProgress { target ->
+                        currentOnScrubFinished(target.coerceIn(0f, 1f))
+                        true
+                    }
+                }
+            }
+            .pointerInput(enabled, widthPx) {
+                if (!enabled) return@pointerInput
+                val fractionAt: (Float) -> Float = { x ->
+                    ((x - edgePaddingPx) / usableWidth).coerceIn(0f, 1f)
+                }
+                detectTapGestures { offset ->
+                    val fraction = fractionAt(offset.x)
+                    currentOnScrub(fraction)
+                    currentOnScrubFinished(fraction)
+                }
+            }
+            .pointerInput(enabled, widthPx) {
+                if (!enabled) return@pointerInput
+                val fractionAt: (Float) -> Float = { x ->
+                    ((x - edgePaddingPx) / usableWidth).coerceIn(0f, 1f)
+                }
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val fraction = fractionAt(offset.x)
+                        dragFraction = fraction
+                        currentOnScrubStart()
+                        currentOnScrub(fraction)
+                    },
+                    onDragEnd = {
+                        val fraction = dragFraction ?: shownProgress
+                        dragFraction = null
+                        currentOnScrubFinished(fraction)
+                    },
+                    onDragCancel = {
+                        val fraction = dragFraction ?: progress.coerceIn(0f, 1f)
+                        dragFraction = null
+                        currentOnScrubFinished(fraction)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        val fraction = fractionAt(change.position.x)
+                        dragFraction = fraction
+                        currentOnScrub(fraction)
+                    },
+                )
+            },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val centerY = size.height / 2f
+            val trackTop = centerY - trackHeightPx / 2f
+            val corner = CornerRadius(trackHeightPx / 2f, trackHeightPx / 2f)
+            val usable = (size.width - edgePaddingPx * 2f).coerceAtLeast(1f)
+            val startX = edgePaddingPx
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.26f),
+                topLeft = Offset(startX, trackTop),
+                size = Size(usable, trackHeightPx),
+                cornerRadius = corner,
+            )
+            val bufferedWidth = usable * shownBuffered
+            if (bufferedWidth > 0f) {
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.42f),
+                    topLeft = Offset(startX, trackTop),
+                    size = Size(bufferedWidth, trackHeightPx),
+                    cornerRadius = corner,
+                )
+            }
+            val activeWidth = usable * shownProgress
+            if (activeWidth > 0f) {
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(startX, trackTop),
+                    size = Size(activeWidth, trackHeightPx),
+                    cornerRadius = corner,
+                )
+            }
+            drawCircle(
+                color = Color.White,
+                radius = thumbRadiusPx,
+                center = Offset(startX + activeWidth, centerY),
+            )
         }
     }
 }

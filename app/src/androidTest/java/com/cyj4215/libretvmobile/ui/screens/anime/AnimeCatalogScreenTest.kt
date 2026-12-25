@@ -59,7 +59,7 @@ class AnimeCatalogScreenTest {
         composeRule.onNodeWithText("癒し番").assertIsDisplayed()
         composeRule.onNodeWithText("治愈 · 日常 · 2023-09-29").assertIsDisplayed()
         composeRule.onNodeWithText("热血番").assertIsDisplayed()
-        composeRule.onNodeWithText("热血 · 2013-04-06").assertIsDisplayed()
+        composeRule.onNodeWithText("热血 · 奇幻 · 2013-04-06").assertIsDisplayed()
         composeRule.onAllNodesWithTag("anime-card").assertCountEquals(2)
     }
 
