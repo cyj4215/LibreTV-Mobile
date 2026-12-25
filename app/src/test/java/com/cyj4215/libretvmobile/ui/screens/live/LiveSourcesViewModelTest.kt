@@ -196,6 +196,31 @@ class LiveSourcesViewModelTest {
         }
     }
 
+    @Test
+    fun deleteDirect_removesDirectSourceThroughRepository() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val direct = liveSource("direct").copy(origins = setOf(SourceOrigin.DIRECT))
+            val repo = FakeLiveRepository(current = mutableListOf(direct))
+            var directCalls = 0
+            repo.onDeleteDirect = { directCalls++ }
+            val viewModel = LiveSourcesViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.deleteDirect(direct.id)
+            advanceUntilIdle()
+
+            assertEquals(1, directCalls)
+            assertEquals(0, repo.deleteCalls)
+            val state = viewModel.state.value as LiveSourcesUiState.Success
+            assertTrue(state.sources.isEmpty())
+            assertNull(state.warning)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun liveSource(id: String): LiveSourceConfig = LiveSourceConfig(
         id = id,
         name = id,
@@ -219,6 +244,7 @@ class LiveSourcesViewModelTest {
         var lastUpdate: UpdateCall? = null
         var updateError: String? = null
         var deleteCalls = 0
+        var onDeleteDirect: (() -> Unit)? = null
 
         override suspend fun currentSources(): List<LiveSourceConfig> = current
 
@@ -263,6 +289,7 @@ class LiveSourcesViewModelTest {
         }
 
         override suspend fun deleteDirectSource(id: String) {
+            onDeleteDirect?.invoke()
             val index = current.indexOfFirst { it.id == id }
             if (index < 0) return
             val existing = current[index]

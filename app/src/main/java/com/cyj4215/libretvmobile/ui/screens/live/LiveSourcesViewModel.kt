@@ -94,6 +94,14 @@ class LiveSourcesViewModel(
         }
     }
 
+    fun deleteDirect(id: String) {
+        viewModelScope.launch {
+            val warning = runCatching { repository.deleteDirectSource(id) }
+                .exceptionOrNull()?.message
+            loadCurrent(warning = warning)
+        }
+    }
+
     private fun showWarning(message: String) {
         val current = _state.value as? LiveSourcesUiState.Success ?: return
         _state.value = current.copy(warning = message)

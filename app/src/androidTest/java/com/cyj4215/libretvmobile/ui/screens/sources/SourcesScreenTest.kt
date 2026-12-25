@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.direct.DirectSubscription
@@ -163,7 +164,7 @@ class SourcesScreenTest {
             }
         }
         composeRule.onNodeWithText("直连片源").assertIsDisplayed()
-        composeRule.onNodeWithText("还没有直连片源。粘贴 LibreTV 源配置 JSON，或添加订阅链接导入。").assertIsDisplayed()
+        composeRule.onNodeWithText("还没有直连片源。粘贴 LibreTV / TVBOX / 接口目录 JSON，或添加订阅链接导入。").assertIsDisplayed()
         composeRule.onNodeWithText("导入配置").assertIsDisplayed()
     }
 
@@ -186,6 +187,7 @@ class SourcesScreenTest {
             }
         }
         composeRule.onNodeWithText("直连").assertIsDisplayed()
+        composeRule.onNodeWithText("兼容 LibreTV 源配置、TVBOX 与接口目录；搜索时由手机直连苹果CMS接口，不经过服务端；导入的直播源会进入直播源列表。").assertIsDisplayed()
         composeRule.onNodeWithText("HTTP 地址不加密").assertIsDisplayed()
         composeRule.onAllNodesWithText("删除")[0].performClick()
         composeRule.onNodeWithText("删除片源").assertIsDisplayed()
@@ -212,8 +214,9 @@ class SourcesScreenTest {
         }
         composeRule.onNodeWithText("导入配置").performClick()
         composeRule.onNodeWithText("导入直连片源").assertIsDisplayed()
+        composeRule.onNodeWithText("源配置 JSON（LibreTV / TVBOX / 接口目录）").assertIsDisplayed()
         composeRule.onNodeWithText("导入").performClick()
-        composeRule.onNodeWithText("请粘贴 LibreTV 源配置 JSON").assertIsDisplayed()
+        composeRule.onNodeWithText("请粘贴源配置 JSON").assertIsDisplayed()
         composeRule.onNodeWithTag("direct-json-input").performTextInput("{\"sources\":[]}")
         composeRule.onNodeWithText("导入").performClick()
         composeRule.onNodeWithText("订阅内容格式不正确（缺少 sources 数组）").assertIsDisplayed()
@@ -259,6 +262,22 @@ class SourcesScreenTest {
                     state = SourcesUiState.Success(
                         sources = listOf(direct),
                         directSubscriptions = listOf(subscription),
+                        liveSources = listOf(
+                            LiveSourceConfig(
+                                id = "live-sub",
+                                name = "订阅直播",
+                                url = "https://live.example.com/sub.m3u",
+                                origins = setOf(SourceOrigin.DIRECT),
+                                subscriptionUrl = url,
+                            ),
+                            LiveSourceConfig(
+                                id = "live-other",
+                                name = "其他直播",
+                                url = "https://live.example.com/other.m3u",
+                                origins = setOf(SourceOrigin.DIRECT),
+                                subscriptionUrl = "https://subs.example.com/other.json",
+                            ),
+                        ),
                     ),
                     onRefreshDirectSubscription = { refreshed = it },
                     onDeleteDirectSubscription = { deletedSubscription = it },
@@ -267,7 +286,7 @@ class SourcesScreenTest {
         }
         composeRule.onNodeWithText("演示订阅").assertIsDisplayed()
         composeRule.onNodeWithText("直连 · 订阅").assertIsDisplayed()
-        composeRule.onNodeWithText("subs.example.com · 点播 1 个 · 尚未同步").assertIsDisplayed()
+        composeRule.onNodeWithText("subs.example.com · 点播 1 个 · 直播 1 个 · 尚未同步").assertIsDisplayed()
         composeRule.onAllNodesWithText("刷新")
             .fetchSemanticsNodes()
             .lastIndex
@@ -280,6 +299,41 @@ class SourcesScreenTest {
             .lastIndex
             .let { last -> composeRule.onAllNodesWithText("删除")[last].performClick() }
         assertEquals(url, deletedSubscription)
+    }
+
+    @Test
+    fun subscriptionHeader_omitsLiveCountWhenNoLiveSources() {
+        val url = "https://subs.example.com/list.json"
+        val subscription = DirectSubscription(url = url, name = "无直播订阅", lastSyncedAt = 0L)
+        val direct = SourceConfig(
+            id = "direct-sub",
+            key = "direct-sub",
+            name = "订阅源",
+            url = "https://cms.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.DIRECT),
+            subscriptionUrl = url,
+        )
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(
+                    state = SourcesUiState.Success(
+                        sources = listOf(direct),
+                        directSubscriptions = listOf(subscription),
+                        liveSources = listOf(
+                            LiveSourceConfig(
+                                id = "live-other",
+                                name = "其他直播",
+                                url = "https://live.example.com/other.m3u",
+                                origins = setOf(SourceOrigin.DIRECT),
+                                subscriptionUrl = "https://subs.example.com/other.json",
+                            ),
+                        ),
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("subs.example.com · 点播 1 个 · 尚未同步").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("直播 0 个", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test

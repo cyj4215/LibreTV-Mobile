@@ -328,6 +328,7 @@ internal fun AppNavHost(
         composable(Routes.SOURCES) {
             SourcesRoute(
                 repository = container.repository,
+                liveRepository = container.liveRepository,
                 onBack = { navController.popBackStack() },
             )
         }

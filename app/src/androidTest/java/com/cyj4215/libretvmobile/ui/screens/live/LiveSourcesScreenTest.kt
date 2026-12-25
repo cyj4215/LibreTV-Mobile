@@ -108,6 +108,80 @@ class LiveSourcesScreenTest {
         assertEquals("manual", deleted)
     }
 
+    @Test
+    fun directOnlySource_showsDirectBadge_deleteOnlyAndDirectConfirm() {
+        val direct = liveSource("direct", "直连直播", "https://live.example/direct.m3u")
+            .copy(origins = setOf(SourceOrigin.DIRECT))
+        var deletedManual: String? = null
+        var deletedDirect: String? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveSourcesScreen(
+                    state = LiveSourcesUiState.Success(listOf(direct)),
+                    onDeleteManual = { deletedManual = it },
+                    onDeleteDirect = { deletedDirect = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("直连直播").assertIsDisplayed()
+        composeRule.onNodeWithText("直连").assertIsDisplayed()
+        composeRule.onAllNodesWithText("编辑").assertCountEquals(0)
+        composeRule.onAllNodesWithText("删除").assertCountEquals(1)
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.onNodeWithText("删除直播源").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "将从本机移除直连导入的「直连直播」。若该源同时由服务端或订阅下发，仅移除直连部分。",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("确认删除").performClick()
+
+        assertEquals("direct", deletedDirect)
+        assertNull(deletedManual)
+    }
+
+    @Test
+    fun mergedDirectAndManualSource_showsBothBadgesAndDispatchesManualDelete() {
+        val merged = liveSource("merged", "合并直播", "https://live.example/merged.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.MANUAL, SourceOrigin.DIRECT))
+        var deletedManual: String? = null
+        var deletedDirect: String? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveSourcesScreen(
+                    state = LiveSourcesUiState.Success(listOf(merged)),
+                    onDeleteManual = { deletedManual = it },
+                    onDeleteDirect = { deletedDirect = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("服务端 · 手动 · 直连").assertIsDisplayed()
+        composeRule.onAllNodesWithText("编辑").assertCountEquals(1)
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.onNodeWithText(
+            "将从本机移除「合并直播」。若该源同时由服务端或订阅下发，仅移除手动添加部分。",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("确认删除").performClick()
+
+        assertEquals("merged", deletedManual)
+        assertNull(deletedDirect)
+    }
+
+    @Test
+    fun directAndServerSource_showsDirectLabelAndHidesEdit() {
+        val directAndServer = liveSource("server-direct", "服务端直连", "https://live.example/sd.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT))
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                LiveSourcesScreen(state = LiveSourcesUiState.Success(listOf(directAndServer)))
+            }
+        }
+
+        composeRule.onNodeWithText("服务端 · 直连").assertIsDisplayed()
+        composeRule.onAllNodesWithText("编辑").assertCountEquals(0)
+        composeRule.onAllNodesWithText("删除").assertCountEquals(1)
+    }
+
     private fun liveSource(
         id: String,
         name: String,

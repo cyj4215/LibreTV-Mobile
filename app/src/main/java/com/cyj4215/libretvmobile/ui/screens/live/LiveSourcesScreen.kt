@@ -65,6 +65,7 @@ fun LiveSourcesRoute(
         onAddManual = viewModel::addManual,
         onUpdateManual = viewModel::updateManual,
         onDeleteManual = viewModel::deleteManual,
+        onDeleteDirect = viewModel::deleteDirect,
     )
 }
 
@@ -77,6 +78,7 @@ fun LiveSourcesScreen(
     onAddManual: (String, String, String?) -> Unit = { _, _, _ -> },
     onUpdateManual: (String, String, String, String?) -> Unit = { _, _, _, _ -> },
     onDeleteManual: (String) -> Unit = {},
+    onDeleteDirect: (String) -> Unit = {},
 ) {
     var addDialogVisible by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<LiveSourceConfig?>(null) }
@@ -168,13 +170,18 @@ fun LiveSourcesScreen(
     }
 
     deleteTarget?.let { target ->
+        val isManual = SourceOrigin.MANUAL in target.origins
         ConfirmDialog(
             title = "删除直播源",
-            message = "将从本机移除「${target.name}」。若该源同时由服务端或订阅下发，仅移除手动添加部分。",
+            message = if (isManual) {
+                "将从本机移除「${target.name}」。若该源同时由服务端或订阅下发，仅移除手动添加部分。"
+            } else {
+                "将从本机移除直连导入的「${target.name}」。若该源同时由服务端或订阅下发，仅移除直连部分。"
+            },
             confirmLabel = "确认删除",
             onConfirm = {
                 deleteTarget = null
-                onDeleteManual(target.id)
+                if (isManual) onDeleteManual(target.id) else onDeleteDirect(target.id)
             },
             onDismiss = { deleteTarget = null },
         )
@@ -189,6 +196,7 @@ private fun LiveSourceRow(
     onDelete: () -> Unit,
 ) {
     val isManual = SourceOrigin.MANUAL in source.origins
+    val isDirect = SourceOrigin.DIRECT in source.origins
     PaperCard(contentPadding = PaddingValues(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -241,13 +249,15 @@ private fun LiveSourceRow(
             }
             Switch(checked = source.enabled, onCheckedChange = null)
         }
-        if (isManual) {
+        if (isManual || isDirect) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(onClick = onEdit) { Text("编辑") }
+                if (isManual) {
+                    TextButton(onClick = onEdit) { Text("编辑") }
+                }
                 TextButton(onClick = onDelete) { Text("删除") }
             }
         }
@@ -315,4 +325,5 @@ private fun liveProvenanceLabel(origins: Set<SourceOrigin>): String = buildList 
     if (SourceOrigin.SERVER_DEFAULT in origins) add("服务端")
     if (SourceOrigin.SERVER_SUBSCRIPTION in origins) add("订阅")
     if (SourceOrigin.MANUAL in origins) add("手动")
+    if (SourceOrigin.DIRECT in origins) add("直连")
 }.joinToString(" · ").ifEmpty { "未知来源" }

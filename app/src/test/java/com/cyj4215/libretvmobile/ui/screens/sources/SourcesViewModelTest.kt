@@ -1,12 +1,17 @@
 package com.cyj4215.libretvmobile.ui.screens.sources
 
 import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.LiveChannel
+import com.cyj4215.libretvmobile.data.api.LiveEpg
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.direct.DirectImportSummary
 import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.SourceHealth
+import com.cyj4215.libretvmobile.data.repository.LiveCatalog
+import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -833,6 +838,70 @@ class SourcesViewModelTest {
         url = url,
         origins = origins,
     )
+
+    @Test
+    fun successState_carriesLiveSourcesFromLiveRepository() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val subscriptionUrl = "https://subs.example.com/list.json"
+            val live = LiveSourceConfig(
+                id = "live-1",
+                name = "订阅直播",
+                url = "https://live.example.com/1.m3u",
+                origins = setOf(SourceOrigin.DIRECT),
+                subscriptionUrl = subscriptionUrl,
+            )
+            val repository = FakeSourcesRepository()
+            val liveRepository = FakeLiveRepository(current = listOf(live))
+            val viewModel = SourcesViewModel(repository, liveRepository)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertEquals(listOf(live), state.liveSources)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun successState_withoutLiveRepository_hasEmptyLiveSources() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSourcesRepository()
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertTrue(state.liveSources.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private class FakeLiveRepository(
+        private val current: List<LiveSourceConfig>,
+    ) : LiveRepository {
+        override suspend fun currentSources(): List<LiveSourceConfig> = current
+        override suspend fun refreshSourcesFromServer(): ApiResult<List<LiveSourceConfig>> =
+            ApiResult.Success(current)
+        override suspend fun addManualSource(name: String, url: String, epg: String?) = Unit
+        override suspend fun updateManualSource(id: String, name: String, url: String, epg: String?) = Unit
+        override suspend fun deleteManualSource(id: String) = Unit
+        override suspend fun deleteDirectSource(id: String) = Unit
+        override suspend fun setSourceEnabled(id: String, enabled: Boolean) = Unit
+        override suspend fun loadCatalog(force: Boolean): ApiResult<LiveCatalog> =
+            ApiResult.Success(LiveCatalog(emptyList(), emptyList(), 0))
+        override suspend fun loadEpg(
+            source: LiveSourceConfig,
+            channel: LiveChannel,
+        ): ApiResult<LiveEpg> = ApiResult.NetworkFailure("unused")
+        override suspend fun favorites(): Set<String> = emptySet()
+        override suspend fun setFavorite(channelUrl: String, favorite: Boolean) = Unit
+        override suspend fun lastChannel(): LiveChannel? = null
+        override suspend fun rememberChannel(channel: LiveChannel) = Unit
+    }
 
     private class FakeSourcesRepository(
         initial: List<SourceConfig> = emptyList(),

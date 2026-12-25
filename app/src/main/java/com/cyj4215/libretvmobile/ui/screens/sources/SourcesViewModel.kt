@@ -3,10 +3,12 @@ package com.cyj4215.libretvmobile.ui.screens.sources
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cyj4215.libretvmobile.data.api.ApiResult
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.direct.DirectImportSummary
 import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.SourceHealth
+import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,12 +29,14 @@ sealed interface SourcesUiState {
         val directSubscriptions: List<DirectSubscription> = emptyList(),
         val directBusy: Boolean = false,
         val directSummary: String? = null,
+        val liveSources: List<LiveSourceConfig> = emptyList(),
     ) : SourcesUiState
     data class Error(val message: String) : SourcesUiState
 }
 
 class SourcesViewModel(
     private val repository: SourcesRepository,
+    private val liveRepository: LiveRepository? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow<SourcesUiState>(SourcesUiState.Loading)
     val state: StateFlow<SourcesUiState> = _state.asStateFlow()
@@ -265,6 +269,7 @@ class SourcesViewModel(
             directSubscriptions = repository.currentDirectSubscriptions(),
             directBusy = false,
             directSummary = directSummary,
+            liveSources = liveRepository?.currentSources().orEmpty(),
         )
     }
 

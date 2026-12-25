@@ -35,10 +35,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.SourceHealth
+import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
 import com.cyj4215.libretvmobile.ui.components.PaperBadge
@@ -58,10 +60,11 @@ import java.util.Locale
 @Composable
 fun SourcesRoute(
     repository: SourcesRepository,
+    liveRepository: LiveRepository,
     onBack: () -> Unit,
 ) {
     val factory = viewModelFactory {
-        initializer { SourcesViewModel(repository) }
+        initializer { SourcesViewModel(repository, liveRepository) }
     }
     val viewModel: SourcesViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -170,6 +173,7 @@ fun SourcesScreen(
                         DirectHeaderCard(
                             subscriptions = state.directSubscriptions,
                             directSources = directSources,
+                            liveSources = state.liveSources,
                             busy = state.directBusy,
                             summary = state.directSummary,
                             onImportClick = { showImportDialog = true },
@@ -404,6 +408,7 @@ private fun SourceRow(
 private fun DirectHeaderCard(
     subscriptions: List<DirectSubscription>,
     directSources: List<SourceConfig>,
+    liveSources: List<LiveSourceConfig>,
     busy: Boolean,
     summary: String?,
     onImportClick: () -> Unit,
@@ -425,7 +430,7 @@ private fun DirectHeaderCard(
                 PaperBadge(text = "本地直连")
             }
             Text(
-                text = "兼容 LibreTV 源配置；搜索时由手机直连苹果CMS接口，不经过服务端。",
+                text = "兼容 LibreTV 源配置、TVBOX 与接口目录；搜索时由手机直连苹果CMS接口，不经过服务端；导入的直播源会进入直播源列表。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -441,13 +446,14 @@ private fun DirectHeaderCard(
             }
             if (subscriptions.isEmpty() && directSources.isEmpty()) {
                 Text(
-                    text = "还没有直连片源。粘贴 LibreTV 源配置 JSON，或添加订阅链接导入。",
+                    text = "还没有直连片源。粘贴 LibreTV / TVBOX / 接口目录 JSON，或添加订阅链接导入。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             subscriptions.forEach { subscription ->
                 val count = directSources.count { it.subscriptionUrl == subscription.url }
+                val liveCount = liveSources.count { it.subscriptionUrl == subscription.url }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
@@ -465,7 +471,12 @@ private fun DirectHeaderCard(
                         PaperBadge(text = "订阅")
                     }
                     Text(
-                        text = "${hostOf(subscription.url)} · 点播 $count 个 · ${lastSyncedLabel(subscription.lastSyncedAt)}",
+                        text = buildString {
+                            append(hostOf(subscription.url))
+                            append(" · 点播 $count 个")
+                            if (liveCount > 0) append(" · 直播 $liveCount 个")
+                            append(" · ${lastSyncedLabel(subscription.lastSyncedAt)}")
+                        },
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
@@ -520,7 +531,7 @@ private fun DirectImportDialog(
                             .fillMaxWidth()
                             .heightIn(min = 160.dp)
                             .testTag("direct-json-input"),
-                        label = { Text("LibreTV 源配置 JSON") },
+                        label = { Text("源配置 JSON（LibreTV / TVBOX / 接口目录）") },
                         placeholder = { Text("{\"sources\":[{\"name\":\"…\",\"url\":\"https://…/api.php/provide/vod\"}]}") },
                         enabled = !submitting,
                     )
@@ -559,7 +570,7 @@ private fun DirectImportDialog(
                                 if (message == null) onDismiss() else error = message
                             }
                             when {
-                                mode == 0 && jsonText.isBlank() -> error = "请粘贴 LibreTV 源配置 JSON"
+                                mode == 0 && jsonText.isBlank() -> error = "请粘贴源配置 JSON"
                                 mode == 1 && urlText.isBlank() -> error = "请输入订阅链接"
                                 else -> {
                                     submitting = true
