@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,11 +19,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +37,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
 import com.cyj4215.libretvmobile.ui.components.ConfirmDialog
@@ -43,6 +47,7 @@ import com.cyj4215.libretvmobile.ui.components.PaperButton
 import com.cyj4215.libretvmobile.ui.components.PaperCard
 import com.cyj4215.libretvmobile.ui.components.PaperEmptyState
 import com.cyj4215.libretvmobile.ui.components.PaperErrorState
+import com.cyj4215.libretvmobile.ui.components.PaperFilterChips
 import com.cyj4215.libretvmobile.ui.components.PaperLoadingState
 import com.cyj4215.libretvmobile.ui.components.PaperScaffold
 import java.net.URI
@@ -71,6 +76,11 @@ fun SourcesRoute(
         onTestAll = viewModel::testAll,
         onUpdateManual = viewModel::updateManual,
         onDeleteManual = viewModel::deleteManual,
+        onImportDirectJson = viewModel::importDirectJson,
+        onAddDirectSubscription = viewModel::addDirectSubscription,
+        onRefreshDirectSubscription = viewModel::refreshDirectSubscription,
+        onDeleteDirectSubscription = viewModel::deleteDirectSubscription,
+        onDeleteDirectSource = viewModel::deleteDirectSource,
     )
 }
 
@@ -85,10 +95,17 @@ fun SourcesScreen(
     onUpdateManual: (String, String, String, String) -> Unit = { _, _, _, _ -> },
     onDeleteManual: (String) -> Unit = {},
     onTestAll: () -> Unit = {},
+    onImportDirectJson: (String, (String?) -> Unit) -> Unit = { _, _ -> },
+    onAddDirectSubscription: (String, (String?) -> Unit) -> Unit = { _, _ -> },
+    onRefreshDirectSubscription: (String) -> Unit = {},
+    onDeleteDirectSubscription: (String) -> Unit = {},
+    onDeleteDirectSource: (String) -> Unit = {},
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<SourceConfig?>(null) }
     var deleteTarget by remember { mutableStateOf<SourceConfig?>(null) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var deleteSubscriptionTarget by remember { mutableStateOf<DirectSubscription?>(null) }
     PaperScaffold(
         title = "片源管理",
         leading = { TextButton(onClick = onBack) { Text("返回") } },
@@ -134,41 +151,67 @@ fun SourcesScreen(
                         Text(if (state.testingAll) "正在测试…" else "测试全部")
                     }
                 }
-                    if (state.warning != null) {
-                        Text(
-                            text = state.warning,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
+                if (state.warning != null) {
+                    Text(
+                        text = state.warning,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                val directSources = state.sources.filter { SourceOrigin.DIRECT in it.origins }
+                val otherSources = state.sources.filterNot { SourceOrigin.DIRECT in it.origins }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item(key = "direct-header") {
+                        DirectHeaderCard(
+                            subscriptions = state.directSubscriptions,
+                            directSources = directSources,
+                            busy = state.directBusy,
+                            summary = state.directSummary,
+                            onImportClick = { showImportDialog = true },
+                            onRefreshSubscription = onRefreshDirectSubscription,
+                            onDeleteSubscription = { deleteSubscriptionTarget = it },
+                        )
+                    }
+                    items(directSources, key = { "direct-${it.id}" }) { source ->
+                        SourceRow(
+                            source = source,
+                            health = state.healthBySourceId[source.id],
+                            testing = source.id in state.testingIds,
+                            testAllRunning = state.testingAll,
+                            onToggle = onToggle,
+                            onTest = onTest,
+                            onEdit = {},
+                            onDelete = { deleteTarget = source },
                         )
                     }
                     if (state.sources.isEmpty()) {
-                        PaperEmptyState(
-                            title = "还没有可用的点播片源",
-                            message = "可以点击右上角“添加”手动填写 CMS API 地址，或在服务端配置默认片源后刷新。",
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(state.sources, key = SourceConfig::id) { source ->
-                                SourceRow(
-                                    source = source,
-                                    health = state.healthBySourceId[source.id],
-                                    testing = source.id in state.testingIds,
-                                    testAllRunning = state.testingAll,
-                                    onToggle = onToggle,
-                                    onTest = onTest,
-                                    onEdit = { editTarget = source },
-                                    onDelete = { deleteTarget = source },
-                                )
-                            }
+                        item(key = "empty") {
+                            PaperEmptyState(
+                                title = "还没有可用的点播片源",
+                                message = "可以在上方导入直连片源，点击右上角“添加”手动填写 CMS API 地址，或在服务端配置默认片源后刷新。",
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
                         }
                     }
+                    items(otherSources, key = SourceConfig::id) { source ->
+                        SourceRow(
+                            source = source,
+                            health = state.healthBySourceId[source.id],
+                            testing = source.id in state.testingIds,
+                            testAllRunning = state.testingAll,
+                            onToggle = onToggle,
+                            onTest = onTest,
+                            onEdit = { editTarget = source },
+                            onDelete = { deleteTarget = source },
+                        )
+                    }
                 }
+            }
         }
     }
 
@@ -199,15 +242,45 @@ fun SourcesScreen(
     }
 
     deleteTarget?.let { target ->
+        val isDirect = SourceOrigin.DIRECT in target.origins
         ConfirmDialog(
             title = "删除片源",
-            message = "将从本机移除「${target.name}」。服务端下发的配置不会被删除。",
+            message = if (isDirect) {
+                "将从本机移除「${target.name}」，不影响服务端片源。"
+            } else {
+                "将从本机移除「${target.name}」。服务端下发的配置不会被删除。"
+            },
             confirmLabel = "删除",
             onConfirm = {
                 deleteTarget = null
-                onDeleteManual(target.id)
+                if (isDirect) {
+                    onDeleteDirectSource(target.id)
+                } else {
+                    onDeleteManual(target.id)
+                }
             },
             onDismiss = { deleteTarget = null },
+        )
+    }
+
+    if (showImportDialog) {
+        DirectImportDialog(
+            onDismiss = { showImportDialog = false },
+            onImportJson = onImportDirectJson,
+            onAddSubscription = onAddDirectSubscription,
+        )
+    }
+
+    deleteSubscriptionTarget?.let { target ->
+        ConfirmDialog(
+            title = "删除直连订阅",
+            message = "将移除订阅「${target.name.ifBlank { target.url }}」及其导入的直连片源，不影响服务端片源。",
+            confirmLabel = "删除",
+            onConfirm = {
+                deleteSubscriptionTarget = null
+                onDeleteDirectSubscription(target.url)
+            },
+            onDismiss = { deleteSubscriptionTarget = null },
         )
     }
 }
@@ -267,6 +340,13 @@ private fun SourceRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (source.url.startsWith("http://", ignoreCase = true)) {
+                        Text(
+                            text = "HTTP 地址不加密",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -310,11 +390,193 @@ private fun SourceRow(
                 if (isManual) {
                     TextButton(onClick = onEdit) { Text("编辑") }
                     TextButton(onClick = onDelete) { Text("删除") }
+                } else if (SourceOrigin.DIRECT in source.origins) {
+                    TextButton(onClick = onDelete) { Text("删除") }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun DirectHeaderCard(
+    subscriptions: List<DirectSubscription>,
+    directSources: List<SourceConfig>,
+    busy: Boolean,
+    summary: String?,
+    onImportClick: () -> Unit,
+    onRefreshSubscription: (String) -> Unit,
+    onDeleteSubscription: (DirectSubscription) -> Unit,
+) {
+    PaperCard(contentPadding = PaddingValues(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "直连片源",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                PaperBadge(text = "本地直连")
+            }
+            Text(
+                text = "兼容 LibreTV 源配置；搜索时由手机直连苹果CMS接口，不经过服务端。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            summary?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onImportClick, enabled = !busy) {
+                Text(if (busy) "处理中…" else "导入配置")
+            }
+            if (subscriptions.isEmpty() && directSources.isEmpty()) {
+                Text(
+                    text = "还没有直连片源。粘贴 LibreTV 源配置 JSON，或添加订阅链接导入。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            subscriptions.forEach { subscription ->
+                val count = directSources.count { it.subscriptionUrl == subscription.url }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = subscription.name.ifBlank { hostOf(subscription.url) },
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        PaperBadge(text = "订阅")
+                    }
+                    Text(
+                        text = "${hostOf(subscription.url)} · 点播 $count 个 · ${lastSyncedLabel(subscription.lastSyncedAt)}",
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = { onRefreshSubscription(subscription.url) },
+                            enabled = !busy,
+                        ) { Text(if (busy) "处理中…" else "刷新") }
+                        TextButton(
+                            onClick = { onDeleteSubscription(subscription) },
+                            enabled = !busy,
+                        ) { Text("删除") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectImportDialog(
+    onDismiss: () -> Unit,
+    onImportJson: (String, (String?) -> Unit) -> Unit,
+    onAddSubscription: (String, (String?) -> Unit) -> Unit,
+) {
+    var mode by remember { mutableIntStateOf(0) }
+    var jsonText by remember { mutableStateOf("") }
+    var urlText by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var submitting by remember { mutableStateOf(false) }
+    Dialog(onDismissRequest = { if (!submitting) onDismiss() }) {
+        PaperCard(contentPadding = PaddingValues(18.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(text = "导入直连片源", style = MaterialTheme.typography.titleLarge)
+                PaperFilterChips(
+                    labels = listOf("粘贴 JSON", "订阅链接"),
+                    selectedIndex = mode,
+                    onSelect = { index ->
+                        if (!submitting) {
+                            mode = index
+                            error = null
+                        }
+                    },
+                )
+                if (mode == 0) {
+                    OutlinedTextField(
+                        value = jsonText,
+                        onValueChange = { jsonText = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 160.dp)
+                            .testTag("direct-json-input"),
+                        label = { Text("LibreTV 源配置 JSON") },
+                        placeholder = { Text("{\"sources\":[{\"name\":\"…\",\"url\":\"https://…/api.php/provide/vod\"}]}") },
+                        enabled = !submitting,
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = urlText,
+                        onValueChange = { urlText = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("direct-url-input"),
+                        singleLine = true,
+                        label = { Text("订阅链接") },
+                        placeholder = { Text("https://example.com/sources.json") },
+                        enabled = !submitting,
+                    )
+                }
+                error?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        enabled = !submitting,
+                    ) { Text("取消") }
+                    PaperButton(
+                        onClick = {
+                            val handle: (String?) -> Unit = { message ->
+                                submitting = false
+                                if (message == null) onDismiss() else error = message
+                            }
+                            when {
+                                mode == 0 && jsonText.isBlank() -> error = "请粘贴 LibreTV 源配置 JSON"
+                                mode == 1 && urlText.isBlank() -> error = "请输入订阅链接"
+                                else -> {
+                                    submitting = true
+                                    error = null
+                                    if (mode == 0) onImportJson(jsonText, handle) else onAddSubscription(urlText, handle)
+                                }
+                            }
+                        },
+                        enabled = !submitting,
+                    ) { Text(if (submitting) "导入中…" else if (mode == 0) "导入" else "添加") }
+                }
+            }
+        }
+    }
+}
+
+private fun lastSyncedLabel(timestamp: Long): String =
+    if (timestamp <= 0L) "尚未同步" else
+        "上次同步 " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
 
 @Composable
 private fun SourceDialog(
@@ -397,4 +659,5 @@ private fun provenanceLabel(origins: Set<SourceOrigin>): String = buildList {
     if (SourceOrigin.SERVER_DEFAULT in origins) add("服务端")
     if (SourceOrigin.SERVER_SUBSCRIPTION in origins) add("订阅")
     if (SourceOrigin.MANUAL in origins) add("手动")
+    if (SourceOrigin.DIRECT in origins) add("直连")
 }.joinToString(" · ").ifEmpty { "未知来源" }
