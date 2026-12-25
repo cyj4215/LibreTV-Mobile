@@ -6,6 +6,7 @@ import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.net.URI
 
 object DirectSourceListParser {
@@ -36,7 +37,7 @@ object DirectSourceListParser {
                 val sources = root.optJSONArray("sources")
                 val live = root.optJSONArray("liveSources")
                 if (sources != null || live != null) {
-                    listName = root.optString("name").trim().takeIf { it.isNotEmpty() }
+                    listName = root.optStringOrNull("name")
                     rawSources = sources?.let(::arrayObjects).orEmpty()
                     rawLiveCount = live?.length() ?: 0
                 } else {
@@ -69,7 +70,7 @@ object DirectSourceListParser {
                 duplicates++
                 continue
             }
-            if (sources.size >= MAX_VOD_SOURCES) break
+            if (sources.size >= MAX_VOD_SOURCES) continue
             val id = UrlNormalizer.sourceId(canonical)
             val name = raw.name.orEmpty().trim()
                 .ifEmpty { raw.fallbackName.orEmpty().trim() }
@@ -108,21 +109,24 @@ object DirectSourceListParser {
         if (trimmed.isEmpty()) throw IllegalArgumentException("订阅内容为空")
         var lastError: JSONException? = null
         for (candidate in listOf(trimmed, stripJsonNoise(trimmed))) {
-            try {
-                return if (candidate.trimStart().startsWith("[")) {
-                    JSONArray(candidate)
-                } else {
-                    JSONObject(candidate)
-                }
+            val value = try {
+                JSONTokener(candidate).nextValue()
             } catch (error: JSONException) {
                 lastError = error
+                continue
+            }
+            return when (value) {
+                is JSONObject, is JSONArray -> value
+                else -> throw IllegalArgumentException("订阅内容格式不正确（缺少 sources 数组）")
             }
         }
         throw IllegalArgumentException("配置不是有效的 JSON：${lastError?.message ?: "格式错误"}")
     }
 
     /** 字符串感知地去除 JSON 注释与尾随逗号，不破坏 URL 中的 https://。 */
-    private fun stripJsonNoise(raw: String): String {
+    private fun stripJsonNoise(raw: String): String = stripTrailingCommas(stripComments(raw))
+
+    private fun stripComments(raw: String): String {
         val out = StringBuilder(raw.length)
         var index = 0
         var inString = false
@@ -156,6 +160,35 @@ object DirectSourceListParser {
                 index += 2
                 continue
             }
+            out.append(ch)
+            index++
+        }
+        return out.toString()
+    }
+
+    private fun stripTrailingCommas(raw: String): String {
+        val out = StringBuilder(raw.length)
+        var index = 0
+        var inString = false
+        var escaped = false
+        while (index < raw.length) {
+            val ch = raw[index]
+            if (inString) {
+                out.append(ch)
+                when {
+                    escaped -> escaped = false
+                    ch == '\\' -> escaped = true
+                    ch == '"' -> inString = false
+                }
+                index++
+                continue
+            }
+            if (ch == '"') {
+                inString = true
+                out.append(ch)
+                index++
+                continue
+            }
             if (ch == ',') {
                 var next = index + 1
                 while (next < raw.length && raw[next].isWhitespace()) next++
@@ -172,7 +205,11 @@ object DirectSourceListParser {
 
     private fun arrayObjects(array: JSONArray): List<RawSource> = buildList {
         for (index in 0 until array.length()) {
-            val item = array.optJSONObject(index) ?: continue
+            val item = array.optJSONObject(index)
+            if (item == null) {
+                add(RawSource(fallbackName = null, url = null, name = null, detail = null, isAdult = false))
+                continue
+            }
             add(
                 RawSource(
                     fallbackName = null,
@@ -195,7 +232,7 @@ object DirectSourceListParser {
             val url = item.optStringOrNull("api") ?: item.optStringOrNull("url") ?: continue
             detected = true
             entries += RawSource(
-                fallbackName = key,
+                fallbackName = null,
                 url = url,
                 name = item.optStringOrNull("name"),
                 detail = item.optStringOrNull("detail"),
