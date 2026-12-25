@@ -95,6 +95,26 @@ class LocalDataTransferCodecTest {
     }
 
     @Test
+    fun codec_roundTripsDirectSubscriptionsAndAcceptsLegacySnapshot() {
+        val snapshot = LocalDataSnapshot(
+            directSubscriptions = listOf(
+                com.cyj4215.libretvmobile.data.direct.DirectSubscription(
+                    "https://subs.example.com/list.json",
+                    "订阅 A",
+                    123L,
+                ),
+            ),
+        )
+        val decoded = LocalDataTransferCodec.decode(LocalDataTransferCodec.encode(snapshot)).getOrThrow()
+        assertEquals(snapshot.directSubscriptions, decoded.directSubscriptions)
+
+        val legacy = org.json.JSONObject(LocalDataTransferCodec.encode(LocalDataSnapshot()))
+            .apply { remove("directSubscriptions") }
+            .toString()
+        assertEquals(emptyList<Any>(), LocalDataTransferCodec.decode(legacy).getOrThrow().directSubscriptions)
+    }
+
+    @Test
     fun decode_rejectsBlankInput() {
         assertTrue(LocalDataTransferCodec.decode("   ").isFailure)
     }

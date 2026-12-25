@@ -29,6 +29,7 @@ class DefaultLocalDataTransfer(
         showLiveTab = preferences.showLiveTab.first(),
         progress = history.progress(),
         recommendPreference = preferences.recommendPreference.first(),
+        directSubscriptions = preferences.directSubscriptions.first(),
     )
 
     override suspend fun import(snapshot: LocalDataSnapshot) {
@@ -40,6 +41,10 @@ class DefaultLocalDataTransfer(
             undoSteps += { preferences.setSources(rollbackSnapshot.sources) }
             preferences.setLiveSources(snapshot.liveSources)
             undoSteps += { preferences.setLiveSources(rollbackSnapshot.liveSources) }
+            preferences.setDirectSubscriptions(snapshot.directSubscriptions)
+            undoSteps += {
+                preferences.setDirectSubscriptions(rollbackSnapshot.directSubscriptions)
+            }
             history.replace(snapshot.history)
             undoSteps += { history.replace(rollbackSnapshot.history) }
             history.replaceProgress(snapshot.progress)

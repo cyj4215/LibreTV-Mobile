@@ -7,6 +7,7 @@ import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.HistoryActions
 import com.cyj4215.libretvmobile.data.local.HistoryEntry
@@ -83,12 +84,19 @@ class DefaultLocalDataTransferTest {
                 doubanType = "tv",
                 doubanTag = "国产剧",
             ),
+            directSubscriptions = listOf(
+                DirectSubscription("https://subs.example.com/list.json", "订阅 A", 42L),
+            ),
         )
 
         transfer.import(snapshot)
 
         assertEquals(listOf(source()), preferences.sources.first())
         assertEquals(listOf(liveSource()), preferences.liveSources.first())
+        assertEquals(
+            listOf(DirectSubscription("https://subs.example.com/list.json", "订阅 A", 42L)),
+            preferences.directSubscriptions.first(),
+        )
         assertEquals(1, history.state.value.size)
         assertEquals(1, watchlist.state.value.size)
         assertEquals(9_000, preferences.settings.first().resumeThresholdMs)
@@ -99,6 +107,28 @@ class DefaultLocalDataTransferTest {
             preferences.recommendPreference.first(),
         )
         assertEquals(mapOf("progress:abc" to 30_000L), history.progressState.value)
+    }
+
+    @Test
+    fun importAndExport_includeDirectSubscriptions() = runTest {
+        val preferences = preferences()
+        val subscriptions = listOf(
+            com.cyj4215.libretvmobile.data.direct.DirectSubscription(
+                "https://subs.example.com/list.json",
+                "订阅 A",
+                42L,
+            ),
+        )
+        val transfer = DefaultLocalDataTransfer(
+            preferences = preferences,
+            history = MemoryHistory(emptyList()),
+            watchlist = MemoryWatchlist(emptyList()),
+        )
+
+        transfer.import(LocalDataSnapshot(directSubscriptions = subscriptions))
+
+        assertEquals(subscriptions, preferences.directSubscriptions.first())
+        assertEquals(subscriptions, transfer.export().directSubscriptions)
     }
 
     @Test
@@ -136,6 +166,9 @@ class DefaultLocalDataTransferTest {
         )
         preferences.setSources(listOf(oldSource))
         preferences.setLiveSources(listOf(oldLiveSource))
+        preferences.setDirectSubscriptions(
+            listOf(DirectSubscription("https://old.example.com/list.json", "旧订阅", 7L)),
+        )
         preferences.updateSettings(oldSettings)
         preferences.setThemeMode(ThemeMode.PAPER)
         preferences.setShowLiveTab(false)
@@ -155,6 +188,10 @@ class DefaultLocalDataTransferTest {
         assertEquals("simulated watchlist replace failure", failure?.message)
         assertEquals(listOf(oldSource), preferences.sources.first())
         assertEquals(listOf(oldLiveSource), preferences.liveSources.first())
+        assertEquals(
+            listOf(DirectSubscription("https://old.example.com/list.json", "旧订阅", 7L)),
+            preferences.directSubscriptions.first(),
+        )
         assertEquals(listOf(oldHistory), history.state.value)
         assertEquals(mapOf("progress:old" to 30_000L), history.progressState.value)
         assertEquals(listOf(oldWatchlist), watchlist.state.value)
@@ -182,6 +219,9 @@ class DefaultLocalDataTransferTest {
         )
         preferences.setSources(listOf(oldSource))
         preferences.setLiveSources(listOf(oldLiveSource))
+        preferences.setDirectSubscriptions(
+            listOf(DirectSubscription("https://old.example.com/list.json", "旧订阅", 7L)),
+        )
         preferences.updateSettings(oldSettings)
         preferences.setThemeMode(ThemeMode.PAPER)
         preferences.setShowLiveTab(false)
@@ -193,8 +233,9 @@ class DefaultLocalDataTransferTest {
         }
         val watchlist = MemoryWatchlist(listOf(oldWatchlist))
         val transfer = DefaultLocalDataTransfer(preferences, history, watchlist)
-        // Let sources/liveSources/settings/theme/recommendPreference succeed, then fail on showLiveTab.
-        store.remainingUpdatesBeforeFailure = 5
+        // Let sources/liveSources/directSubscriptions/settings/theme/recommendPreference succeed,
+        // then fail on showLiveTab.
+        store.remainingUpdatesBeforeFailure = 6
 
         val failure = runCatching { transfer.import(newSnapshot()) }.exceptionOrNull()
 
@@ -202,6 +243,10 @@ class DefaultLocalDataTransferTest {
         assertEquals("simulated preference write failure", failure?.message)
         assertEquals(listOf(oldSource), preferences.sources.first())
         assertEquals(listOf(oldLiveSource), preferences.liveSources.first())
+        assertEquals(
+            listOf(DirectSubscription("https://old.example.com/list.json", "旧订阅", 7L)),
+            preferences.directSubscriptions.first(),
+        )
         assertEquals(listOf(oldHistory), history.state.value)
         assertEquals(mapOf("progress:old" to 30_000L), history.progressState.value)
         assertEquals(listOf(oldWatchlist), watchlist.state.value)
@@ -241,6 +286,7 @@ class DefaultLocalDataTransferTest {
         // Earlier stores still restore; the history entry whose rollback failed stays imported.
         assertEquals(listOf(oldSource), preferences.sources.first())
         assertEquals(listOf(oldLiveSource), preferences.liveSources.first())
+        assertEquals(emptyList<DirectSubscription>(), preferences.directSubscriptions.first())
         assertEquals(listOf(newHistory), history.state.value)
         assertEquals(mapOf("progress:old" to 30_000L), history.progressState.value)
         assertEquals(listOf(oldWatchlist), watchlist.state.value)
@@ -280,6 +326,9 @@ class DefaultLocalDataTransferTest {
             source = RecommendSource.DOUBAN,
             doubanType = "movie",
             doubanTag = "热门",
+        ),
+        directSubscriptions = listOf(
+            DirectSubscription("https://new.example.com/list.json", "新订阅", 99L),
         ),
     )
 

@@ -1,5 +1,6 @@
 package com.cyj4215.libretvmobile.data.transfer
 
+import com.cyj4215.libretvmobile.data.local.DirectSubscriptionCodec
 import com.cyj4215.libretvmobile.data.local.HistoryCodec
 import com.cyj4215.libretvmobile.data.local.LiveSourceCodec
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
@@ -47,6 +48,9 @@ object LocalDataTransferCodec {
                 showLiveTab = root.optBoolean("showLiveTab", false),
                 progress = decodeProgress(root.optJSONObject("progress")),
                 recommendPreference = decodeRecommendPreference(root.opt("recommendPreference")),
+                directSubscriptions = DirectSubscriptionCodec.decode(
+                    arrayText(root, "directSubscriptions"),
+                ),
             )
         }
     }
@@ -79,6 +83,10 @@ object LocalDataTransferCodec {
             JSONObject().apply {
                 snapshot.progress.forEach { (key, value) -> put(key, value) }
             },
+        )
+        put(
+            "directSubscriptions",
+            JSONArray(DirectSubscriptionCodec.encode(snapshot.directSubscriptions)),
         )
     }.toString()
 
