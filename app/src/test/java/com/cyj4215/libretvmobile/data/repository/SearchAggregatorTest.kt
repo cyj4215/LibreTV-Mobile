@@ -23,13 +23,13 @@ class SearchAggregatorTest {
     @Test
     fun merge_deduplicatesBySourceKeyAndVodIdAndSortsExactMatchFirst() {
         val server = SearchResult(
-            items = listOf(item("s1", "源1", "1", "测试影片 2"), item("s1", "源1", "2", "测试影片")),
+            items = listOf(item("s1", "源1", "1", "服务端同名"), item("s1", "源1", "2", "测试影片")),
             failedSources = 0,
         )
         val direct = SearchResult(
             items = listOf(
                 item("d1", "直连源", "2", "测试影片"),
-                item("s1", "源1", "1", "测试影片 2"),
+                item("s1", "源1", "1", "直连改名"),
                 item("d1", "直连源", "3", "其他测试影片"),
             ),
             failedSources = 0,
@@ -45,6 +45,27 @@ class SearchAggregatorTest {
         )
         assertEquals(listOf("测试影片", "测试影片"), merged.items.take(2).map { it.name })
         assertEquals(listOf("d1_2"), merged.items.take(2).filter { it.sourceKey == "d1" }.map { "${it.sourceKey}_${it.vodId}" })
+        val sameKey = merged.items.filter { it.sourceKey == "s1" && it.vodId == "1" }
+        assertEquals(1, sameKey.size)
+        assertEquals("服务端同名", sameKey.single().name)
+        assertEquals(0, merged.items.count { it.name == "直连改名" })
+    }
+
+    @Test
+    fun merge_exactTitleMatchOutranksShorterNonExactTitle() {
+        val server = SearchResult(
+            items = listOf(item("s1", "源1", "1", "测试")),
+            failedSources = 0,
+        )
+        val direct = SearchResult(
+            items = listOf(item("d1", "直连源", "2", "测试影片")),
+            failedSources = 0,
+        )
+
+        val merged = SearchAggregator.merge(server, direct, "测试影片")
+
+        assertEquals(listOf("测试影片", "测试"), merged.items.map { it.name })
+        assertEquals("测试影片", merged.items.first().name)
     }
 
     @Test
@@ -63,19 +84,43 @@ class SearchAggregatorTest {
     }
 
     @Test
+    fun sortItems_breaksSameNameTieBySourceNameWhenInputOrderReversed() {
+        val items = listOf(
+            item("d1", "直连源", "1", "同名影片"),
+            item("s1", "源1", "2", "同名影片"),
+        )
+
+        val sorted = SearchAggregator.sortItems(items, "同名影片")
+
+        assertEquals(listOf("源1", "直连源"), sorted.map { it.sourceName })
+    }
+
+    @Test
     fun merge_keepsFailuresAndAddsServerFailure() {
         val merged = SearchAggregator.merge(
-            server = SearchResult(emptyList(), 0),
+            server = SearchResult(
+                items = emptyList(),
+                failedSources = 0,
+                failures = listOf(SearchFailure("s1", "服务端源", "HTTP 503")),
+            ),
             direct = SearchResult(
                 items = listOf(item("d1", "直连源", "1", "直连片")),
-                failedSources = 1,
+                failedSources = 999,
                 failures = listOf(SearchFailure("d2", "直连源 2", "HTTP 500")),
             ),
             keyword = "直连片",
             extraServerFailure = SearchFailure("", "服务端", "网络请求失败"),
         )
 
-        assertEquals(2, merged.failedSources)
-        assertEquals(listOf("直连源 2", "服务端"), merged.failures.map { it.sourceName })
+        assertEquals(3, merged.failedSources)
+        assertEquals(listOf("服务端源", "直连源 2", "服务端"), merged.failures.map { it.sourceName })
+        assertEquals(
+            listOf(
+                SearchFailure("s1", "服务端源", "HTTP 503"),
+                SearchFailure("d2", "直连源 2", "HTTP 500"),
+                SearchFailure("", "服务端", "网络请求失败"),
+            ),
+            merged.failures,
+        )
     }
 }
