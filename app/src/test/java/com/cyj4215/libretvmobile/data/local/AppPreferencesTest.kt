@@ -129,6 +129,58 @@ class AppPreferencesTest {
     }
 
     @Test
+    fun liveSource_roundTripsDirectOriginAndSubscriptionUrl() = runTest {
+        val file = File.createTempFile("preferences-live-direct", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+        val source = LiveSourceConfig(
+            id = "direct-live-id",
+            key = "direct-live-id",
+            name = "直连直播",
+            url = "https://live.example/direct.m3u8/",
+            epg = "https://live.example/epg.xml",
+            enabled = false,
+            origins = setOf(SourceOrigin.DIRECT),
+            sortOrder = 2,
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+
+        preferences.setLiveSources(listOf(source))
+
+        assertEquals(listOf(source), preferences.liveSources.first())
+    }
+
+    @Test
+    fun liveSource_decodesLegacyJsonWithoutSubscriptionUrlAsEmpty() = runTest {
+        val file = File.createTempFile("preferences-live-legacy", ".preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val preferences = AppPreferences(dataStore)
+        val legacy = LiveSourceCodec.encodeSources(
+            listOf(
+                LiveSourceConfig(
+                    id = "legacy",
+                    key = "legacy",
+                    name = "旧直播",
+                    url = "https://live.example/legacy.m3u",
+                    origins = setOf(SourceOrigin.SERVER_DEFAULT),
+                    sortOrder = 1,
+                ),
+            ),
+        )
+        assertEquals(false, legacy.contains("subscriptionUrl"))
+
+        val decoded = LiveSourceCodec.decodeSources(legacy).single()
+        assertEquals("", decoded.subscriptionUrl)
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), decoded.origins)
+    }
+
+    @Test
     fun liveFavoritesAndLastChannel_roundTrip() = runTest {
         val file = File.createTempFile("preferences-live-state", ".preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(

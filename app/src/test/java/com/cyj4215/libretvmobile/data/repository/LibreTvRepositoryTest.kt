@@ -1080,8 +1080,27 @@ class LibreTvRepositoryTest {
         )
 
         assertTrue(badJson is ApiResult.ParseFailure)
-        assertTrue(liveOnly is ApiResult.ParseFailure)
+        assertEquals("配置不是有效的 JSON（格式错误）", (badJson as ApiResult.ParseFailure).message)
+        // 仅含 liveSources 的配置现在合法：解析成功，摘要含直播源计数，点播源不变
+        assertTrue(liveOnly is ApiResult.Success)
+        val summary = (liveOnly as ApiResult.Success).value
+        assertEquals(0, summary.imported)
+        assertEquals(1, summary.importedLive)
         assertEquals(listOf(serverSource), support.preferences.sources.first())
+    }
+
+    @Test
+    fun importDirectSources_missingSourcesArray_returnsFormatFailureWithNewMessage() = runTest {
+        val support = createSupport()
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        val result = repository.importDirectSources("""{"foo":"bar"}""")
+
+        assertTrue(result is ApiResult.ParseFailure)
+        assertEquals(
+            "订阅内容格式不正确（缺少 sources / liveSources 数组）",
+            (result as ApiResult.ParseFailure).message,
+        )
     }
 
     @Test
@@ -1396,6 +1415,307 @@ class LibreTvRepositoryTest {
         assertEquals(setOf(SourceOrigin.DIRECT), sources.single().origins)
     }
 
+    // ------------------------------------------------------------ 直播源（任务 3）
+
+    @Test
+    fun importDirectSources_withLiveSources_keepsServerAndManualLiveSources() = runTest {
+        val support = createSupport()
+        val serverLive = liveSource("服务器直播", "https://live.example/server.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        val manualLive = liveSource("手动直播", "https://live.example/manual.m3u")
+            .copy(origins = setOf(SourceOrigin.MANUAL))
+        support.preferences.setLiveSources(listOf(serverLive, manualLive))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        val result = repository.importDirectSources(
+            """{"liveSources":[{"name":"央视直播","url":"https://live.example/cctv.m3u","epg":"https://live.example/epg.xml"}]}""",
+        )
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(1, (result as ApiResult.Success).value.importedLive)
+        val live = support.preferences.liveSources.first()
+        assertEquals(
+            listOf("https://live.example/server.m3u", "https://live.example/manual.m3u", "https://live.example/cctv.m3u"),
+            live.map { it.url },
+        )
+        assertEquals("央视直播", live.last().name)
+        assertEquals("https://live.example/epg.xml", live.last().epg)
+        assertEquals(setOf(SourceOrigin.DIRECT), live.last().origins)
+        assertEquals("", live.last().subscriptionUrl)
+        assertTrue(live.last().enabled)
+        assertEquals(serverLive, live.first())
+        // 点播源不受直播源导入影响
+        assertEquals(emptyList<SourceConfig>(), support.preferences.sources.first())
+    }
+
+    @Test
+    fun importDirectSources_liveSourcesSameUrlAsManualAndServer_mergesAndKeepsEnabledAndOrder() = runTest {
+        val support = createSupport()
+        val manualUrl = "https://live.example/manual.m3u"
+        val serverUrl = "https://live.example/server.m3u"
+        val sharedUrl = "https://live.example/shared.m3u"
+        support.preferences.setLiveSources(
+            listOf(
+                liveSource("服务器直播", serverUrl, setOf(SourceOrigin.SERVER_DEFAULT)),
+                liveSource("手动直播", manualUrl, setOf(SourceOrigin.MANUAL)).copy(enabled = false, sortOrder = 1),
+                liveSource("直连旧", sharedUrl, setOf(SourceOrigin.DIRECT))
+                    .copy(subscriptionUrl = "https://subs.example.com/old.json", sortOrder = 2),
+            ),
+        )
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        val result = repository.importDirectSources(
+            """{"liveSources":[
+                {"name":"直连同名","url":"$sharedUrl"},
+                {"name":"手动同名","url":"$manualUrl"},
+                {"name":"服务端同名","url":"$serverUrl"},
+                {"name":"新增直播","url":"https://live.example/new.m3u"}
+            ]}""",
+        )
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(4, (result as ApiResult.Success).value.importedLive)
+        val live = support.preferences.liveSources.first()
+        assertEquals(
+            listOf(serverUrl, manualUrl, sharedUrl, "https://live.example/new.m3u"),
+            live.map { it.url },
+        )
+        val mergedServer = live[0]
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT), mergedServer.origins)
+        assertEquals(true, mergedServer.enabled)
+        assertEquals(0, mergedServer.sortOrder)
+        val mergedManual = live[1]
+        assertFalse(mergedManual.enabled)
+        assertEquals(1, mergedManual.sortOrder)
+        assertEquals(setOf(SourceOrigin.MANUAL, SourceOrigin.DIRECT), mergedManual.origins)
+        val mergedDirect = live[2]
+        assertEquals(2, mergedDirect.sortOrder)
+        assertEquals(setOf(SourceOrigin.DIRECT), mergedDirect.origins)
+        assertEquals("直连同名", mergedDirect.name)
+        // 合并时既有条目（旧订阅归属）保留 subscriptionUrl
+        assertEquals("https://subs.example.com/old.json", mergedDirect.subscriptionUrl)
+        assertEquals("新增直播", live[3].name)
+        // 新增条目来自解析器（非服务器/手动），自带 sortOrder=0；合并时不强加来源
+        assertEquals(setOf(SourceOrigin.DIRECT), live[3].origins)
+        assertEquals("", live[3].subscriptionUrl)
+    }
+
+    @Test
+    fun addAndRefreshDirectSubscription_replacesSubscriptionLiveSourcesAndStripsDroppedShared() = runTest {
+        val support = createSupport()
+        val subscriptionUrl = "https://subs.example.com/list.json"
+        val serverUrl = "https://live.example/server.m3u"
+        val manualUrl = "https://live.example/manual.m3u"
+        val yUrl = "https://live.example/y.m3u"
+        val zUrl = "https://live.example/z.m3u"
+        support.preferences.setLiveSources(
+            listOf(
+                liveSource("服务器直播", serverUrl, setOf(SourceOrigin.SERVER_DEFAULT)),
+                liveSource("手动直播", manualUrl, setOf(SourceOrigin.MANUAL)),
+                liveSource("其他直连", "https://live.example/other.m3u", setOf(SourceOrigin.DIRECT))
+                    .copy(subscriptionUrl = "https://subs.example.com/other.json"),
+            ),
+        )
+        val directCms = FakeDirectCms()
+        directCms.fetchResult = ApiResult.Success(
+            DirectSourceList(
+                name = "订阅 A",
+                liveSources = listOf(
+                    liveSource("X 直连", serverUrl, setOf(SourceOrigin.DIRECT)),
+                    liveSource("M 直连", manualUrl, setOf(SourceOrigin.DIRECT)),
+                    liveSource("Y 直连", yUrl, setOf(SourceOrigin.DIRECT)),
+                ),
+            ),
+        )
+        val repository = support.repository(directCms) { _, _, _ -> FakeApi("", { null }, {}) }
+
+        val added = repository.addDirectSubscription("$subscriptionUrl/")
+        assertTrue(added is ApiResult.Success)
+        assertEquals(3, (added as ApiResult.Success).value.importedLive)
+        var live = support.preferences.liveSources.first()
+        assertEquals(
+            listOf(serverUrl, manualUrl, "https://live.example/other.m3u", yUrl),
+            live.map { it.url },
+        )
+        val x = live.first { it.url == serverUrl }
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT), x.origins)
+        assertEquals(subscriptionUrl, x.subscriptionUrl)
+        val m = live.first { it.url == manualUrl }
+        assertEquals(setOf(SourceOrigin.MANUAL, SourceOrigin.DIRECT), m.origins)
+        assertEquals(subscriptionUrl, m.subscriptionUrl)
+        val others = live.first { it.url == "https://live.example/other.m3u" }
+        assertEquals(setOf(SourceOrigin.DIRECT), others.origins)
+        assertEquals("https://subs.example.com/other.json", others.subscriptionUrl)
+        val addedY = live.first { it.url == yUrl }
+        assertEquals(setOf(SourceOrigin.DIRECT), addedY.origins)
+        assertEquals(subscriptionUrl, addedY.subscriptionUrl)
+
+        val yDisabled = addedY.copy(enabled = false)
+        support.preferences.setLiveSources(live.map { if (it.url == yUrl) yDisabled else it })
+
+        directCms.fetchResult = ApiResult.Success(
+            DirectSourceList(
+                name = "订阅 A",
+                liveSources = listOf(
+                    liveSource("Y 直连 新名", yUrl, setOf(SourceOrigin.DIRECT)),
+                    liveSource("Z 直连", zUrl, setOf(SourceOrigin.DIRECT)),
+                ),
+            ),
+        )
+        val refreshed = repository.refreshDirectSubscription(subscriptionUrl)
+        assertTrue(refreshed is ApiResult.Success)
+        assertEquals(2, (refreshed as ApiResult.Success).value.importedLive)
+
+        live = support.preferences.liveSources.first()
+        // 服务器、手动、其他订阅直连与新增 Y/Z 顺序；Y 原位替换（保留启停/顺序）
+        assertEquals(
+            listOf(serverUrl, manualUrl, "https://live.example/other.m3u", yUrl, zUrl),
+            live.map { it.url },
+        )
+        val xAfter = live.first { it.url == serverUrl }
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), xAfter.origins)
+        assertEquals("", xAfter.subscriptionUrl)
+        val mAfter = live.first { it.url == manualUrl }
+        assertEquals(setOf(SourceOrigin.MANUAL), mAfter.origins)
+        assertEquals("", mAfter.subscriptionUrl)
+        val othersAfter = live.first { it.url == "https://live.example/other.m3u" }
+        assertEquals(setOf(SourceOrigin.DIRECT), othersAfter.origins)
+        assertEquals("https://subs.example.com/other.json", othersAfter.subscriptionUrl)
+        val yAfter = live.first { it.url == yUrl }
+        assertEquals("Y 直连 新名", yAfter.name)
+        assertFalse(yAfter.enabled)
+        assertEquals(yDisabled.sortOrder, yAfter.sortOrder)
+        assertEquals(subscriptionUrl, yAfter.subscriptionUrl)
+        val z = live.first { it.url == zUrl }
+        assertEquals(subscriptionUrl, z.subscriptionUrl)
+        assertEquals(setOf(SourceOrigin.DIRECT), z.origins)
+    }
+
+    @Test
+    fun deleteDirectSubscription_removesSubscriptionLiveSourcesAndStripsSharedOrigins() = runTest {
+        val support = createSupport()
+        val subscriptionUrl = "https://subs.example.com/list.json"
+        val serverUrl = "https://live.example/server.m3u"
+        val manualUrl = "https://live.example/manual.m3u"
+        val onlyUrl = "https://live.example/only.m3u"
+        val otherUrl = "https://live.example/other.m3u"
+        support.preferences.setLiveSources(
+            listOf(
+                liveSource("服务器直播", serverUrl, setOf(SourceOrigin.SERVER_DEFAULT))
+                    .copy(subscriptionUrl = subscriptionUrl, origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT)),
+                liveSource("手动直播", manualUrl, setOf(SourceOrigin.MANUAL))
+                    .copy(subscriptionUrl = subscriptionUrl, origins = setOf(SourceOrigin.MANUAL, SourceOrigin.DIRECT)),
+                liveSource("仅订阅直播", onlyUrl, setOf(SourceOrigin.DIRECT)).copy(subscriptionUrl = subscriptionUrl),
+                liveSource("其他订阅直连", otherUrl, setOf(SourceOrigin.DIRECT))
+                    .copy(subscriptionUrl = "https://subs.example.com/other.json"),
+            ),
+        )
+        support.preferences.setDirectSubscriptions(listOf(DirectSubscription(subscriptionUrl, "订阅 A", 1L)))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        repository.deleteDirectSubscription("$subscriptionUrl/")
+
+        val live = support.preferences.liveSources.first()
+        assertEquals(listOf(serverUrl, manualUrl, otherUrl), live.map { it.url })
+        val server = live.first { it.url == serverUrl }
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), server.origins)
+        assertEquals("", server.subscriptionUrl)
+        val manual = live.first { it.url == manualUrl }
+        assertEquals(setOf(SourceOrigin.MANUAL), manual.origins)
+        assertEquals("", manual.subscriptionUrl)
+        val other = live.first { it.url == otherUrl }
+        assertEquals("https://subs.example.com/other.json", other.subscriptionUrl)
+        assertEquals(setOf(SourceOrigin.DIRECT), other.origins)
+    }
+
+    @Test
+    fun logout_keepsDirectLiveSourcesAndDropsServerLiveSources() = runTest {
+        val support = createSupport()
+        val serverLive = liveSource("服务器直播", "https://live.example/server.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        val manualLive = liveSource("手动直播", "https://live.example/manual.m3u")
+            .copy(origins = setOf(SourceOrigin.MANUAL))
+        val directLive = liveSource("直连直播", "https://live.example/direct.m3u")
+            .copy(origins = setOf(SourceOrigin.DIRECT), subscriptionUrl = "https://subs.example.com/list.json")
+        val sharedLive = liveSource("共享直播", "https://live.example/shared.m3u")
+            .copy(
+                origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT),
+                subscriptionUrl = "https://subs.example.com/list.json",
+                sortOrder = 3,
+            )
+        support.preferences.setLiveSources(listOf(serverLive, manualLive, directLive, sharedLive))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        repository.logout()
+
+        val remaining = support.preferences.liveSources.first()
+        assertEquals(listOf("直连直播", "共享直播"), remaining.map { it.name })
+        val direct = remaining.first { it.name == "直连直播" }
+        assertEquals(setOf(SourceOrigin.DIRECT), direct.origins)
+        assertEquals("https://subs.example.com/list.json", direct.subscriptionUrl)
+        val shared = remaining.first { it.name == "共享直播" }
+        assertEquals(setOf(SourceOrigin.DIRECT), shared.origins)
+        assertEquals(3, shared.sortOrder)
+    }
+
+    @Test
+    fun connect_switchingServer_resetsServerLiveSourcesButKeepsDirectLiveSources() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://old.example.com")
+        val oldServerLive = liveSource("旧服务器直播", "https://live.example/old-server.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        val manualLive = liveSource("手动直播", "https://live.example/manual.m3u")
+            .copy(origins = setOf(SourceOrigin.MANUAL))
+        val directLive = liveSource("直连直播", "https://live.example/direct.m3u")
+            .copy(
+                origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT),
+                subscriptionUrl = "https://subs.example.com/list.json",
+            )
+        support.preferences.setLiveSources(listOf(oldServerLive, manualLive, directLive))
+        val api = FakeApi("", { null }, {})
+        api.statusResults += ApiResult.Success(status(verified = false, passwordRequired = true))
+        api.statusResults += ApiResult.Success(status(verified = true, passwordRequired = true))
+        api.loginResult = ApiResult.Success(status(verified = true, passwordRequired = true))
+        val repository = support.repository { _, _, _ -> api }
+
+        val result = repository.connect("https://new.example.com", password = "secret")
+
+        assertTrue(result is ConnectResult.Connected)
+        // persistConnected(resetSources=true) 保留 DIRECT 直播源，随后的服务端刷新合并也不丢弃它们
+        val live = support.preferences.liveSources.first()
+        assertEquals(listOf("直连直播"), live.map { it.name })
+        assertEquals(setOf(SourceOrigin.DIRECT), live.single().origins)
+        assertEquals("https://subs.example.com/list.json", live.single().subscriptionUrl)
+    }
+
+    @Test
+    fun importDirectSources_summaryCarriesLiveCountAndSkipCounts() = runTest {
+        val support = createSupport()
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        val result = repository.importDirectSources(
+            """{"sources":[{"name":"点播 A","url":"https://direct.example.com/api.php/provide/vod"}],"liveSources":[
+                {"name":"央视直播","url":"https://live.example/cctv.m3u"},
+                {"name":"重复直播","url":"https://live.example/cctv.m3u"},
+                {"name":"坏直播","url":"ftp://live.example/bad.m3u"}
+            ]}""",
+        )
+
+        assertTrue(result is ApiResult.Success)
+        val summary = (result as ApiResult.Success).value
+        assertEquals(1, summary.imported)
+        assertEquals(1, summary.importedLive)
+        assertEquals(1, summary.duplicates)
+        assertEquals(1, summary.invalid)
+        assertEquals(0, summary.truncated)
+        assertNull(summary.subscriptionName)
+        assertNull(summary.subscriptionUrl)
+        assertEquals(
+            "已导入 1 个点播源、已导入 1 个直播源，跳过 1 个重复源，跳过 1 个无效地址。",
+            summary.summaryText(),
+        )
+    }
+
     private fun TestScope.createSupport(): Support {
         val dir = Files.createTempDirectory("libretv-repository").toFile()
         val preferencesStore = PreferenceDataStoreFactory.create(
@@ -1450,6 +1770,17 @@ class LibreTvRepositoryTest {
         url: String,
         origins: Set<SourceOrigin> = setOf(SourceOrigin.SERVER_DEFAULT),
     ): SourceConfig = SourceConfig(
+        id = UrlNormalizer.sourceId(url),
+        name = name,
+        url = url,
+        origins = origins,
+    )
+
+    private fun liveSource(
+        name: String,
+        url: String,
+        origins: Set<SourceOrigin> = setOf(SourceOrigin.MANUAL),
+    ): LiveSourceConfig = LiveSourceConfig(
         id = UrlNormalizer.sourceId(url),
         name = name,
         url = url,

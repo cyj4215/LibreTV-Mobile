@@ -115,6 +115,50 @@ class LocalDataTransferCodecTest {
     }
 
     @Test
+    fun codec_roundTripsDirectLiveSourceWithSubscriptionUrl() {
+        val directLive = LiveSourceConfig(
+            id = "direct-live-id",
+            key = "direct-live-id",
+            name = "直连直播",
+            url = "https://live.example/direct.m3u",
+            epg = "https://live.example/epg.xml",
+            enabled = false,
+            origins = setOf(SourceOrigin.DIRECT),
+            sortOrder = 1,
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+        val sharedLive = liveSource().copy(
+            origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT),
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+        val snapshot = snapshot().copy(liveSources = listOf(directLive, sharedLive))
+
+        val decoded = LocalDataTransferCodec.decode(LocalDataTransferCodec.encode(snapshot)).getOrThrow()
+
+        assertEquals(snapshot.liveSources, decoded.liveSources)
+        assertEquals(setOf(SourceOrigin.DIRECT), decoded.liveSources.first().origins)
+        assertEquals("https://subs.example.com/list.json", decoded.liveSources.first().subscriptionUrl)
+    }
+
+    @Test
+    fun codec_legacyLiveSourcesWithoutSubscriptionUrl_defaultsToEmpty() {
+        val encoded = org.json.JSONObject(LocalDataTransferCodec.encode(snapshot()))
+        val liveArray = encoded.getJSONArray("liveSources")
+        val legacyLive = liveArray.getJSONObject(0)
+            .apply { remove("subscriptionUrl"); put("origins", org.json.JSONArray().put("DIRECT")) }
+        liveArray.put(0, legacyLive)
+        // Guard: the field is actually absent in the legacy payload.
+        assertFalse(legacyLive.has("subscriptionUrl"))
+        val legacy = encoded.toString()
+
+        val decoded = LocalDataTransferCodec.decode(legacy).getOrThrow()
+
+        val live = decoded.liveSources.single()
+        assertEquals("", live.subscriptionUrl)
+        assertEquals(setOf(SourceOrigin.DIRECT), live.origins)
+    }
+
+    @Test
     fun decode_rejectsBlankInput() {
         assertTrue(LocalDataTransferCodec.decode("   ").isFailure)
     }

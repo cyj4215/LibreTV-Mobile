@@ -341,6 +341,8 @@ class LiveViewModelTest {
 
         override suspend fun deleteManualSource(id: String) = Unit
 
+        override suspend fun deleteDirectSource(id: String) = Unit
+
         override suspend fun setSourceEnabled(id: String, enabled: Boolean) = Unit
 
         override suspend fun loadCatalog(force: Boolean): ApiResult<LiveCatalog> {

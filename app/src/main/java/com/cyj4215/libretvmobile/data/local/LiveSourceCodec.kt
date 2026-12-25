@@ -59,6 +59,7 @@ object LiveSourceCodec {
         put("enabled", source.enabled)
         put("origins", JSONArray().apply { source.origins.forEach { put(it.name) } })
         put("sortOrder", source.sortOrder)
+        if (source.subscriptionUrl.isNotEmpty()) put("subscriptionUrl", source.subscriptionUrl)
     }
 
     private fun sourceFromJson(item: JSONObject): LiveSourceConfig? {
@@ -80,6 +81,7 @@ object LiveSourceCodec {
             enabled = item.optBoolean("enabled", true),
             origins = origins,
             sortOrder = item.optInt("sortOrder", 0),
+            subscriptionUrl = item.optString("subscriptionUrl").trim(),
         )
     }
 

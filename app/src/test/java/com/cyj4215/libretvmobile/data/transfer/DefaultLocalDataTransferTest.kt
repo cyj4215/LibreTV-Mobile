@@ -7,6 +7,7 @@ import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
 import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.HistoryActions
@@ -129,6 +130,80 @@ class DefaultLocalDataTransferTest {
 
         assertEquals(subscriptions, preferences.directSubscriptions.first())
         assertEquals(subscriptions, transfer.export().directSubscriptions)
+    }
+
+    @Test
+    fun importAndExport_roundTripsDirectLiveSourcesWithSubscriptionUrl() = runTest {
+        val preferences = preferences()
+        val transfer = DefaultLocalDataTransfer(
+            preferences = preferences,
+            history = MemoryHistory(emptyList()),
+            watchlist = MemoryWatchlist(emptyList()),
+        )
+        val directLive = LiveSourceConfig(
+            id = "direct-live",
+            key = "direct-live",
+            name = "直连直播",
+            url = "https://live.example/direct.m3u",
+            epg = "https://live.example/epg.xml",
+            enabled = false,
+            origins = setOf(SourceOrigin.DIRECT),
+            sortOrder = 1,
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+        val sharedLive = LiveSourceConfig(
+            id = "shared-live",
+            name = "共享直播",
+            url = "https://live.example/shared.m3u",
+            origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT),
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+        val sourceSnapshot = LocalDataSnapshot(
+            liveSources = listOf(directLive, sharedLive),
+            directSubscriptions = listOf(
+                DirectSubscription("https://subs.example.com/list.json", "订阅 A", 42L),
+            ),
+        )
+
+        // Export -> encode -> decode -> import.
+        preferences.setLiveSources(listOf(directLive, sharedLive))
+        preferences.setDirectSubscriptions(sourceSnapshot.directSubscriptions)
+        val exported = LocalDataTransferCodec.encode(transfer.export())
+        val imported = LocalDataTransferCodec.decode(exported).getOrThrow()
+        transfer.import(imported)
+
+        assertEquals(listOf(directLive, sharedLive), preferences.liveSources.first())
+        assertEquals(listOf(directLive, sharedLive), transfer.export().liveSources)
+
+        // Rollback to the previous live sources snapshot restores them exactly.
+        val previous = listOf(liveSource())
+        val rollback = LocalDataTransferCodec.decode(
+            LocalDataTransferCodec.encode(LocalDataSnapshot(liveSources = previous)),
+        ).getOrThrow()
+        transfer.import(rollback)
+        assertEquals(previous, preferences.liveSources.first())
+    }
+
+    @Test
+    fun import_legacyExportWithoutSubscriptionUrl_importsLiveSourcesWithEmptyUrl() = runTest {
+        val preferences = preferences()
+        val transfer = DefaultLocalDataTransfer(
+            preferences = preferences,
+            history = MemoryHistory(emptyList()),
+            watchlist = MemoryWatchlist(emptyList()),
+        )
+        // Old export: liveSources entries lack subscriptionUrl.
+        val legacy = """{"version":1,"sources":[],"liveSources":[{"id":"old","key":"old","name":"旧直播","url":"https://live.example/old.m3u","enabled":true,"origins":["DIRECT"],"sortOrder":0}],"history":[],"watchlist":[],"settings":{},"themeMode":"PAPER"}"""
+
+        val decoded = LocalDataTransferCodec.decode(legacy)
+        assertTrue(decoded.isSuccess)
+        transfer.import(decoded.getOrThrow())
+
+        val live = preferences.liveSources.first().single()
+        assertEquals("旧直播", live.name)
+        assertEquals("https://live.example/old.m3u", live.url)
+        assertEquals(setOf(SourceOrigin.DIRECT), live.origins)
+        assertEquals("", live.subscriptionUrl)
     }
 
     @Test

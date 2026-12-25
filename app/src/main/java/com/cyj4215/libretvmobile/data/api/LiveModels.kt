@@ -9,6 +9,7 @@ data class LiveSourceConfig(
     val enabled: Boolean = true,
     val origins: Set<SourceOrigin> = setOf(SourceOrigin.MANUAL),
     val sortOrder: Int = 0,
+    val subscriptionUrl: String = "",
 )
 
 data class LiveChannel(

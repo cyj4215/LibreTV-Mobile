@@ -262,6 +262,21 @@ class LiveSourcesViewModelTest {
             current.removeAll { it.id == id }
         }
 
+        override suspend fun deleteDirectSource(id: String) {
+            val index = current.indexOfFirst { it.id == id }
+            if (index < 0) return
+            val existing = current[index]
+            if (SourceOrigin.DIRECT !in existing.origins) return
+            if (existing.origins.size > 1) {
+                current[index] = existing.copy(
+                    origins = existing.origins - SourceOrigin.DIRECT,
+                    subscriptionUrl = "",
+                )
+            } else {
+                current.removeAt(index)
+            }
+        }
+
         override suspend fun setSourceEnabled(id: String, enabled: Boolean) {
             val index = current.indexOfFirst { it.id == id }
             if (index >= 0) current[index] = current[index].copy(enabled = enabled)

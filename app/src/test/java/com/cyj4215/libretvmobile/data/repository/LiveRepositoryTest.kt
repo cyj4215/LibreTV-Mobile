@@ -288,6 +288,107 @@ class LiveRepositoryTest {
         assertEquals(listOf(server), support.preferences.liveSources.first())
     }
 
+    @Test
+    fun refreshLiveSources_keepsDirectSourcesAlongsideServerAndManual() = runTest {
+        val support = support()
+        val manual = liveSource("manual", "https://live.example/manual.m3u")
+        val direct = liveSource("direct", "https://live.example/direct.m3u").copy(
+            origins = setOf(SourceOrigin.DIRECT),
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+        val directShared = liveSource("direct-shared", "https://live.example/shared.m3u").copy(
+            origins = setOf(SourceOrigin.DIRECT),
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+        val server = liveSource("server", "https://live.example/server.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.preferences.setLiveSources(listOf(manual, direct, directShared))
+        val api = FakeApi()
+        api.statusResult = ApiResult.Success(
+            AppStatus(
+                passwordRequired = true,
+                verified = true,
+                version = "2.24.3",
+                defaultSources = emptyList(),
+                defaultLiveSources = listOf(
+                    server,
+                    liveSource("server-shared", "https://live.example/shared.m3u")
+                        .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT)),
+                ),
+                defaultSubscriptions = emptyList(),
+            ),
+        )
+        val repository = support.repository(api)
+
+        val result = repository.refreshSourcesFromServer()
+
+        assertTrue(result is ApiResult.Success)
+        val merged = support.preferences.liveSources.first()
+        assertEquals(
+            listOf("https://live.example/server.m3u", "https://live.example/shared.m3u", manual.url, direct.url),
+            merged.map { it.url },
+        )
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), merged[0].origins)
+        // 服务端同 URL 条目保留 DIRECT 来源与订阅归属
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT), merged[1].origins)
+        assertEquals("https://subs.example.com/list.json", merged[1].subscriptionUrl)
+        assertEquals(setOf(SourceOrigin.MANUAL), merged[2].origins)
+        assertEquals(setOf(SourceOrigin.DIRECT), merged[3].origins)
+        assertEquals("https://subs.example.com/list.json", merged[3].subscriptionUrl)
+    }
+
+    @Test
+    fun deleteDirectSource_removesDirectOnlySource() = runTest {
+        val support = support()
+        val direct = liveSource("direct", "https://live.example/direct.m3u").copy(
+            origins = setOf(SourceOrigin.DIRECT),
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+        val manual = liveSource("manual", "https://live.example/manual.m3u")
+        support.preferences.setLiveSources(listOf(direct, manual))
+        val repository = support.repository(FakeApi())
+
+        repository.deleteDirectSource(direct.id)
+
+        assertEquals(listOf(manual), support.preferences.liveSources.first())
+    }
+
+    @Test
+    fun deleteDirectSource_onSharedEntryStripsOnlyDirectOriginAndClearsSubscriptionUrl() = runTest {
+        val support = support()
+        val shared = liveSource("shared", "https://live.example/shared.m3u").copy(
+            origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT),
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+        val other = liveSource("other", "https://live.example/other.m3u")
+            .copy(origins = setOf(SourceOrigin.SERVER_DEFAULT))
+        support.preferences.setLiveSources(listOf(shared, other))
+        val repository = support.repository(FakeApi())
+
+        repository.deleteDirectSource(shared.id)
+
+        val remaining = support.preferences.liveSources.first()
+        assertEquals(2, remaining.size)
+        val kept = remaining.first { it.id == shared.id }
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), kept.origins)
+        assertEquals("", kept.subscriptionUrl)
+        assertEquals(other, remaining.first { it.id == other.id })
+    }
+
+    @Test
+    fun deleteDirectSource_ignoresNonDirectSource() = runTest {
+        val support = support()
+        val manual = liveSource("manual", "https://live.example/manual.m3u")
+        support.preferences.setLiveSources(listOf(manual))
+        val repository = support.repository(FakeApi())
+
+        repository.deleteDirectSource(manual.id)
+        repository.deleteDirectSource("missing")
+
+        assertEquals(listOf(manual), support.preferences.liveSources.first())
+    }
+
     private suspend fun TestScope.support(): Support {
         val dir = createTempDir()
         val preferencesStore = PreferenceDataStoreFactory.create(

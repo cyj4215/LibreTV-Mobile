@@ -477,7 +477,7 @@ class SourcesViewModelTest {
         try {
             val repository = FakeSourcesRepository()
             repository.importResult = ApiResult.Success(
-                DirectImportSummary(imported = 2, duplicates = 1, liveIgnored = 1),
+                DirectImportSummary(imported = 2, importedLive = 1, duplicates = 1),
             )
             val viewModel = SourcesViewModel(repository)
             advanceUntilIdle()
@@ -489,7 +489,7 @@ class SourcesViewModelTest {
             assertNull(result)
             val state = viewModel.state.value as SourcesUiState.Success
             assertEquals(
-                "已导入 2 个点播源，跳过 1 个重复源、未导入 1 个直播源。",
+                "已导入 2 个点播源、已导入 1 个直播源，跳过 1 个重复源。",
                 state.directSummary,
             )
             assertFalse(state.directBusy)

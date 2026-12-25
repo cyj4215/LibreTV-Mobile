@@ -4,6 +4,7 @@ import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.AppStatus
 import com.cyj4215.libretvmobile.data.api.DiscoverCatalog
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
+import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.RecommendItem
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
 import com.cyj4215.libretvmobile.data.api.RecommendSource
@@ -604,6 +605,7 @@ class LibreTvRepository(
             }
         }
         persistSources(updated)
+        deleteDirectSubscriptionLiveSources(normalized)
         preferences.setDirectSubscriptions(
             preferences.directSubscriptions.first().filterNot { it.url == normalized },
         )
@@ -653,6 +655,7 @@ class LibreTvRepository(
             direct = existingOrdered + appended,
         )
         persistSources(merged)
+        persistDirectLiveSources(payload.liveSources, subscription)
         if (subscription != null) {
             val subscriptions = preferences.directSubscriptions.first()
                 .filterNot { it.url == subscription.url } + subscription
@@ -661,20 +664,78 @@ class LibreTvRepository(
         return DirectImportSummary(
             subscriptionName = subscription?.name,
             imported = payload.sources.size,
+            importedLive = payload.liveSources.size,
             duplicates = payload.duplicates,
             invalid = payload.invalid,
-            liveIgnored = payload.liveIgnored,
+            skippedByReason = payload.skippedByReason,
+            truncated = payload.truncated,
             subscriptionUrl = subscription?.url,
         )
     }
+
+    /**
+     * 落库直连直播源（规格 §6.4）：incoming 带订阅归属；同 URL 的既有条目原位替换（保留启停/顺序），
+     * 新增条目追加在末尾；该订阅名下不再出现的旧条目按共享来源剥离或移除；再经 LiveSourceMerger 与
+     * 服务端/手动来源合并。
+     */
+    private suspend fun persistDirectLiveSources(
+        incomingPayload: List<LiveSourceConfig>,
+        subscription: DirectSubscription?,
+    ) {
+        val subscriptionUrl = subscription?.url.orEmpty()
+        val incoming = incomingPayload.map { it.copy(subscriptionUrl = subscriptionUrl) }
+        val current = preferences.liveSources.first()
+        val remainingDirect = current.filter { source ->
+            SourceOrigin.DIRECT in source.origins &&
+                (subscription == null || source.subscriptionUrl != subscription.url)
+        }
+        val incomingByKey = incoming.associateBy(::canonicalLiveKey)
+        val existingOrdered = remainingDirect.map { existing ->
+            incomingByKey[canonicalLiveKey(existing)] ?: existing
+        }
+        val remainingKeys = remainingDirect.map(::canonicalLiveKey).toSet()
+        val appended = incoming.filterNot { canonicalLiveKey(it) in remainingKeys }
+        val merged = LiveSourceMerger.merge(
+            current = current,
+            serverDefaults = current.filter {
+                SourceOrigin.SERVER_DEFAULT in it.origins || SourceOrigin.SERVER_SUBSCRIPTION in it.origins
+            },
+            subscriptionSources = emptyList(),
+            manual = current.filter { SourceOrigin.MANUAL in it.origins },
+            direct = existingOrdered + appended,
+        )
+        preferences.setLiveSources(merged)
+    }
+
+    /** 删除订阅名下直播源：多来源只剥离 DIRECT 并清空归属，单来源整条移除。 */
+    private suspend fun deleteDirectSubscriptionLiveSources(normalizedUrl: String) {
+        val current = preferences.liveSources.first()
+        val updated = current.mapNotNull { source ->
+            if (source.subscriptionUrl != normalizedUrl) {
+                source
+            } else if (SourceOrigin.DIRECT !in source.origins) {
+                source.copy(subscriptionUrl = "")
+            } else if (source.origins.size > 1) {
+                source.copy(origins = source.origins - SourceOrigin.DIRECT, subscriptionUrl = "")
+            } else {
+                null
+            }
+        }
+        preferences.setLiveSources(updated)
+    }
+
+    private fun canonicalLiveKey(source: LiveSourceConfig): String =
+        UrlNormalizer.canonicalSourceUrl(source.url).getOrElse { source.url.trim() }
 
     override suspend fun logout() {
         val direct = preferences.sources.first()
             .filter { SourceOrigin.DIRECT in it.origins }
             .map { it.copy(origins = setOf(SourceOrigin.DIRECT)) }
+        val directLive = retainedDirectLiveSources(preferences.liveSources.first())
         sessionStore.clear()
         preferences.clearServerConfig()
         if (direct.isNotEmpty()) preferences.setSources(direct)
+        if (directLive.isNotEmpty()) preferences.setLiveSources(directLive)
         sourceHealthStore?.clear()
         cachedSources = direct
     }
@@ -706,9 +767,11 @@ class LibreTvRepository(
             val direct = preferences.sources.first()
                 .filter { SourceOrigin.DIRECT in it.origins }
                 .map { it.copy(origins = setOf(SourceOrigin.DIRECT)) }
+            val directLive = retainedDirectLiveSources(preferences.liveSources.first())
             preferences.setSources(emptyList())
             preferences.setLiveSources(emptyList())
             if (direct.isNotEmpty()) preferences.setSources(direct)
+            if (directLive.isNotEmpty()) preferences.setLiveSources(directLive)
         }
         preferences.setServerDiscoveryDefaults(
             ServerDiscoveryDefaults(
@@ -720,6 +783,12 @@ class LibreTvRepository(
         val api = apiFactory(baseUrl, { cookie }, { _ -> })
         refreshSourcesInternal(api, status)
     }
+
+    /** 登出/切换服务器时保留的直连直播源：origins 归一为 {DIRECT}，已有条目字段与顺序不变。 */
+    private fun retainedDirectLiveSources(current: List<LiveSourceConfig>): List<LiveSourceConfig> =
+        current
+            .filter { SourceOrigin.DIRECT in it.origins }
+            .map { it.copy(origins = setOf(SourceOrigin.DIRECT)) }
 
     private suspend fun refreshSourcesInternal(
         api: LibreTvApiClient,
@@ -735,6 +804,7 @@ class LibreTvRepository(
         val manual = current.filter { SourceOrigin.MANUAL in it.origins }
         val currentLive = preferences.liveSources.first()
         val manualLive = currentLive.filter { SourceOrigin.MANUAL in it.origins }
+        val directLive = currentLive.filter { SourceOrigin.DIRECT in it.origins }
         val subscriptionSources = mutableListOf<SourceConfig>()
         val subscriptionLiveSources = mutableListOf<com.cyj4215.libretvmobile.data.api.LiveSourceConfig>()
         var subscriptionFailures = 0
@@ -765,6 +835,7 @@ class LibreTvRepository(
             serverDefaults = status.defaultLiveSources,
             subscriptionSources = subscriptionLiveSources,
             manual = manualLive,
+            direct = directLive,
         )
         persistSources(merged)
         preferences.setLiveSources(mergedLive)

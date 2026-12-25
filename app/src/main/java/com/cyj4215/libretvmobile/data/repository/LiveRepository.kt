@@ -23,6 +23,7 @@ interface LiveRepository {
     suspend fun addManualSource(name: String, url: String, epg: String?)
     suspend fun updateManualSource(id: String, name: String, url: String, epg: String?)
     suspend fun deleteManualSource(id: String)
+    suspend fun deleteDirectSource(id: String)
     suspend fun setSourceEnabled(id: String, enabled: Boolean)
     suspend fun loadCatalog(force: Boolean = false): ApiResult<LiveCatalog>
     suspend fun loadEpg(source: LiveSourceConfig, channel: LiveChannel): ApiResult<LiveEpg>
@@ -61,6 +62,7 @@ class LiveRepositoryImpl(
 
         val current = preferences.liveSources.first()
         val manual = current.filter { SourceOrigin.MANUAL in it.origins }
+        val direct = current.filter { SourceOrigin.DIRECT in it.origins }
         val subscriptionSources = mutableListOf<LiveSourceConfig>()
         var failures = 0
         status.defaultSubscriptions
@@ -79,6 +81,7 @@ class LiveRepositoryImpl(
             serverDefaults = status.defaultLiveSources,
             subscriptionSources = subscriptionSources,
             manual = manual,
+            direct = direct,
         )
         preferences.setLiveSources(merged)
         return if (merged.isEmpty() && failures > 0) {
@@ -163,6 +166,25 @@ class LiveRepositoryImpl(
             if (existing.origins.size > 1) {
                 current.map {
                     if (it.id == id) it.copy(origins = it.origins - SourceOrigin.MANUAL) else it
+                }
+            } else {
+                current.filterNot { it.id == id }
+            },
+        )
+    }
+
+    override suspend fun deleteDirectSource(id: String) {
+        val current = preferences.liveSources.first()
+        val existing = current.firstOrNull { it.id == id } ?: return
+        if (SourceOrigin.DIRECT !in existing.origins) return
+        preferences.setLiveSources(
+            if (existing.origins.size > 1) {
+                current.map {
+                    if (it.id == id) {
+                        it.copy(origins = it.origins - SourceOrigin.DIRECT, subscriptionUrl = "")
+                    } else {
+                        it
+                    }
                 }
             } else {
                 current.filterNot { it.id == id }
