@@ -550,6 +550,28 @@ class SourcesViewModelTest {
     }
 
     @Test
+    fun importDirectJson_beforeInitialLoad_reportsStateChangedWithoutCallingRepository() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSourcesRepository()
+            val viewModel = SourcesViewModel(repository)
+            // The init load is still queued, so the ViewModel is in Loading (not Success).
+            assertTrue(viewModel.state.value is SourcesUiState.Loading)
+
+            var result: String? = null
+            viewModel.importDirectJson("""{"sources":[]}""") { result = it }
+            advanceUntilIdle()
+
+            assertEquals("页面状态已变化，请重试", result)
+            assertTrue(repository.importInputs.isEmpty())
+            assertTrue(viewModel.state.value is SourcesUiState.Success)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun importDirectJson_whileBusy_reportsInProgressAndIgnoresSecondCall() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

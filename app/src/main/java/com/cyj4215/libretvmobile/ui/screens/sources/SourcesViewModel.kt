@@ -199,7 +199,11 @@ class SourcesViewModel(
         onResult: (String?) -> Unit,
         call: suspend () -> ApiResult<DirectImportSummary>,
     ) {
-        val current = _state.value as? SourcesUiState.Success ?: return
+        val current = _state.value as? SourcesUiState.Success
+        if (current == null) {
+            onResult("页面状态已变化，请重试")
+            return
+        }
         if (current.directBusy) {
             onResult("正在处理中，请稍候")
             return
