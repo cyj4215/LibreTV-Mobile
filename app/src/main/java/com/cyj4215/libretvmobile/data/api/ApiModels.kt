@@ -4,6 +4,7 @@ enum class SourceOrigin {
     SERVER_DEFAULT,
     SERVER_SUBSCRIPTION,
     MANUAL,
+    DIRECT,
 }
 
 data class SubscriptionConfig(
@@ -21,6 +22,7 @@ data class SourceConfig(
     val enabled: Boolean = true,
     val origins: Set<SourceOrigin> = setOf(SourceOrigin.MANUAL),
     val sortOrder: Int = 0,
+    val subscriptionUrl: String = "",
 )
 
 data class AppStatus(
@@ -66,6 +68,7 @@ data class SearchFailure(
     val sourceKey: String = "",
     val sourceName: String,
     val message: String = "",
+    val timedOut: Boolean = false,
 )
 
 data class SearchResult(

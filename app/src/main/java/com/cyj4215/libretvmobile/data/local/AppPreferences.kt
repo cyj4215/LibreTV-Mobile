@@ -14,6 +14,7 @@ import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.LiveChannel
 import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.RecommendPreference
+import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -95,6 +96,10 @@ class AppPreferences internal constructor(
         preferences[Keys.SHOW_LIVE_TAB] ?: false
     }
 
+    val directSubscriptions: Flow<List<DirectSubscription>> = dataStore.safeData().map { preferences ->
+        DirectSubscriptionCodec.decode(preferences[Keys.DIRECT_SUBSCRIPTIONS].orEmpty())
+    }
+
     suspend fun setServerUrl(value: String) {
         dataStore.edit { it[Keys.SERVER_URL] = value.trim().trimEnd('/') }
     }
@@ -134,6 +139,10 @@ class AppPreferences internal constructor(
 
     suspend fun setLiveSources(value: List<LiveSourceConfig>) {
         dataStore.edit { it[Keys.LIVE_SOURCES] = LiveSourceCodec.encodeSources(value) }
+    }
+
+    suspend fun setDirectSubscriptions(value: List<DirectSubscription>) {
+        dataStore.edit { it[Keys.DIRECT_SUBSCRIPTIONS] = DirectSubscriptionCodec.encode(value) }
     }
 
     suspend fun setLiveFavorites(value: Set<String>) {
@@ -215,6 +224,7 @@ class AppPreferences internal constructor(
         val SERVER_URL = stringPreferencesKey("server_url")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SOURCES = stringPreferencesKey("sources")
+        val DIRECT_SUBSCRIPTIONS = stringPreferencesKey("direct_subscriptions")
         val RECOMMEND_PREFERENCE = stringPreferencesKey("recommend_preference")
         val SERVER_DISCOVERY_DEFAULTS = stringPreferencesKey("server_discovery_defaults")
         val LIVE_SOURCES = stringPreferencesKey("live_sources")
@@ -261,6 +271,7 @@ internal object SourceCodec {
             JSONArray().apply { origins.forEach { put(it.name) } },
         )
         put("sortOrder", sortOrder)
+        put("subscriptionUrl", subscriptionUrl)
     }
 
     fun JSONObject.toSourceConfig(): SourceConfig? {
@@ -283,6 +294,7 @@ internal object SourceCodec {
             enabled = optBoolean("enabled", true),
             origins = origins,
             sortOrder = optInt("sortOrder", 0),
+            subscriptionUrl = optString("subscriptionUrl"),
         )
     }
 }
