@@ -81,10 +81,9 @@ fun PaperFilterChips(
                     .clip(shape)
                     .selectable(
                         selected = selected,
-                        role = Role.Tab,
+                        role = Role.Checkbox,
                         onClick = { onSelect(index) },
-                    )
-                    .semantics { this.selected = selected },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(

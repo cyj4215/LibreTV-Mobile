@@ -19,10 +19,10 @@ import coil3.compose.AsyncImage
 @Composable
 fun FallbackAsyncImage(
     candidates: List<String>,
-    contentDescription: String,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    fallbackText: String = contentDescription.take(1),
+    fallbackText: String = contentDescription?.take(1).orEmpty(),
 ) {
     var index by remember(candidates) { mutableIntStateOf(0) }
     var exhausted by remember(candidates) { mutableStateOf(false) }

@@ -23,10 +23,10 @@ val LocalCoverImageConfig = compositionLocalOf { CoverImageConfig() }
 @Composable
 fun CoverImage(
     rawUrl: String,
-    contentDescription: String,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    fallbackText: String = contentDescription.trim().take(1),
+    fallbackText: String = contentDescription?.trim()?.take(1).orEmpty(),
 ) {
     val config = LocalCoverImageConfig.current
     val candidates = remember(config, rawUrl) {

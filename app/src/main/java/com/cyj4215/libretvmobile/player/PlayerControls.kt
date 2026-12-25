@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -239,6 +240,7 @@ fun PlayerControls(
                     if (state.durationMs > 0) onSeek((value * state.durationMs).toLong())
                     scrubbing = false
                 },
+                onScrubCanceled = { scrubbing = false },
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
@@ -371,6 +373,7 @@ private fun PlayerSeekBar(
     onScrubStart: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
+    onScrubCanceled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -382,6 +385,7 @@ private fun PlayerSeekBar(
     val currentOnScrubStart by rememberUpdatedState(onScrubStart)
     val currentOnScrub by rememberUpdatedState(onScrub)
     val currentOnScrubFinished by rememberUpdatedState(onScrubFinished)
+    val currentOnScrubCanceled by rememberUpdatedState(onScrubCanceled)
     val shownProgress = (dragFraction ?: progress).coerceIn(0f, 1f)
     val shownBuffered = buffered.coerceIn(0f, 1f).coerceAtLeast(shownProgress)
     val usableWidth = (widthPx - edgePaddingPx * 2f).coerceAtLeast(1f)
@@ -399,6 +403,8 @@ private fun PlayerSeekBar(
                         currentOnScrubFinished(target.coerceIn(0f, 1f))
                         true
                     }
+                } else {
+                    disabled()
                 }
             }
             .pointerInput(enabled, widthPx) {
@@ -430,9 +436,8 @@ private fun PlayerSeekBar(
                         currentOnScrubFinished(fraction)
                     },
                     onDragCancel = {
-                        val fraction = dragFraction ?: progress.coerceIn(0f, 1f)
                         dragFraction = null
-                        currentOnScrubFinished(fraction)
+                        currentOnScrubCanceled()
                     },
                     onHorizontalDrag = { change, _ ->
                         val fraction = fractionAt(change.position.x)
@@ -447,10 +452,9 @@ private fun PlayerSeekBar(
             val trackTop = centerY - trackHeightPx / 2f
             val corner = CornerRadius(trackHeightPx / 2f, trackHeightPx / 2f)
             val usable = (size.width - edgePaddingPx * 2f).coerceAtLeast(1f)
-            val startX = edgePaddingPx
             drawRoundRect(
                 color = Color.White.copy(alpha = 0.26f),
-                topLeft = Offset(startX, trackTop),
+                topLeft = Offset(edgePaddingPx, trackTop),
                 size = Size(usable, trackHeightPx),
                 cornerRadius = corner,
             )
@@ -458,7 +462,7 @@ private fun PlayerSeekBar(
             if (bufferedWidth > 0f) {
                 drawRoundRect(
                     color = Color.White.copy(alpha = 0.42f),
-                    topLeft = Offset(startX, trackTop),
+                    topLeft = Offset(edgePaddingPx, trackTop),
                     size = Size(bufferedWidth, trackHeightPx),
                     cornerRadius = corner,
                 )
@@ -467,7 +471,7 @@ private fun PlayerSeekBar(
             if (activeWidth > 0f) {
                 drawRoundRect(
                     color = Color.White,
-                    topLeft = Offset(startX, trackTop),
+                    topLeft = Offset(edgePaddingPx, trackTop),
                     size = Size(activeWidth, trackHeightPx),
                     cornerRadius = corner,
                 )
@@ -475,7 +479,7 @@ private fun PlayerSeekBar(
             drawCircle(
                 color = Color.White,
                 radius = thumbRadiusPx,
-                center = Offset(startX + activeWidth, centerY),
+                center = Offset(edgePaddingPx + activeWidth, centerY),
             )
         }
     }

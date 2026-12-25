@@ -80,7 +80,7 @@ fun DetailHero(
             ) {
                 CoverImage(
                     rawUrl = posterUrl,
-                    contentDescription = title,
+                    contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                     fallbackText = posterFallbackText,
