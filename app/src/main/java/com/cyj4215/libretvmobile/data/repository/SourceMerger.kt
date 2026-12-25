@@ -37,7 +37,7 @@ object SourceMerger {
                     subscriptionUrl = if (SourceOrigin.DIRECT in origins) {
                         existing?.subscriptionUrl.orEmpty().ifBlank { directByUrl[key]?.subscriptionUrl.orEmpty() }
                     } else {
-                        server.subscriptionUrl
+                        ""
                     },
                 )
             }
@@ -68,9 +68,13 @@ object SourceMerger {
                     enabled = existing?.enabled ?: source.enabled,
                     sortOrder = existing?.sortOrder ?: source.sortOrder,
                     origins = origins,
-                    subscriptionUrl = source.subscriptionUrl
-                        .ifBlank { directByUrl[key]?.subscriptionUrl.orEmpty() }
-                        .ifBlank { base.subscriptionUrl },
+                    subscriptionUrl = if (SourceOrigin.DIRECT in origins) {
+                        source.subscriptionUrl
+                            .ifBlank { directByUrl[key]?.subscriptionUrl.orEmpty() }
+                            .ifBlank { base.subscriptionUrl }
+                    } else {
+                        ""
+                    },
                 )
             }
 

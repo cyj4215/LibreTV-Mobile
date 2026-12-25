@@ -287,6 +287,67 @@ class SourceMergerTest {
     }
 
     @Test
+    fun mergeSources_sharedServerAndDirectDroppedDirect_clearsSubscriptionUrl() {
+        val url = "https://shared.example.com/api.php/provide/vod"
+        val current = source(
+            name = "共享源",
+            url = url,
+            origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT),
+        ).copy(
+            key = UrlNormalizer.sourceId(url),
+            subscriptionUrl = "https://subs.example.com/list.json",
+        )
+        val server = source(
+            name = "共享源",
+            url = url,
+            origins = setOf(SourceOrigin.SERVER_DEFAULT),
+        ).copy(key = "env_0")
+
+        val merged = SourceMerger.merge(
+            current = listOf(current),
+            serverDefaults = listOf(server),
+            subscriptionSources = emptyList(),
+            manual = emptyList(),
+            direct = emptyList(),
+        )
+
+        assertEquals(1, merged.size)
+        val item = merged.single()
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), item.origins)
+        assertFalse(SourceOrigin.DIRECT in item.origins)
+        assertEquals("", item.subscriptionUrl)
+    }
+
+    @Test
+    fun mergeSources_sharedManualAndDirectDroppedDirect_clearsSubscriptionUrl() {
+        val url = "https://both.example.com/api.php/provide/vod"
+        val current = source(
+            name = "手动直连",
+            url = url,
+            origins = setOf(SourceOrigin.MANUAL, SourceOrigin.DIRECT),
+        ).copy(subscriptionUrl = "https://subs.example.com/list.json")
+        val manual = source(
+            name = "手动直连",
+            url = url,
+            origins = setOf(SourceOrigin.MANUAL),
+        )
+
+        val merged = SourceMerger.merge(
+            current = listOf(current),
+            serverDefaults = emptyList(),
+            subscriptionSources = emptyList(),
+            manual = listOf(manual),
+            direct = emptyList(),
+        )
+
+        assertEquals(1, merged.size)
+        val item = merged.single()
+        assertEquals(setOf(SourceOrigin.MANUAL), item.origins)
+        assertFalse(SourceOrigin.DIRECT in item.origins)
+        assertEquals("", item.subscriptionUrl)
+    }
+
+    @Test
     fun mergeSources_directRefreshCanClearIsAdult() {
         val current = source(
             name = "直连源",

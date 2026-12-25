@@ -291,24 +291,25 @@ class LibreTvRepository(
         keyword: String,
         sources: List<SourceConfig>?,
     ): ApiResult<SearchResult> {
-        val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
         val targets = (sources ?: preferences.sources.first()).filter(SourceConfig::enabled)
         if (targets.isEmpty()) return ApiResult.ParseFailure("尚未配置可用片源")
         val directTargets = targets.filter { SourceOrigin.DIRECT in it.origins }
         val serverTargets = targets.filterNot { SourceOrigin.DIRECT in it.origins }
+        if (serverTargets.isEmpty()) {
+            return directCms.search(keyword, directTargets)
+        }
         return coroutineScope {
-            val serverDeferred = serverTargets.takeIf { it.isNotEmpty() }?.let { queryTargets ->
-                async { api.search(keyword, queryTargets).also { handleUnauthorized(it) } }
+            val serverDeferred = async {
+                val api = apiForSavedServer()
+                    ?: return@async ApiResult.NetworkFailure("尚未配置服务器")
+                api.search(keyword, serverTargets).also { handleUnauthorized(it) }
             }
             val directDeferred = directTargets.takeIf { it.isNotEmpty() }?.let {
                 async { directCms.search(keyword, directTargets) }
             }
-            val serverResult = serverDeferred?.await()
+            val serverResult = serverDeferred.await()
             val directResult = directDeferred?.await()
             when {
-                serverResult == null && directResult == null ->
-                    ApiResult.ParseFailure("尚未配置可用片源")
-                serverResult == null -> directResult!!
                 directResult == null -> serverResult
                 serverResult is ApiResult.HttpFailure && serverResult.code == 401 -> serverResult
                 else -> mergeSearchResults(serverResult, directResult, keyword)
@@ -549,37 +550,26 @@ class LibreTvRepository(
         val parsed = try {
             DirectSourceListParser.parse(text)
         } catch (error: IllegalArgumentException) {
+            val message = error.message.orEmpty()
+            if (message.startsWith(INVALID_JSON_PREFIX)) {
+                return ApiResult.ParseFailure("$INVALID_JSON_PREFIX（格式错误）")
+            }
             return ApiResult.ParseFailure(error.message ?: "配置格式不正确")
         }
         return ApiResult.Success(persistDirectImport(parsed, subscription = null))
     }
 
-    override suspend fun addDirectSubscription(url: String): ApiResult<DirectImportSummary> {
+    override suspend fun addDirectSubscription(url: String): ApiResult<DirectImportSummary> =
+        loadAndPersistDirectSubscription(url)
+
+    override suspend fun refreshDirectSubscription(url: String): ApiResult<DirectImportSummary> =
+        loadAndPersistDirectSubscription(url)
+
+    private suspend fun loadAndPersistDirectSubscription(url: String): ApiResult<DirectImportSummary> {
         val normalized = DirectSubscription.normalizeUrl(url)
         if (!normalized.startsWith("http://", true) && !normalized.startsWith("https://", true)) {
             return ApiResult.ParseFailure("无效的订阅地址")
         }
-        return when (val fetched = directCms.fetchSourceList(normalized)) {
-            is ApiResult.Success -> {
-                val existing = preferences.directSubscriptions.first().firstOrNull { it.url == normalized }
-                val name = fetched.value.name?.takeIf { it.isNotBlank() }
-                    ?: existing?.name?.takeIf { it.isNotBlank() }
-                    ?: hostOf(normalized)
-                ApiResult.Success(
-                    persistDirectImport(
-                        fetched.value,
-                        DirectSubscription(normalized, name, System.currentTimeMillis()),
-                    ),
-                )
-            }
-            is ApiResult.HttpFailure -> fetched
-            is ApiResult.NetworkFailure -> fetched
-            is ApiResult.ParseFailure -> fetched
-        }
-    }
-
-    override suspend fun refreshDirectSubscription(url: String): ApiResult<DirectImportSummary> {
-        val normalized = DirectSubscription.normalizeUrl(url)
         return when (val fetched = directCms.fetchSourceList(normalized)) {
             is ApiResult.Success -> {
                 val existing = preferences.directSubscriptions.first().firstOrNull { it.url == normalized }
@@ -605,6 +595,8 @@ class LibreTvRepository(
         val updated = cachedSources.mapNotNull { source ->
             if (source.subscriptionUrl != normalized) {
                 source
+            } else if (SourceOrigin.DIRECT !in source.origins) {
+                source.copy(subscriptionUrl = "")
             } else if (source.origins.size > 1) {
                 source.copy(origins = source.origins - SourceOrigin.DIRECT, subscriptionUrl = "")
             } else {
@@ -645,6 +637,12 @@ class LibreTvRepository(
             SourceOrigin.DIRECT in source.origins &&
                 (subscription == null || source.subscriptionUrl != subscription.url)
         }
+        val incomingByKey = incoming.associateBy(::canonicalKey)
+        val existingOrdered = remainingDirect.map { existing ->
+            incomingByKey[canonicalKey(existing)] ?: existing
+        }
+        val remainingKeys = remainingDirect.map(::canonicalKey).toSet()
+        val appended = incoming.filterNot { canonicalKey(it) in remainingKeys }
         val merged = SourceMerger.merge(
             current = current,
             serverDefaults = current.filter {
@@ -652,7 +650,7 @@ class LibreTvRepository(
             },
             subscriptionSources = emptyList(),
             manual = current.filter { SourceOrigin.MANUAL in it.origins },
-            direct = incoming + remainingDirect,
+            direct = existingOrdered + appended,
         )
         persistSources(merged)
         if (subscription != null) {
@@ -810,6 +808,9 @@ class LibreTvRepository(
         onSessionExpired()
     }
 
+    private fun canonicalKey(source: SourceConfig): String =
+        UrlNormalizer.canonicalSourceUrl(source.url).getOrElse { source.url.trim() }
+
     private fun hostOf(url: String): String =
         runCatching { URI(url).host.orEmpty() }.getOrDefault(url)
 
@@ -825,6 +826,7 @@ class LibreTvRepository(
 
     private companion object {
         const val SOURCE_TEST_KEYWORD = "1"
+        const val INVALID_JSON_PREFIX = "配置不是有效的 JSON"
     }
 
 }
