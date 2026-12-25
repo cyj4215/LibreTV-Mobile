@@ -12,6 +12,7 @@ import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.direct.DirectSubscription
+import com.cyj4215.libretvmobile.data.direct.RecommendedDirectSubscriptions
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import org.junit.Assert.assertEquals
@@ -364,6 +365,110 @@ class SourcesScreenTest {
             .lastIndex
             .let { last -> composeRule.onAllNodesWithText("添加")[last].performClick() }
         assertEquals("https://subs.example.com/list.json", capturedUrl)
+    }
+
+    @Test
+    fun recommendedSection_showsHeaderDisclaimerAndTwoEntries() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(state = SourcesUiState.Success(sources = emptyList()))
+            }
+        }
+        composeRule.onAllNodesWithText("推荐订阅").fetchSemanticsNodes().let { nodes ->
+            assertEquals(1, nodes.size)
+        }
+        composeRule.onNodeWithText("推荐订阅").assertIsDisplayed()
+        composeRule.onNodeWithText("由第三方社区维护，与 LibreTV Mobile 无关；可用性随时间变化。").assertIsDisplayed()
+        assertEquals(2, RecommendedDirectSubscriptions.entries.size)
+        RecommendedDirectSubscriptions.entries.forEach { entry ->
+            composeRule.onNodeWithText(entry.name).assertIsDisplayed()
+            composeRule.onNodeWithText(entry.note).assertIsDisplayed()
+        }
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("添加订阅").fetchSemanticsNodes().size,
+        )
+    }
+
+    @Test
+    fun recommendedSection_clickAddInvokesCallbackWithEntryUrl() {
+        var addedUrl: String? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(
+                    state = SourcesUiState.Success(sources = emptyList()),
+                    onAddRecommendedSubscription = { addedUrl = it },
+                )
+            }
+        }
+        val entry = RecommendedDirectSubscriptions.entries.last()
+        composeRule.onNodeWithText(entry.name).assertIsDisplayed()
+        assertEquals(null, addedUrl)
+        val addButtons = composeRule.onAllNodesWithText("添加订阅")
+        assertEquals(2, addButtons.fetchSemanticsNodes().size)
+        addButtons[1].performClick()
+        assertEquals(entry.url, addedUrl)
+    }
+
+    @Test
+    fun recommendedSection_alreadyAdded_showsAddedDisabled() {
+        val existing = RecommendedDirectSubscriptions.entries.first()
+        val subscription = DirectSubscription(url = existing.url + "/", name = "已添加订阅")
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(
+                    state = SourcesUiState.Success(
+                        sources = emptyList(),
+                        directSubscriptions = listOf(subscription),
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("已添加").assertIsDisplayed().assertIsNotEnabled()
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithText("添加订阅").fetchSemanticsNodes().size,
+        )
+    }
+
+    @Test
+    fun recommendedSection_busy_disablesAndShowsProcessing() {
+        val subscription = DirectSubscription(
+            url = "https://subs.example.com/list.json",
+            name = "演示订阅",
+        )
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(
+                    state = SourcesUiState.Success(
+                        sources = emptyList(),
+                        directSubscriptions = listOf(subscription),
+                        directBusy = true,
+                    ),
+                )
+            }
+        }
+        val processing = composeRule.onAllNodesWithText("处理中…")
+        val count = processing.fetchSemanticsNodes().size
+        // 导入配置 + 2 条推荐订阅（订阅行按钮为「刷新」，不显示「处理中…」）。
+        assertEquals(3, count)
+        for (i in 0 until count) {
+            processing[i].assertIsNotEnabled()
+        }
+        composeRule.onNodeWithText("已添加").assertDoesNotExist()
+        composeRule.onNodeWithText("添加订阅").assertDoesNotExist()
+    }
+
+    @Test
+    fun importDialog_showsClipboardPasteButton() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(state = SourcesUiState.Success(sources = emptyList()))
+            }
+        }
+        composeRule.onNodeWithText("导入配置").performClick()
+        composeRule.onNodeWithText("导入直连片源").assertIsDisplayed()
+        composeRule.onNodeWithText("从剪贴板粘贴").assertIsDisplayed()
     }
 
     private fun source(

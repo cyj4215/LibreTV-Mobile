@@ -1,5 +1,6 @@
 package com.cyj4215.libretvmobile.ui.screens.sources
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,12 +20,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -38,7 +41,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cyj4215.libretvmobile.data.api.LiveSourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.direct.DirectClipboardClassifier
+import com.cyj4215.libretvmobile.data.direct.DirectClipboardContent
 import com.cyj4215.libretvmobile.data.direct.DirectSubscription
+import com.cyj4215.libretvmobile.data.direct.RecommendedDirectSubscriptions
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.repository.LiveRepository
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
@@ -84,6 +90,7 @@ fun SourcesRoute(
         onRefreshDirectSubscription = viewModel::refreshDirectSubscription,
         onDeleteDirectSubscription = viewModel::deleteDirectSubscription,
         onDeleteDirectSource = viewModel::deleteDirectSource,
+        onAddRecommendedSubscription = { url -> viewModel.addDirectSubscription(url) },
     )
 }
 
@@ -103,6 +110,7 @@ fun SourcesScreen(
     onRefreshDirectSubscription: (String) -> Unit = {},
     onDeleteDirectSubscription: (String) -> Unit = {},
     onDeleteDirectSource: (String) -> Unit = {},
+    onAddRecommendedSubscription: (String) -> Unit = {},
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<SourceConfig?>(null) }
@@ -179,6 +187,7 @@ fun SourcesScreen(
                             onImportClick = { showImportDialog = true },
                             onRefreshSubscription = onRefreshDirectSubscription,
                             onDeleteSubscription = { deleteSubscriptionTarget = it },
+                            onAddRecommendedSubscription = onAddRecommendedSubscription,
                         )
                     }
                     items(directSources, key = { "direct-${it.id}" }) { source ->
@@ -414,6 +423,7 @@ private fun DirectHeaderCard(
     onImportClick: () -> Unit,
     onRefreshSubscription: (String) -> Unit,
     onDeleteSubscription: (DirectSubscription) -> Unit,
+    onAddRecommendedSubscription: (String) -> Unit,
 ) {
     PaperCard(contentPadding = PaddingValues(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -444,6 +454,14 @@ private fun DirectHeaderCard(
             TextButton(onClick = onImportClick, enabled = !busy) {
                 Text(if (busy) "处理中…" else "导入配置")
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            RecommendedSubscriptionsSection(
+                addedUrls = remember(subscriptions) {
+                    subscriptions.map { DirectSubscription.normalizeUrl(it.url) }.toSet()
+                },
+                busy = busy,
+                onAddRecommendedSubscription = onAddRecommendedSubscription,
+            )
             if (subscriptions.isEmpty() && directSources.isEmpty()) {
                 Text(
                     text = "还没有直连片源。粘贴 LibreTV / TVBOX / 接口目录 JSON，或添加订阅链接导入。",
@@ -499,6 +517,62 @@ private fun DirectHeaderCard(
 }
 
 @Composable
+private fun RecommendedSubscriptionsSection(
+    addedUrls: Set<String>,
+    busy: Boolean,
+    onAddRecommendedSubscription: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "推荐订阅",
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = "由第三方社区维护，与 LibreTV Mobile 无关；可用性随时间变化。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        RecommendedDirectSubscriptions.entries.forEach { entry ->
+            key(entry.id) {
+                val added = DirectSubscription.normalizeUrl(entry.url) in addedUrls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = entry.name,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = entry.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(
+                        onClick = { onAddRecommendedSubscription(entry.url) },
+                        enabled = !busy && !added,
+                    ) {
+                        Text(
+                            when {
+                                busy -> "处理中…"
+                                added -> "已添加"
+                                else -> "添加订阅"
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DirectImportDialog(
     onDismiss: () -> Unit,
     onImportJson: (String, (String?) -> Unit) -> Unit,
@@ -509,6 +583,7 @@ private fun DirectImportDialog(
     var urlText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Dialog(onDismissRequest = { if (!submitting) onDismiss() }) {
         PaperCard(contentPadding = PaddingValues(18.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -523,6 +598,36 @@ private fun DirectImportDialog(
                         }
                     },
                 )
+                TextButton(
+                    onClick = {
+                        val raw = runCatching {
+                            val manager = context.getSystemService(ClipboardManager::class.java)
+                            manager?.primaryClip
+                                ?.takeIf { it.itemCount > 0 }
+                                ?.getItemAt(0)
+                                ?.coerceToText(context)
+                                ?.toString()
+                        }.getOrNull()
+                        if (raw.isNullOrBlank()) {
+                            error = "剪贴板没有可粘贴的内容"
+                        } else {
+                            when (val content = DirectClipboardClassifier.classify(raw)) {
+                                is DirectClipboardContent.SubscriptionUrl -> {
+                                    mode = 1
+                                    urlText = content.url
+                                    error = null
+                                }
+                                is DirectClipboardContent.ConfigJson -> {
+                                    mode = 0
+                                    jsonText = content.json
+                                    error = null
+                                }
+                                null -> error = "剪贴板内容不是订阅链接或配置 JSON"
+                            }
+                        }
+                    },
+                    enabled = !submitting,
+                ) { Text("从剪贴板粘贴") }
                 if (mode == 0) {
                     OutlinedTextField(
                         value = jsonText,
