@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
+import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import org.junit.Assert.assertEquals
@@ -217,6 +218,98 @@ class SourcesScreenTest {
         composeRule.onNodeWithText("导入").performClick()
         composeRule.onNodeWithText("订阅内容格式不正确（缺少 sources 数组）").assertIsDisplayed()
         assertEquals("{\"sources\":[]}", capturedText)
+    }
+
+    @Test
+    fun mergedManualDirectSource_hidesEditAndExplainsSharedDelete() {
+        val merged = SourceConfig(
+            id = "merged-1",
+            key = "merged-1",
+            name = "合并源",
+            url = "https://merged.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.MANUAL, SourceOrigin.DIRECT),
+        )
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(state = SourcesUiState.Success(sources = listOf(merged)))
+            }
+        }
+        assertEquals(0, composeRule.onAllNodesWithText("编辑").fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.onNodeWithText("将移除「合并源」的直连来源，不影响其他来源与服务端片源。").assertIsDisplayed()
+    }
+
+    @Test
+    fun subscriptionHeader_showsMetaInvokesRefreshAndDelete() {
+        val url = "https://subs.example.com/list.json"
+        val subscription = DirectSubscription(url = url, name = "演示订阅", lastSyncedAt = 0L)
+        val direct = SourceConfig(
+            id = "direct-sub",
+            key = "direct-sub",
+            name = "订阅源",
+            url = "https://cms.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.DIRECT),
+            subscriptionUrl = url,
+        )
+        var refreshed: String? = null
+        var deletedSubscription: String? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(
+                    state = SourcesUiState.Success(
+                        sources = listOf(direct),
+                        directSubscriptions = listOf(subscription),
+                    ),
+                    onRefreshDirectSubscription = { refreshed = it },
+                    onDeleteDirectSubscription = { deletedSubscription = it },
+                )
+            }
+        }
+        composeRule.onNodeWithText("演示订阅").assertIsDisplayed()
+        composeRule.onNodeWithText("直连 · 订阅").assertIsDisplayed()
+        composeRule.onNodeWithText("subs.example.com · 点播 1 个 · 尚未同步").assertIsDisplayed()
+        composeRule.onAllNodesWithText("刷新")
+            .fetchSemanticsNodes()
+            .lastIndex
+            .let { last -> composeRule.onAllNodesWithText("刷新")[last].performClick() }
+        assertEquals(url, refreshed)
+        composeRule.onAllNodesWithText("删除")[0].performClick()
+        composeRule.onNodeWithText("删除直连订阅").assertIsDisplayed()
+        composeRule.onAllNodesWithText("删除")
+            .fetchSemanticsNodes()
+            .lastIndex
+            .let { last -> composeRule.onAllNodesWithText("删除")[last].performClick() }
+        assertEquals(url, deletedSubscription)
+    }
+
+    @Test
+    fun importDialog_subscriptionModeValidatesAndSubmitsUrl() {
+        var capturedUrl: String? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                SourcesScreen(
+                    state = SourcesUiState.Success(sources = emptyList()),
+                    onAddDirectSubscription = { url, onResult ->
+                        capturedUrl = url
+                        onResult(null)
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithText("导入配置").performClick()
+        composeRule.onNodeWithText("订阅链接").performClick()
+        composeRule.onAllNodesWithText("添加")
+            .fetchSemanticsNodes()
+            .lastIndex
+            .let { last -> composeRule.onAllNodesWithText("添加")[last].performClick() }
+        composeRule.onNodeWithText("请输入订阅链接").assertIsDisplayed()
+        composeRule.onNodeWithTag("direct-url-input")
+            .performTextInput("https://subs.example.com/list.json")
+        composeRule.onAllNodesWithText("添加")
+            .fetchSemanticsNodes()
+            .lastIndex
+            .let { last -> composeRule.onAllNodesWithText("添加")[last].performClick() }
+        assertEquals("https://subs.example.com/list.json", capturedUrl)
     }
 
     private fun source(

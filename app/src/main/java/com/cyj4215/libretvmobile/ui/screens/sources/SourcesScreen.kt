@@ -245,10 +245,11 @@ fun SourcesScreen(
         val isDirect = SourceOrigin.DIRECT in target.origins
         ConfirmDialog(
             title = "删除片源",
-            message = if (isDirect) {
-                "将从本机移除「${target.name}」，不影响服务端片源。"
-            } else {
-                "将从本机移除「${target.name}」。服务端下发的配置不会被删除。"
+            message = when {
+                isDirect && target.origins.size > 1 ->
+                    "将移除「${target.name}」的直连来源，不影响其他来源与服务端片源。"
+                isDirect -> "将从本机移除「${target.name}」，不影响服务端片源。"
+                else -> "将从本机移除「${target.name}」。服务端下发的配置不会被删除。"
             },
             confirmLabel = "删除",
             onConfirm = {
@@ -297,6 +298,7 @@ private fun SourceRow(
     onDelete: () -> Unit,
 ) {
     val isManual = SourceOrigin.MANUAL in source.origins
+    val isDirect = SourceOrigin.DIRECT in source.origins
     val healthLabel = sourceHealthLabel(health)
     PaperCard(contentPadding = PaddingValues(14.dp)) {
         Column(
@@ -331,7 +333,7 @@ private fun SourceRow(
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        PaperBadge(text = provenanceLabel(source.origins))
+                        PaperBadge(text = provenanceLabel(source.origins, source.subscriptionUrl))
                     }
                     Text(
                         text = hostOf(source.url),
@@ -387,10 +389,10 @@ private fun SourceRow(
                 ) {
                     Text(if (testing) "测试中…" else "测试")
                 }
-                if (isManual) {
+                if (isManual && !isDirect) {
                     TextButton(onClick = onEdit) { Text("编辑") }
                     TextButton(onClick = onDelete) { Text("删除") }
-                } else if (SourceOrigin.DIRECT in source.origins) {
+                } else if (isDirect) {
                     TextButton(onClick = onDelete) { Text("删除") }
                 }
             }
@@ -655,9 +657,13 @@ internal const val SOURCE_HEALTH_FAILURE_THRESHOLD = 3
 
 private fun hostOf(url: String): String = runCatching { URI(url).host.orEmpty() }.getOrDefault(url)
 
-private fun provenanceLabel(origins: Set<SourceOrigin>): String = buildList {
+private fun provenanceLabel(
+    origins: Set<SourceOrigin>,
+    subscriptionUrl: String = "",
+): String = buildList {
     if (SourceOrigin.SERVER_DEFAULT in origins) add("服务端")
     if (SourceOrigin.SERVER_SUBSCRIPTION in origins) add("订阅")
     if (SourceOrigin.MANUAL in origins) add("手动")
     if (SourceOrigin.DIRECT in origins) add("直连")
-}.joinToString(" · ").ifEmpty { "未知来源" }
+    if (SourceOrigin.DIRECT in origins && subscriptionUrl.isNotBlank()) add("订阅")
+}.distinct().joinToString(" · ").ifEmpty { "未知来源" }
