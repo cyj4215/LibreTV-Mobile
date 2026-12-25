@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
+import com.cyj4215.libretvmobile.data.direct.DirectImportSummary
+import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
 import kotlinx.coroutines.CancellationException
@@ -22,6 +24,9 @@ sealed interface SourcesUiState {
         // remaining queue of a "test all" run.
         val testingIds: Set<String> = emptySet(),
         val testingAll: Boolean = false,
+        val directSubscriptions: List<DirectSubscription> = emptyList(),
+        val directBusy: Boolean = false,
+        val directSummary: String? = null,
     ) : SourcesUiState
     data class Error(val message: String) : SourcesUiState
 }
@@ -153,6 +158,84 @@ class SourcesViewModel(
         }
     }
 
+    fun importDirectJson(text: String, onResult: (String?) -> Unit = {}) {
+        if (text.isBlank()) {
+            onResult("请粘贴 LibreTV 源配置 JSON")
+            return
+        }
+        launchDirectAction(onResult) { repository.importDirectSources(text) }
+    }
+
+    fun addDirectSubscription(url: String, onResult: (String?) -> Unit = {}) {
+        if (url.isBlank()) {
+            onResult("请输入订阅链接")
+            return
+        }
+        launchDirectAction(onResult) { repository.addDirectSubscription(url) }
+    }
+
+    fun refreshDirectSubscription(url: String) {
+        launchDirectAction({}) { repository.refreshDirectSubscription(url) }
+    }
+
+    fun deleteDirectSubscription(url: String) {
+        val current = _state.value as? SourcesUiState.Success ?: return
+        if (current.directBusy) return
+        viewModelScope.launch {
+            _state.value = current.copy(directBusy = true)
+            repository.deleteDirectSubscription(url)
+            loadCurrent()
+        }
+    }
+
+    fun deleteDirectSource(id: String) {
+        viewModelScope.launch {
+            repository.deleteDirectSource(id)
+            loadCurrent()
+        }
+    }
+
+    private fun launchDirectAction(
+        onResult: (String?) -> Unit,
+        call: suspend () -> ApiResult<DirectImportSummary>,
+    ) {
+        val current = _state.value as? SourcesUiState.Success ?: return
+        if (current.directBusy) {
+            onResult("正在处理中，请稍候")
+            return
+        }
+        _state.value = current.copy(directBusy = true, warning = null)
+        viewModelScope.launch {
+            try {
+                when (val result = call()) {
+                    is ApiResult.Success -> {
+                        val summaryText = summaryText(result.value)
+                        loadCurrent(directSummary = summaryText)
+                        onResult(null)
+                    }
+                    else -> {
+                        val message = result.message()
+                        loadCurrent(warning = message)
+                        onResult(message)
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val message = error.message ?: "操作失败"
+                loadCurrent(warning = message)
+                onResult(message)
+            }
+        }
+    }
+
+    private fun summaryText(summary: DirectImportSummary): String {
+        val prefix = summary.subscriptionName?.takeIf { it.isNotBlank() }
+            ?.let { "订阅「$it」：" }
+            .orEmpty()
+        return prefix + summary.summaryText()
+    }
+
     private fun showWarning(message: String) {
         val current = _state.value as? SourcesUiState.Success ?: return
         _state.value = current.copy(warning = message)
@@ -162,6 +245,7 @@ class SourcesViewModel(
         warning: String? = null,
         completedTestId: String? = null,
         testingAll: Boolean? = null,
+        directSummary: String? = null,
     ) {
         val current = _state.value as? SourcesUiState.Success
         val pendingTests = current
@@ -174,6 +258,9 @@ class SourcesViewModel(
             healthBySourceId = repository.health(),
             testingIds = pendingTests,
             testingAll = testingAll ?: current?.testingAll ?: false,
+            directSubscriptions = repository.currentDirectSubscriptions(),
+            directBusy = false,
+            directSummary = directSummary,
         )
     }
 

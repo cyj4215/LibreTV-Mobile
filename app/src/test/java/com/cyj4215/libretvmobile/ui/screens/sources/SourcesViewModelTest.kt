@@ -470,6 +470,337 @@ class SourcesViewModelTest {
         }
     }
 
+    @Test
+    fun importDirectJson_success_setsSummaryAndClearsBusy() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSourcesRepository()
+            repository.importResult = ApiResult.Success(
+                DirectImportSummary(imported = 2, duplicates = 1, liveIgnored = 1),
+            )
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            var result: String? = "not-called"
+            viewModel.importDirectJson("""{"sources":[]}""") { result = it }
+            advanceUntilIdle()
+
+            assertNull(result)
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertEquals(
+                "已导入 2 个点播源，跳过 1 个重复源、未导入 1 个直播源。",
+                state.directSummary,
+            )
+            assertFalse(state.directBusy)
+            assertNull(state.warning)
+            assertEquals(listOf("""{"sources":[]}"""), repository.importInputs)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun importDirectJson_failure_reportsInlineErrorAndKeepsSources() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val existing = source("已有源", "https://server.example.com/api.php/provide/vod")
+            val repository = FakeSourcesRepository(initial = listOf(existing))
+            repository.importResult = ApiResult.ParseFailure("订阅内容格式不正确（缺少 sources 数组）")
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            var result: String? = null
+            viewModel.importDirectJson("{}") { result = it }
+            advanceUntilIdle()
+
+            assertEquals("订阅内容格式不正确（缺少 sources 数组）", result)
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertFalse(state.directBusy)
+            assertNull(state.directSummary)
+            assertEquals("订阅内容格式不正确（缺少 sources 数组）", state.warning)
+            assertEquals(listOf("已有源"), state.sources.map { it.name })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun importDirectJson_blankInput_reportsInlineErrorWithoutCallingRepository() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSourcesRepository()
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            var result: String? = null
+            viewModel.importDirectJson("   ") { result = it }
+            advanceUntilIdle()
+
+            assertEquals("请粘贴 LibreTV 源配置 JSON", result)
+            assertTrue(repository.importInputs.isEmpty())
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertFalse(state.directBusy)
+            assertNull(state.warning)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun importDirectJson_whileBusy_reportsInProgressAndIgnoresSecondCall() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSourcesRepository()
+            repository.importResult = ApiResult.Success(DirectImportSummary(imported = 1))
+            val gate = CompletableDeferred<Unit>()
+            repository.directGate = gate
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            var firstResult: String? = "not-called"
+            viewModel.importDirectJson("""{"sources":[]}""") { firstResult = it }
+            advanceUntilIdle()
+            assertTrue((viewModel.state.value as SourcesUiState.Success).directBusy)
+
+            var secondResult: String? = null
+            viewModel.importDirectJson("""{"sources":[]}""") { secondResult = it }
+            advanceUntilIdle()
+
+            assertEquals("正在处理中，请稍候", secondResult)
+            assertEquals(1, repository.importInputs.size)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertNull(firstResult)
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertFalse(state.directBusy)
+            assertEquals("已导入 1 个点播源。", state.directSummary)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun addDirectSubscription_blankUrl_reportsInlineErrorWithoutCallingRepository() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repository = FakeSourcesRepository()
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            var result: String? = null
+            viewModel.addDirectSubscription(" ") { result = it }
+            advanceUntilIdle()
+
+            assertEquals("请输入订阅链接", result)
+            assertTrue(repository.addedSubscriptionUrls.isEmpty())
+            assertFalse((viewModel.state.value as SourcesUiState.Success).directBusy)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun addDirectSubscription_success_listsSubscriptionAndPrefixesName() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val url = "https://subs.example.com/list.json"
+            val subscription = DirectSubscription(url, "测试订阅", 42L)
+            val subscriptionSource = source(
+                "订阅源",
+                "https://direct.example.com/api.php/provide/vod",
+                setOf(SourceOrigin.DIRECT),
+            ).copy(subscriptionUrl = url)
+            val repository = FakeSourcesRepository()
+            repository.addDirectSubscriptionResult = ApiResult.Success(
+                DirectImportSummary(
+                    subscriptionName = "测试订阅",
+                    imported = 1,
+                    duplicates = 0,
+                    subscriptionUrl = url,
+                ),
+            )
+            repository.subscriptionToRecord = subscription
+            repository.directSourcesForSubscription = listOf(subscriptionSource)
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            var result: String? = "not-called"
+            viewModel.addDirectSubscription(url) { result = it }
+            advanceUntilIdle()
+
+            assertNull(result)
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertEquals(listOf(url), repository.addedSubscriptionUrls)
+            assertEquals(listOf(subscription), state.directSubscriptions)
+            assertEquals(listOf("订阅源"), state.sources.map { it.name })
+            assertEquals("订阅「测试订阅」：已导入 1 个点播源。", state.directSummary)
+            assertFalse(state.directBusy)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun addDirectSubscription_networkFailure_showsWarningAndKeepsExistingSources() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val existing = source("已有源", "https://server.example.com/api.php/provide/vod")
+            val repository = FakeSourcesRepository(initial = listOf(existing))
+            repository.addDirectSubscriptionResult = ApiResult.NetworkFailure("连接超时")
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            var result: String? = null
+            viewModel.addDirectSubscription("https://subs.example.com/list.json") { result = it }
+            advanceUntilIdle()
+
+            assertEquals("连接超时", result)
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertEquals("连接超时", state.warning)
+            assertNull(state.directSummary)
+            assertFalse(state.directBusy)
+            assertEquals(listOf("已有源"), state.sources.map { it.name })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun refreshDirectSubscription_failure_keepsOldSourcesAndShowsWarning() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val url = "https://subs.example.com/list.json"
+            val subscription = DirectSubscription(url, "测试订阅", 42L)
+            val subscriptionSource = source(
+                "订阅源",
+                "https://direct.example.com/api.php/provide/vod",
+                setOf(SourceOrigin.DIRECT),
+            ).copy(subscriptionUrl = url)
+            val repository = FakeSourcesRepository(initial = listOf(subscriptionSource)).apply {
+                directSubscriptions = listOf(subscription)
+                refreshDirectSubscriptionResult = ApiResult.HttpFailure(500, "服务器错误")
+            }
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.refreshDirectSubscription(url)
+            advanceUntilIdle()
+
+            assertEquals(listOf(url), repository.refreshedSubscriptionUrls)
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertEquals("服务器错误", state.warning)
+            assertNull(state.directSummary)
+            assertFalse(state.directBusy)
+            assertEquals(listOf("订阅源"), state.sources.map { it.name })
+            assertEquals(listOf(subscription), state.directSubscriptions)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun deleteDirectSubscription_marksBusyAndReloadsSubscriptionsAndSources() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val url = "https://subs.example.com/list.json"
+            val subscription = DirectSubscription(url, "测试订阅", 42L)
+            val subscriptionSource = source(
+                "订阅源",
+                "https://direct.example.com/api.php/provide/vod",
+                setOf(SourceOrigin.DIRECT),
+            ).copy(subscriptionUrl = url)
+            val repository = FakeSourcesRepository(initial = listOf(subscriptionSource)).apply {
+                directSubscriptions = listOf(subscription)
+                directGate = CompletableDeferred()
+            }
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.deleteDirectSubscription(url)
+            advanceUntilIdle()
+            assertTrue((viewModel.state.value as SourcesUiState.Success).directBusy)
+
+            repository.directGate?.complete(Unit)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertEquals(listOf(url), repository.deletedSubscriptionUrls)
+            assertTrue(state.directSubscriptions.isEmpty())
+            assertTrue(state.sources.isEmpty())
+            assertFalse(state.directBusy)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun deleteDirectSubscription_whileBusy_isIgnored() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val url = "https://subs.example.com/list.json"
+            val repository = FakeSourcesRepository().apply {
+                importResult = ApiResult.Success(DirectImportSummary(imported = 1))
+                directGate = CompletableDeferred()
+            }
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.importDirectJson("""{"sources":[]}""")
+            advanceUntilIdle()
+
+            viewModel.deleteDirectSubscription(url)
+            advanceUntilIdle()
+
+            assertTrue(repository.deletedSubscriptionUrls.isEmpty())
+            assertTrue((viewModel.state.value as SourcesUiState.Success).directBusy)
+
+            repository.directGate?.complete(Unit)
+            advanceUntilIdle()
+            assertFalse((viewModel.state.value as SourcesUiState.Success).directBusy)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun deleteDirectSource_removesSourceAndReloads() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val server = source("服务端源", "https://server.example.com/api.php/provide/vod")
+            val direct = source(
+                "直连源",
+                "https://direct.example.com/api.php/provide/vod",
+                setOf(SourceOrigin.DIRECT),
+            )
+            val repository = FakeSourcesRepository(initial = listOf(server, direct))
+            val viewModel = SourcesViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.deleteDirectSource(direct.id)
+            advanceUntilIdle()
+
+            assertEquals(listOf(direct.id), repository.deletedDirectSourceIds)
+            val state = viewModel.state.value as SourcesUiState.Success
+            assertEquals(listOf("服务端源"), state.sources.map { it.name })
+            assertFalse(state.directBusy)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun source(
         name: String,
         url: String,
@@ -482,7 +813,7 @@ class SourcesViewModelTest {
     )
 
     private class FakeSourcesRepository(
-        initial: List<SourceConfig>,
+        initial: List<SourceConfig> = emptyList(),
         private val refreshed: List<SourceConfig> = initial,
     ) : SourcesRepository {
         private var sources = initial
@@ -492,6 +823,20 @@ class SourcesViewModelTest {
         var testGate: CompletableDeferred<Unit>? = null
         var testGates: Map<String, CompletableDeferred<Unit>> = emptyMap()
         val testedIds = mutableListOf<String>()
+        var importResult: ApiResult<DirectImportSummary> = ApiResult.Success(DirectImportSummary())
+        var addDirectSubscriptionResult: ApiResult<DirectImportSummary> =
+            ApiResult.Success(DirectImportSummary())
+        var refreshDirectSubscriptionResult: ApiResult<DirectImportSummary> =
+            ApiResult.Success(DirectImportSummary())
+        var directGate: CompletableDeferred<Unit>? = null
+        var directSubscriptions: List<DirectSubscription> = emptyList()
+        var subscriptionToRecord: DirectSubscription? = null
+        var directSourcesForSubscription: List<SourceConfig> = emptyList()
+        val importInputs = mutableListOf<String>()
+        val addedSubscriptionUrls = mutableListOf<String>()
+        val refreshedSubscriptionUrls = mutableListOf<String>()
+        val deletedSubscriptionUrls = mutableListOf<String>()
+        val deletedDirectSourceIds = mutableListOf<String>()
 
         override suspend fun currentSources(): List<SourceConfig> = sources
 
@@ -554,17 +899,43 @@ class SourcesViewModelTest {
             sources = sources.map { if (it.id == id) it.copy(enabled = enabled) else it }
         }
 
-        override suspend fun importDirectSources(text: String): ApiResult<DirectImportSummary> =
-            ApiResult.NetworkFailure("unused")
+        override suspend fun importDirectSources(text: String): ApiResult<DirectImportSummary> {
+            importInputs += text
+            directGate?.await()
+            return importResult
+        }
 
-        override suspend fun addDirectSubscription(url: String): ApiResult<DirectImportSummary> =
-            ApiResult.NetworkFailure("unused")
+        override suspend fun addDirectSubscription(url: String): ApiResult<DirectImportSummary> {
+            addedSubscriptionUrls += url
+            directGate?.await()
+            return recordSubscriptionOnSuccess(addDirectSubscriptionResult)
+        }
 
-        override suspend fun refreshDirectSubscription(url: String): ApiResult<DirectImportSummary> =
-            ApiResult.NetworkFailure("unused")
+        override suspend fun refreshDirectSubscription(url: String): ApiResult<DirectImportSummary> {
+            refreshedSubscriptionUrls += url
+            directGate?.await()
+            return recordSubscriptionOnSuccess(refreshDirectSubscriptionResult)
+        }
+
+        private fun recordSubscriptionOnSuccess(
+            result: ApiResult<DirectImportSummary>,
+        ): ApiResult<DirectImportSummary> {
+            if (result !is ApiResult.Success) return result
+            val subscription = subscriptionToRecord ?: return result
+            directSubscriptions = directSubscriptions.filterNot { it.url == subscription.url } + subscription
+            val fresh = directSourcesForSubscription.map { it.copy(subscriptionUrl = subscription.url) }
+            val remaining = sources.filterNot {
+                SourceOrigin.DIRECT in it.origins && it.subscriptionUrl == subscription.url
+            }
+            sources = remaining.filterNot { existing -> fresh.any { it.id == existing.id } } + fresh
+            return result
+        }
 
         override suspend fun deleteDirectSubscription(url: String) {
+            deletedSubscriptionUrls += url
+            directGate?.await()
             val normalized = DirectSubscription.normalizeUrl(url)
+            directSubscriptions = directSubscriptions.filterNot { it.url == normalized }
             sources = sources.mapNotNull { source ->
                 if (source.subscriptionUrl != normalized) {
                     source
@@ -577,6 +948,7 @@ class SourcesViewModelTest {
         }
 
         override suspend fun deleteDirectSource(id: String) {
+            deletedDirectSourceIds += id
             sources = sources.mapNotNull { source ->
                 when {
                     source.id != id -> source
@@ -587,6 +959,6 @@ class SourcesViewModelTest {
             }
         }
 
-        override suspend fun currentDirectSubscriptions(): List<DirectSubscription> = emptyList()
+        override suspend fun currentDirectSubscriptions(): List<DirectSubscription> = directSubscriptions
     }
 }
