@@ -4,6 +4,7 @@ import android.content.Context
 import com.cyj4215.libretvmobile.data.api.BangumiApi
 import com.cyj4215.libretvmobile.data.api.LibreTvApi
 import com.cyj4215.libretvmobile.data.api.LibreTvApiClient
+import com.cyj4215.libretvmobile.data.direct.DirectCmsClient
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.HistoryStore
 import com.cyj4215.libretvmobile.data.local.PlaybackRecoveryStore
@@ -85,6 +86,7 @@ class AppContainer(context: Context) {
         sessionStore = sessionStore,
         sourceHealthStore = sourceHealthStore,
         onSessionExpired = ::notifySessionExpired,
+        directCms = DirectCmsClient(httpClient),
     )
 
     val liveRepository: LiveRepository = LiveRepositoryImpl(

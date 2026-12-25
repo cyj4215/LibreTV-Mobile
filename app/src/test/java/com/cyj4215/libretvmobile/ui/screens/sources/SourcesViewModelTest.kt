@@ -4,6 +4,8 @@ import com.cyj4215.libretvmobile.data.api.ApiResult
 import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
+import com.cyj4215.libretvmobile.data.direct.DirectImportSummary
+import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.repository.SourcesRepository
 import kotlinx.coroutines.CompletableDeferred
@@ -551,5 +553,40 @@ class SourcesViewModelTest {
         override suspend fun setSourceEnabled(id: String, enabled: Boolean) {
             sources = sources.map { if (it.id == id) it.copy(enabled = enabled) else it }
         }
+
+        override suspend fun importDirectSources(text: String): ApiResult<DirectImportSummary> =
+            ApiResult.NetworkFailure("unused")
+
+        override suspend fun addDirectSubscription(url: String): ApiResult<DirectImportSummary> =
+            ApiResult.NetworkFailure("unused")
+
+        override suspend fun refreshDirectSubscription(url: String): ApiResult<DirectImportSummary> =
+            ApiResult.NetworkFailure("unused")
+
+        override suspend fun deleteDirectSubscription(url: String) {
+            val normalized = DirectSubscription.normalizeUrl(url)
+            sources = sources.mapNotNull { source ->
+                if (source.subscriptionUrl != normalized) {
+                    source
+                } else if (source.origins.size > 1) {
+                    source.copy(origins = source.origins - SourceOrigin.DIRECT, subscriptionUrl = "")
+                } else {
+                    null
+                }
+            }
+        }
+
+        override suspend fun deleteDirectSource(id: String) {
+            sources = sources.mapNotNull { source ->
+                when {
+                    source.id != id -> source
+                    source.origins.size > 1 ->
+                        source.copy(origins = source.origins - SourceOrigin.DIRECT, subscriptionUrl = "")
+                    else -> null
+                }
+            }
+        }
+
+        override suspend fun currentDirectSubscriptions(): List<DirectSubscription> = emptyList()
     }
 }

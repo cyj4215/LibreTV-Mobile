@@ -21,6 +21,9 @@ import com.cyj4215.libretvmobile.data.api.SubscriptionConfig
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.api.VideoDetail
 import com.cyj4215.libretvmobile.data.api.VideoInfo
+import com.cyj4215.libretvmobile.data.direct.DirectCms
+import com.cyj4215.libretvmobile.data.direct.DirectSourceList
+import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
 import com.cyj4215.libretvmobile.data.local.SourceHealth
@@ -33,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -689,6 +693,494 @@ class LibreTvRepositoryTest {
         assertEquals(RecommendSource.HOT_LIST, preference.source)
     }
 
+    @Test
+    fun search_hybrid_sendsOnlyServerSourcesToServerAndMergesDirect() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        val serverSource = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        val directSource = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(serverSource, directSource))
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.Success(
+            SearchResult(
+                items = listOf(
+                    SearchItem("k", "服务端源", serverSource.url, "1", "同名影片", "", "", "", "", ""),
+                ),
+                failedSources = 0,
+            ),
+        )
+        val directCms = FakeDirectCms()
+        directCms.searchResult = ApiResult.Success(
+            SearchResult(
+                items = listOf(
+                    SearchItem(directSource.id, "直连源", directSource.url, "2", "同名影片", "", "", "", "", ""),
+                ),
+                failedSources = 1,
+                failures = listOf(SearchFailure(directSource.id, "直连源", "HTTP 500")),
+            ),
+        )
+        val repository = support.repository(directCms) { _, _, _ -> api }
+
+        val result = repository.search("同名影片")
+
+        assertTrue(result is ApiResult.Success)
+        val merged = (result as ApiResult.Success).value
+        assertEquals(2, merged.items.size)
+        assertEquals(1, merged.failedSources)
+        assertEquals("直连源", merged.failures.single().sourceName)
+        assertEquals(listOf(serverSource.url), api.lastSearchSources?.map { it.url })
+        assertEquals(listOf(directSource.url), directCms.lastSearchSources?.map { it.url })
+    }
+
+    @Test
+    fun search_onlyDirectSources_returnsDirectResult() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        val directSource = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(directSource))
+        val api = FakeApi("", { null }, {})
+        val directCms = FakeDirectCms()
+        directCms.searchResult = ApiResult.Success(
+            SearchResult(
+                items = listOf(SearchItem(directSource.id, "直连源", directSource.url, "9", "直连影片", "", "", "", "", "")),
+                failedSources = 0,
+            ),
+        )
+        val repository = support.repository(directCms) { _, _, _ -> api }
+
+        val result = repository.search("直连影片")
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals("直连影片", (result as ApiResult.Success).value.items.single().name)
+        assertNull(api.lastSearchSources)
+    }
+
+    @Test
+    fun search_serverFailureWithDirectSuccess_returnsMergedSuccessWithServerFailure() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        val serverSource = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        val directSource = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(serverSource, directSource))
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.NetworkFailure("服务端挂了")
+        val directCms = FakeDirectCms()
+        directCms.searchResult = ApiResult.Success(
+            SearchResult(
+                items = listOf(SearchItem(directSource.id, "直连源", directSource.url, "7", "直连影片", "", "", "", "", "")),
+                failedSources = 0,
+            ),
+        )
+        val repository = support.repository(directCms) { _, _, _ -> api }
+
+        val result = repository.search("直连影片")
+
+        assertTrue(result is ApiResult.Success)
+        val merged = (result as ApiResult.Success).value
+        assertEquals(listOf("直连影片"), merged.items.map { it.name })
+        val failure = merged.failures.single()
+        assertEquals("服务端", failure.sourceName)
+        assertEquals("服务端挂了", failure.message)
+        assertEquals(merged.failures.size, merged.failedSources)
+    }
+
+    @Test
+    fun search_server401WithDirectSuccess_returns401AndClearsSession() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        support.sessionStore.saveCookie("ltv_session=stale")
+        val serverSource = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        val directSource = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(serverSource, directSource))
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.HttpFailure(401, "需要登录")
+        val directCms = FakeDirectCms()
+        directCms.searchResult = ApiResult.Success(
+            SearchResult(
+                items = listOf(SearchItem(directSource.id, "直连源", directSource.url, "7", "直连影片", "", "", "", "", "")),
+                failedSources = 0,
+            ),
+        )
+        var expiredEmitted = false
+        val repository = support.repository(
+            directCms = directCms,
+            onSessionExpired = { expiredEmitted = true },
+        ) { _, _, _ -> api }
+
+        val result = repository.search("直连影片")
+
+        assertTrue(result is ApiResult.HttpFailure)
+        assertEquals(401, (result as ApiResult.HttpFailure).code)
+        assertTrue(expiredEmitted)
+        assertNull(support.sessionStore.readCookie())
+        assertEquals("https://tv.example.com", support.preferences.serverUrl.first())
+    }
+
+    @Test
+    fun search_bothServerAndDirectFailure_returnsServerFailure() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        val serverSource = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        val directSource = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(serverSource, directSource))
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.NetworkFailure("server down")
+        val directCms = FakeDirectCms()
+        directCms.searchResult = ApiResult.NetworkFailure("direct down")
+        val repository = support.repository(directCms) { _, _, _ -> api }
+
+        val result = repository.search("影片")
+
+        assertTrue(result is ApiResult.NetworkFailure)
+        assertEquals("server down", (result as ApiResult.NetworkFailure).message)
+    }
+
+    @Test
+    fun search_serverSuccessWithDirectFailure_attributesDirectFailure() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://tv.example.com")
+        val serverSource = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        val directSource = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(serverSource, directSource))
+        val api = FakeApi("", { null }, {})
+        api.searchResult = ApiResult.Success(
+            SearchResult(
+                items = listOf(SearchItem("k", "服务端源", serverSource.url, "1", "服务端影片", "", "", "", "", "")),
+                failedSources = 0,
+            ),
+        )
+        val directCms = FakeDirectCms()
+        directCms.searchResult = ApiResult.ParseFailure("direct parse bad")
+        val repository = support.repository(directCms) { _, _, _ -> api }
+
+        val result = repository.search("服务端影片")
+
+        assertTrue(result is ApiResult.Success)
+        val merged = (result as ApiResult.Success).value
+        assertEquals(listOf("服务端影片"), merged.items.map { it.name })
+        val failure = merged.failures.single()
+        assertEquals("直连片源", failure.sourceName)
+        assertEquals("direct parse bad", failure.message)
+        assertEquals(1, merged.failedSources)
+    }
+
+    @Test
+    fun detail_directSource_usesDirectCms() = runTest {
+        val support = createSupport()
+        val directSource = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(directSource))
+        val api = FakeApi("", { null }, {})
+        val directCms = FakeDirectCms()
+        directCms.detailResult = ApiResult.Success(
+            VideoDetail(
+                episodes = listOf("https://cdn.example.com/1.m3u8"),
+                info = VideoInfo("直连片", "", "", "", "", "", ""),
+            ),
+        )
+        val repository = support.repository(directCms) { _, _, _ -> api }
+        val item = SearchItem(directSource.id, directSource.name, directSource.url, "42", "直连片", "", "", "", "", "")
+
+        val result = repository.detail(item)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals("42", directCms.lastDetailId)
+        assertNull(api.detailSource)
+    }
+
+    @Test
+    fun testSource_directSource_successRecordsHealth() = runTest {
+        val support = createSupport()
+        val direct = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(direct))
+        val api = FakeApi("", { null }, {})
+        val directCms = FakeDirectCms()
+        directCms.testResult = ApiResult.Success(Unit)
+        val health = FakeSourceHealthActions()
+        val repository = support.repository(directCms, health) { _, _, _ -> api }
+
+        val result = repository.testSource(direct.id)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(direct.id, directCms.lastTestSource?.id)
+        assertNull(api.lastSearchSources)
+        val stored = health.state.value.getValue(direct.id)
+        assertEquals(0, stored.consecutiveFailures)
+        assertNull(stored.lastFailureKind)
+        assertTrue(stored.lastSuccessAt != null)
+        assertTrue(stored.lastCheckedAt != null)
+    }
+
+    @Test
+    fun testSource_directSource_failureRecordsHealth() = runTest {
+        val support = createSupport()
+        val direct = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(direct))
+        val api = FakeApi("", { null }, {})
+        val directCms = FakeDirectCms()
+        directCms.testResult = ApiResult.NetworkFailure("直连超时")
+        val health = FakeSourceHealthActions()
+        val repository = support.repository(directCms, health) { _, _, _ -> api }
+
+        val result = repository.testSource(direct.id)
+
+        assertTrue(result is ApiResult.NetworkFailure)
+        assertEquals("直连超时", (result as ApiResult.NetworkFailure).message)
+        assertNull(api.lastSearchSources)
+        val stored = health.state.value.getValue(direct.id)
+        assertEquals("network", stored.lastFailureKind)
+        assertEquals(1, stored.consecutiveFailures)
+        assertNull(stored.lastSuccessAt)
+    }
+
+    @Test
+    fun importDirectSources_addsAndMergePreservesServerSources() = runTest {
+        val support = createSupport()
+        val serverSource = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        support.preferences.setSources(listOf(serverSource))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        val result = repository.importDirectSources(
+            """{"sources":[{"name":"直连 A","url":"https://direct.example.com/api.php/provide/vod"}]}""",
+        )
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(1, (result as ApiResult.Success).value.imported)
+        val sources = support.preferences.sources.first()
+        assertEquals(2, sources.size)
+        assertTrue(sources.any { it.name == "直连 A" && SourceOrigin.DIRECT in it.origins })
+        assertTrue(sources.any { it.name == "服务端源" })
+    }
+
+    @Test
+    fun importDirectSources_invalidPayload_returnsParseFailureAndKeepsSources() = runTest {
+        val support = createSupport()
+        val serverSource = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        support.preferences.setSources(listOf(serverSource))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        val badJson = repository.importDirectSources("{not valid json")
+        val liveOnly = repository.importDirectSources(
+            """{"liveSources":[{"name":"央视","url":"https://live.example.com/1.m3u"}]}""",
+        )
+
+        assertTrue(badJson is ApiResult.ParseFailure)
+        assertTrue(liveOnly is ApiResult.ParseFailure)
+        assertEquals(listOf(serverSource), support.preferences.sources.first())
+    }
+
+    @Test
+    fun addAndRefreshDirectSubscription_replacesSubscriptionSourcesKeepsEnabled() = runTest {
+        val support = createSupport()
+        val directCms = FakeDirectCms()
+        directCms.fetchResult = ApiResult.Success(
+            DirectSourceList(
+                name = "订阅 A",
+                sources = listOf(
+                    source("订阅源 1", "https://sub1.example.com/api.php/provide/vod", setOf(SourceOrigin.DIRECT)),
+                ),
+            ),
+        )
+        val repository = support.repository(directCms) { _, _, _ -> FakeApi("", { null }, {}) }
+
+        val added = repository.addDirectSubscription("https://subs.example.com/list.json/")
+        assertTrue(added is ApiResult.Success)
+        assertEquals("订阅 A", (added as ApiResult.Success).value.subscriptionName)
+        val first = support.preferences.sources.first().single()
+        assertEquals("https://subs.example.com/list.json", first.subscriptionUrl)
+
+        repository.setSourceEnabled(first.id, false)
+        directCms.fetchResult = ApiResult.Success(
+            DirectSourceList(
+                name = "订阅 A",
+                sources = listOf(
+                    source("订阅源 1 新", "https://sub1.example.com/api.php/provide/vod", setOf(SourceOrigin.DIRECT)),
+                    source("订阅源 2", "https://sub2.example.com/api.php/provide/vod", setOf(SourceOrigin.DIRECT)),
+                ),
+            ),
+        )
+
+        val refreshed = repository.refreshDirectSubscription("https://subs.example.com/list.json")
+        assertTrue(refreshed is ApiResult.Success)
+        val sources = support.preferences.sources.first()
+        assertEquals(2, sources.size)
+        assertFalse(sources.first { it.name == "订阅源 1 新" }.enabled)
+        assertEquals(1, support.preferences.directSubscriptions.first().size)
+        assertEquals("https://subs.example.com/list.json", directCms.lastFetchUrl)
+    }
+
+    @Test
+    fun refreshDirectSubscription_failure_keepsExistingSources() = runTest {
+        val support = createSupport()
+        val directCms = FakeDirectCms()
+        directCms.fetchResult = ApiResult.Success(
+            DirectSourceList(
+                name = "订阅 A",
+                sources = listOf(
+                    source("订阅源 1", "https://sub1.example.com/api.php/provide/vod", setOf(SourceOrigin.DIRECT)),
+                ),
+            ),
+        )
+        val repository = support.repository(directCms) { _, _, _ -> FakeApi("", { null }, {}) }
+        val url = "https://subs.example.com/list.json"
+        assertTrue(repository.addDirectSubscription(url) is ApiResult.Success)
+        val before = support.preferences.sources.first()
+
+        directCms.fetchResult = ApiResult.NetworkFailure("订阅超时")
+        val result = repository.refreshDirectSubscription(url)
+
+        assertTrue(result is ApiResult.NetworkFailure)
+        assertEquals(before, support.preferences.sources.first())
+        assertEquals(listOf(url), support.preferences.directSubscriptions.first().map { it.url })
+    }
+
+    @Test
+    fun deleteDirectSource_removesDirectOnlyAndStripsDirectOriginFromShared() = runTest {
+        val support = createSupport()
+        val server = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        val directOnly = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        val shared = source(
+            "手动直连",
+            "https://both.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.MANUAL, SourceOrigin.DIRECT),
+        ).copy(subscriptionUrl = "https://subs.example.com/list.json")
+        support.preferences.setSources(listOf(server, directOnly, shared))
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        repository.deleteDirectSource(shared.id)
+        var sources = support.preferences.sources.first()
+        assertEquals(listOf("服务端源", "直连源", "手动直连"), sources.map { it.name })
+        val kept = sources.first { it.name == "手动直连" }
+        assertEquals(setOf(SourceOrigin.MANUAL), kept.origins)
+        assertEquals("", kept.subscriptionUrl)
+
+        repository.deleteDirectSource(directOnly.id)
+        sources = support.preferences.sources.first()
+        assertEquals(listOf("服务端源", "手动直连"), sources.map { it.name })
+    }
+
+    @Test
+    fun deleteDirectSubscription_removesSubscriptionSourcesAndStripsSharedOrigin() = runTest {
+        val support = createSupport()
+        val sharedUrl = "https://shared.example.com/api.php/provide/vod"
+        val server = source("共享源", sharedUrl, setOf(SourceOrigin.SERVER_DEFAULT))
+        support.preferences.setSources(listOf(server))
+        val directCms = FakeDirectCms()
+        directCms.fetchResult = ApiResult.Success(
+            DirectSourceList(
+                name = "订阅 A",
+                sources = listOf(
+                    source("订阅独有", "https://sub-only.example.com/api.php/provide/vod", setOf(SourceOrigin.DIRECT)),
+                    source("订阅共享", sharedUrl, setOf(SourceOrigin.DIRECT)),
+                ),
+            ),
+        )
+        val repository = support.repository(directCms) { _, _, _ -> FakeApi("", { null }, {}) }
+        val url = "https://subs.example.com/list.json"
+        assertTrue(repository.addDirectSubscription(url) is ApiResult.Success)
+        val afterAdd = support.preferences.sources.first()
+        assertEquals(2, afterAdd.size)
+        val shared = afterAdd.first { it.name == "共享源" }
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT), shared.origins)
+        assertEquals(url, shared.subscriptionUrl)
+        assertEquals(1, support.preferences.directSubscriptions.first().size)
+
+        repository.deleteDirectSubscription("$url/")
+
+        val afterDelete = support.preferences.sources.first()
+        assertEquals(listOf("共享源"), afterDelete.map { it.name })
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), afterDelete.single().origins)
+        assertEquals("", afterDelete.single().subscriptionUrl)
+        assertTrue(support.preferences.directSubscriptions.first().isEmpty())
+    }
+
+    @Test
+    fun logout_keepsDirectSourcesButClearsServerSources() = runTest {
+        val support = createSupport()
+        val serverSource = source("服务端源", "https://server.example.com/api.php/provide/vod")
+        val directSource = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(serverSource, directSource))
+        support.preferences.setDirectSubscriptions(
+            listOf(DirectSubscription("https://subs.example.com/list.json", "订阅 A", 1L)),
+        )
+        val repository = support.repository { _, _, _ -> FakeApi("", { null }, {}) }
+
+        repository.logout()
+
+        val remaining = support.preferences.sources.first()
+        assertEquals(listOf("直连源"), remaining.map { it.name })
+        assertEquals(setOf(SourceOrigin.DIRECT), remaining.single().origins)
+        assertEquals(1, support.preferences.directSubscriptions.first().size)
+    }
+
+    @Test
+    fun connect_switchingServer_resetsServerSourcesButKeepsDirectSources() = runTest {
+        val support = createSupport()
+        support.preferences.setServerUrl("https://old.example.com")
+        val oldServer = source("旧服务端源", "https://old-server.example.com/api.php/provide/vod")
+        val direct = source(
+            "直连源",
+            "https://direct.example.com/api.php/provide/vod",
+            setOf(SourceOrigin.DIRECT),
+        )
+        support.preferences.setSources(listOf(oldServer, direct))
+        val api = FakeApi("", { null }, {})
+        api.statusResults += ApiResult.Success(status(verified = false, passwordRequired = true))
+        api.statusResults += ApiResult.Success(status(verified = true, passwordRequired = true))
+        api.loginResult = ApiResult.Success(status(verified = true, passwordRequired = true))
+        val repository = support.repository { _, _, _ -> api }
+
+        val result = repository.connect("https://new.example.com", password = "secret")
+
+        assertTrue(result is ConnectResult.Connected)
+        val sources = support.preferences.sources.first()
+        assertEquals(listOf("直连源"), sources.map { it.name })
+        assertEquals(setOf(SourceOrigin.DIRECT), sources.single().origins)
+    }
+
     private fun TestScope.createSupport(): Support {
         val dir = Files.createTempDirectory("libretv-repository").toFile()
         val preferencesStore = PreferenceDataStoreFactory.create(
@@ -706,11 +1198,17 @@ class LibreTvRepositoryTest {
     }
 
     private fun Support.repository(
+        directCms: DirectCms = FakeDirectCms(),
+        sourceHealthStore: SourceHealthActions? = null,
+        onSessionExpired: () -> Unit = {},
         factory: (String, () -> String?, (String?) -> Unit) -> LibreTvApiClient,
     ): LibreTvRepository = LibreTvRepository(
         apiFactory = factory,
         preferences = preferences,
         sessionStore = sessionStore,
+        sourceHealthStore = sourceHealthStore,
+        onSessionExpired = onSessionExpired,
+        directCms = directCms,
     )
 
     private fun status(
@@ -838,6 +1336,37 @@ class LibreTvRepositoryTest {
         }
 
         fun currentCookie(): String? = cookieProvider()
+    }
+
+    private class FakeDirectCms : DirectCms {
+        var searchResult: ApiResult<SearchResult> = ApiResult.Success(SearchResult(emptyList(), 0))
+        var detailResult: ApiResult<VideoDetail> = ApiResult.NetworkFailure("unused")
+        var testResult: ApiResult<Unit> = ApiResult.Success(Unit)
+        var fetchResult: ApiResult<DirectSourceList> = ApiResult.NetworkFailure("unused")
+        var lastSearchSources: List<SourceConfig>? = null
+        var lastDetailId: String? = null
+        var lastTestSource: SourceConfig? = null
+        var lastFetchUrl: String? = null
+
+        override suspend fun search(keyword: String, sources: List<SourceConfig>): ApiResult<SearchResult> {
+            lastSearchSources = sources
+            return searchResult
+        }
+
+        override suspend fun detail(vodId: String, source: SourceConfig): ApiResult<VideoDetail> {
+            lastDetailId = vodId
+            return detailResult
+        }
+
+        override suspend fun test(source: SourceConfig): ApiResult<Unit> {
+            lastTestSource = source
+            return testResult
+        }
+
+        override suspend fun fetchSourceList(url: String): ApiResult<DirectSourceList> {
+            lastFetchUrl = url
+            return fetchResult
+        }
     }
 
     private class FakeSourceHealthActions : SourceHealthActions {

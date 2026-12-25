@@ -14,6 +14,12 @@ import com.cyj4215.libretvmobile.data.api.SourceConfig
 import com.cyj4215.libretvmobile.data.api.SourceOrigin
 import com.cyj4215.libretvmobile.data.api.UrlNormalizer
 import com.cyj4215.libretvmobile.data.api.VideoDetail
+import com.cyj4215.libretvmobile.data.direct.DirectCms
+import com.cyj4215.libretvmobile.data.direct.DirectCmsClient
+import com.cyj4215.libretvmobile.data.direct.DirectImportSummary
+import com.cyj4215.libretvmobile.data.direct.DirectSourceList
+import com.cyj4215.libretvmobile.data.direct.DirectSourceListParser
+import com.cyj4215.libretvmobile.data.direct.DirectSubscription
 import com.cyj4215.libretvmobile.data.local.AppPreferences
 import com.cyj4215.libretvmobile.data.local.PlaybackSettings
 import com.cyj4215.libretvmobile.data.local.SecureSessionStore
@@ -23,6 +29,8 @@ import com.cyj4215.libretvmobile.data.local.ServerProfile
 import com.cyj4215.libretvmobile.data.local.SourceHealth
 import com.cyj4215.libretvmobile.data.local.SourceHealthActions
 import com.cyj4215.libretvmobile.data.local.ThemeMode
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import java.net.URI
 
@@ -65,6 +73,12 @@ interface SourcesRepository {
     suspend fun testSource(id: String): ApiResult<SourceHealth>
     suspend fun updateManualSource(id: String, name: String, url: String, detail: String)
     suspend fun deleteManualSource(id: String)
+    suspend fun importDirectSources(text: String): ApiResult<DirectImportSummary>
+    suspend fun addDirectSubscription(url: String): ApiResult<DirectImportSummary>
+    suspend fun refreshDirectSubscription(url: String): ApiResult<DirectImportSummary>
+    suspend fun deleteDirectSubscription(url: String)
+    suspend fun deleteDirectSource(id: String)
+    suspend fun currentDirectSubscriptions(): List<DirectSubscription>
 }
 
 interface SettingsRepository {
@@ -93,6 +107,7 @@ class LibreTvRepository(
     private val sessionStore: SecureSessionStore,
     private val sourceHealthStore: SourceHealthActions? = null,
     private val onSessionExpired: () -> Unit = {},
+    private val directCms: DirectCms = DirectCmsClient(),
 ) : ConnectionRepository, DetailRepository, SourcesRepository, SettingsRepository, DiscoverRepository {
     @Volatile
     private var cachedSources: List<SourceConfig> = emptyList()
@@ -277,9 +292,77 @@ class LibreTvRepository(
         sources: List<SourceConfig>?,
     ): ApiResult<SearchResult> {
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
-        val targets = sources ?: preferences.sources.first().filter(SourceConfig::enabled)
+        val targets = (sources ?: preferences.sources.first()).filter(SourceConfig::enabled)
         if (targets.isEmpty()) return ApiResult.ParseFailure("尚未配置可用片源")
-        return api.search(keyword, targets).also { handleUnauthorized(it) }
+        val directTargets = targets.filter { SourceOrigin.DIRECT in it.origins }
+        val serverTargets = targets.filterNot { SourceOrigin.DIRECT in it.origins }
+        return coroutineScope {
+            val serverDeferred = serverTargets.takeIf { it.isNotEmpty() }?.let { queryTargets ->
+                async { api.search(keyword, queryTargets).also { handleUnauthorized(it) } }
+            }
+            val directDeferred = directTargets.takeIf { it.isNotEmpty() }?.let {
+                async { directCms.search(keyword, directTargets) }
+            }
+            val serverResult = serverDeferred?.await()
+            val directResult = directDeferred?.await()
+            when {
+                serverResult == null && directResult == null ->
+                    ApiResult.ParseFailure("尚未配置可用片源")
+                serverResult == null -> directResult!!
+                directResult == null -> serverResult
+                serverResult is ApiResult.HttpFailure && serverResult.code == 401 -> serverResult
+                else -> mergeSearchResults(serverResult, directResult, keyword)
+            }
+        }
+    }
+
+    private fun mergeSearchResults(
+        serverResult: ApiResult<SearchResult>,
+        directResult: ApiResult<SearchResult>,
+        keyword: String,
+    ): ApiResult<SearchResult> {
+        val directValue = (directResult as? ApiResult.Success)?.value
+        return when {
+            serverResult is ApiResult.Success && directValue != null ->
+                ApiResult.Success(SearchAggregator.merge(serverResult.value, directValue, keyword))
+            serverResult is ApiResult.Success -> ApiResult.Success(
+                SearchAggregator.merge(
+                    serverResult.value,
+                    SearchResult(
+                        items = emptyList(),
+                        failedSources = 1,
+                        failures = listOf(
+                            SearchFailure(
+                                sourceKey = "",
+                                sourceName = "直连片源",
+                                message = directResult.failureMessage(),
+                            ),
+                        ),
+                    ),
+                    keyword,
+                ),
+            )
+            directValue != null -> ApiResult.Success(
+                SearchAggregator.merge(
+                    server = SearchResult(emptyList(), 0, emptyList()),
+                    direct = directValue,
+                    keyword = keyword,
+                    extraServerFailure = SearchFailure(
+                        sourceKey = "",
+                        sourceName = "服务端",
+                        message = serverResult.failureMessage(),
+                    ),
+                ),
+            )
+            else -> serverResult
+        }
+    }
+
+    private fun ApiResult<*>.failureMessage(): String = when (this) {
+        is ApiResult.HttpFailure -> message
+        is ApiResult.NetworkFailure -> message
+        is ApiResult.ParseFailure -> message
+        is ApiResult.Success -> ""
     }
 
     override suspend fun enabledSources(): List<SourceConfig> =
@@ -292,6 +375,9 @@ class LibreTvRepository(
         ensureSourcesCache()
         val source = resolveSource(item)
             ?: return ApiResult.ParseFailure("未找到对应片源，请刷新片源列表后重试")
+        if (SourceOrigin.DIRECT in source.origins) {
+            return directCms.detail(item.vodId, source)
+        }
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
         return api.detail(item.vodId, source).also { handleUnauthorized(it) }
     }
@@ -362,6 +448,23 @@ class LibreTvRepository(
         ensureSourcesCache()
         val source = cachedSources.firstOrNull { it.id == id }
             ?: return ApiResult.ParseFailure("片源不存在，请刷新后重试")
+        if (SourceOrigin.DIRECT in source.origins) {
+            return when (val result = directCms.test(source)) {
+                is ApiResult.Success -> ApiResult.Success(markSourceHealthy(id))
+                is ApiResult.HttpFailure -> {
+                    recordSourceFailure(id, "http_${result.code}")
+                    result
+                }
+                is ApiResult.NetworkFailure -> {
+                    recordSourceFailure(id, "network")
+                    result
+                }
+                is ApiResult.ParseFailure -> {
+                    recordSourceFailure(id, "parse")
+                    result
+                }
+            }
+        }
         val api = apiForSavedServer() ?: return ApiResult.NetworkFailure("尚未配置服务器")
         val probe = source.copy(enabled = true)
         return when (val result = api.search(SOURCE_TEST_KEYWORD, listOf(probe))) {
@@ -442,11 +545,140 @@ class LibreTvRepository(
         )
     }
 
+    override suspend fun importDirectSources(text: String): ApiResult<DirectImportSummary> {
+        val parsed = try {
+            DirectSourceListParser.parse(text)
+        } catch (error: IllegalArgumentException) {
+            return ApiResult.ParseFailure(error.message ?: "配置格式不正确")
+        }
+        return ApiResult.Success(persistDirectImport(parsed, subscription = null))
+    }
+
+    override suspend fun addDirectSubscription(url: String): ApiResult<DirectImportSummary> {
+        val normalized = DirectSubscription.normalizeUrl(url)
+        if (!normalized.startsWith("http://", true) && !normalized.startsWith("https://", true)) {
+            return ApiResult.ParseFailure("无效的订阅地址")
+        }
+        return when (val fetched = directCms.fetchSourceList(normalized)) {
+            is ApiResult.Success -> {
+                val existing = preferences.directSubscriptions.first().firstOrNull { it.url == normalized }
+                val name = fetched.value.name?.takeIf { it.isNotBlank() }
+                    ?: existing?.name?.takeIf { it.isNotBlank() }
+                    ?: hostOf(normalized)
+                ApiResult.Success(
+                    persistDirectImport(
+                        fetched.value,
+                        DirectSubscription(normalized, name, System.currentTimeMillis()),
+                    ),
+                )
+            }
+            is ApiResult.HttpFailure -> fetched
+            is ApiResult.NetworkFailure -> fetched
+            is ApiResult.ParseFailure -> fetched
+        }
+    }
+
+    override suspend fun refreshDirectSubscription(url: String): ApiResult<DirectImportSummary> {
+        val normalized = DirectSubscription.normalizeUrl(url)
+        return when (val fetched = directCms.fetchSourceList(normalized)) {
+            is ApiResult.Success -> {
+                val existing = preferences.directSubscriptions.first().firstOrNull { it.url == normalized }
+                val name = fetched.value.name?.takeIf { it.isNotBlank() }
+                    ?: existing?.name?.takeIf { it.isNotBlank() }
+                    ?: hostOf(normalized)
+                ApiResult.Success(
+                    persistDirectImport(
+                        fetched.value,
+                        DirectSubscription(normalized, name, System.currentTimeMillis()),
+                    ),
+                )
+            }
+            is ApiResult.HttpFailure -> fetched
+            is ApiResult.NetworkFailure -> fetched
+            is ApiResult.ParseFailure -> fetched
+        }
+    }
+
+    override suspend fun deleteDirectSubscription(url: String) {
+        val normalized = DirectSubscription.normalizeUrl(url)
+        ensureSourcesCache()
+        val updated = cachedSources.mapNotNull { source ->
+            if (source.subscriptionUrl != normalized) {
+                source
+            } else if (source.origins.size > 1) {
+                source.copy(origins = source.origins - SourceOrigin.DIRECT, subscriptionUrl = "")
+            } else {
+                null
+            }
+        }
+        persistSources(updated)
+        preferences.setDirectSubscriptions(
+            preferences.directSubscriptions.first().filterNot { it.url == normalized },
+        )
+    }
+
+    override suspend fun deleteDirectSource(id: String) {
+        ensureSourcesCache()
+        val existing = cachedSources.firstOrNull { it.id == id } ?: return
+        if (SourceOrigin.DIRECT !in existing.origins) return
+        val updated = if (existing.origins.size > 1) {
+            cachedSources.map {
+                if (it.id == id) it.copy(origins = it.origins - SourceOrigin.DIRECT, subscriptionUrl = "") else it
+            }
+        } else {
+            cachedSources.filterNot { it.id == id }
+        }
+        persistSources(updated)
+    }
+
+    override suspend fun currentDirectSubscriptions(): List<DirectSubscription> =
+        preferences.directSubscriptions.first()
+
+    private suspend fun persistDirectImport(
+        payload: DirectSourceList,
+        subscription: DirectSubscription?,
+    ): DirectImportSummary {
+        ensureSourcesCache()
+        val current = cachedSources
+        val incoming = payload.sources.map { it.copy(subscriptionUrl = subscription?.url.orEmpty()) }
+        val remainingDirect = current.filter { source ->
+            SourceOrigin.DIRECT in source.origins &&
+                (subscription == null || source.subscriptionUrl != subscription.url)
+        }
+        val merged = SourceMerger.merge(
+            current = current,
+            serverDefaults = current.filter {
+                SourceOrigin.SERVER_DEFAULT in it.origins || SourceOrigin.SERVER_SUBSCRIPTION in it.origins
+            },
+            subscriptionSources = emptyList(),
+            manual = current.filter { SourceOrigin.MANUAL in it.origins },
+            direct = incoming + remainingDirect,
+        )
+        persistSources(merged)
+        if (subscription != null) {
+            val subscriptions = preferences.directSubscriptions.first()
+                .filterNot { it.url == subscription.url } + subscription
+            preferences.setDirectSubscriptions(subscriptions.sortedBy { it.url })
+        }
+        return DirectImportSummary(
+            subscriptionName = subscription?.name,
+            imported = payload.sources.size,
+            duplicates = payload.duplicates,
+            invalid = payload.invalid,
+            liveIgnored = payload.liveIgnored,
+            subscriptionUrl = subscription?.url,
+        )
+    }
+
     override suspend fun logout() {
+        val direct = preferences.sources.first()
+            .filter { SourceOrigin.DIRECT in it.origins }
+            .map { it.copy(origins = setOf(SourceOrigin.DIRECT)) }
         sessionStore.clear()
         preferences.clearServerConfig()
+        if (direct.isNotEmpty()) preferences.setSources(direct)
         sourceHealthStore?.clear()
-        cachedSources = emptyList()
+        cachedSources = direct
     }
 
     private suspend fun markSourceHealthy(sourceId: String): SourceHealth {
@@ -473,8 +705,12 @@ class LibreTvRepository(
         preferences.setServerUrl(baseUrl)
         if (cookie.isNullOrBlank()) sessionStore.clear() else sessionStore.saveCookie(cookie)
         if (resetSources) {
+            val direct = preferences.sources.first()
+                .filter { SourceOrigin.DIRECT in it.origins }
+                .map { it.copy(origins = setOf(SourceOrigin.DIRECT)) }
             preferences.setSources(emptyList())
             preferences.setLiveSources(emptyList())
+            if (direct.isNotEmpty()) preferences.setSources(direct)
         }
         preferences.setServerDiscoveryDefaults(
             ServerDiscoveryDefaults(
@@ -524,6 +760,7 @@ class LibreTvRepository(
             serverDefaults = status.defaultSources,
             subscriptionSources = subscriptionSources,
             manual = manual,
+            direct = current.filter { SourceOrigin.DIRECT in it.origins },
         )
         val mergedLive = LiveSourceMerger.merge(
             current = currentLive,
