@@ -35,7 +35,7 @@ object SourceMerger {
                     sortOrder = existing?.sortOrder ?: server.sortOrder,
                     origins = origins,
                     subscriptionUrl = if (SourceOrigin.DIRECT in origins) {
-                        existing?.subscriptionUrl?.ifBlank { directByUrl[key]?.subscriptionUrl.orEmpty() }.orEmpty()
+                        existing?.subscriptionUrl.orEmpty().ifBlank { directByUrl[key]?.subscriptionUrl.orEmpty() }
                     } else {
                         server.subscriptionUrl
                     },
@@ -53,7 +53,7 @@ object SourceMerger {
                 val isManual = manualByUrl.containsKey(key)
                 val isDirect = directByUrl.containsKey(key)
                 val origins = buildSet {
-                    addAll(base.origins)
+                    addAll(base.origins.filterNot { it == SourceOrigin.DIRECT })
                     if (isManual) add(SourceOrigin.MANUAL)
                     if (isDirect) add(SourceOrigin.DIRECT)
                 }
@@ -64,11 +64,13 @@ object SourceMerger {
                     name = source.name.ifBlank { base.name },
                     url = source.url.ifBlank { base.url },
                     detail = source.detail.ifBlank { base.detail },
-                    isAdult = base.isAdult || source.isAdult,
+                    isAdult = if (isDirect) directByUrl[key]?.isAdult ?: source.isAdult else source.isAdult,
                     enabled = existing?.enabled ?: source.enabled,
                     sortOrder = existing?.sortOrder ?: source.sortOrder,
                     origins = origins,
-                    subscriptionUrl = source.subscriptionUrl.ifBlank { base.subscriptionUrl },
+                    subscriptionUrl = source.subscriptionUrl
+                        .ifBlank { directByUrl[key]?.subscriptionUrl.orEmpty() }
+                        .ifBlank { base.subscriptionUrl },
                 )
             }
 

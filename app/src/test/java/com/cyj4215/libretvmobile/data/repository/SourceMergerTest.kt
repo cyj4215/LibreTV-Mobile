@@ -118,6 +118,11 @@ class SourceMergerTest {
             url = "https://direct.example.com/api.php/provide/vod",
             origins = setOf(SourceOrigin.DIRECT),
         ).copy(enabled = false, sortOrder = 3)
+        val incomingDirect = source(
+            name = "直连源新名",
+            url = "https://direct.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.DIRECT),
+        ).copy(enabled = true, sortOrder = 0)
         val server = source(
             name = "服务端源",
             url = "https://server.example.com/api.php/provide/vod",
@@ -129,10 +134,10 @@ class SourceMergerTest {
             serverDefaults = listOf(server),
             subscriptionSources = emptyList(),
             manual = emptyList(),
-            direct = listOf(existingDirect),
+            direct = listOf(incomingDirect),
         )
 
-        val direct = merged.first { it.name == "直连源" }
+        val direct = merged.first { SourceOrigin.DIRECT in it.origins }
         assertEquals(SourceOrigin.DIRECT, direct.origins.single())
         assertEquals(false, direct.enabled)
         assertEquals(3, direct.sortOrder)
@@ -174,8 +179,13 @@ class SourceMergerTest {
             url = "https://direct.example.com/api.php/provide/vod",
             origins = setOf(SourceOrigin.DIRECT),
         ).copy(enabled = false, subscriptionUrl = "https://subs.example.com/list.json")
-        val refreshed = current.copy(
+        val refreshed = source(
             name = "新名字",
+            url = "https://direct.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.DIRECT),
+        ).copy(
+            enabled = true,
+            sortOrder = 0,
             subscriptionUrl = "https://subs.example.com/list.json",
         )
 
@@ -190,6 +200,114 @@ class SourceMergerTest {
         assertEquals("新名字", merged.name)
         assertEquals(false, merged.enabled)
         assertEquals("https://subs.example.com/list.json", merged.subscriptionUrl)
+    }
+
+    @Test
+    fun mergeSources_sameUrlInServerAndDirect_carriesDirectSubscriptionUrl() {
+        val direct = source(
+            name = "直连源",
+            url = "https://same.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.DIRECT),
+        ).copy(subscriptionUrl = "https://subs.example.com/list.json")
+        val server = source(
+            name = "服务端源",
+            url = "https://same.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.SERVER_DEFAULT),
+        )
+
+        val merged = SourceMerger.merge(
+            current = emptyList(),
+            serverDefaults = listOf(server),
+            subscriptionSources = emptyList(),
+            manual = emptyList(),
+            direct = listOf(direct),
+        )
+
+        assertEquals(1, merged.size)
+        val item = merged.single()
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT), item.origins)
+        assertEquals("https://subs.example.com/list.json", item.subscriptionUrl)
+    }
+
+    @Test
+    fun mergeSources_staleDirectOriginIsRemovedWhenNotFoundInDirectList() {
+        val url = "https://stale.example.com/api.php/provide/vod"
+        val current = source(
+            name = "旧直连",
+            url = url,
+            origins = setOf(SourceOrigin.SERVER_DEFAULT, SourceOrigin.DIRECT),
+        ).copy(key = UrlNormalizer.sourceId(url))
+        val server = source(
+            name = "服务端源",
+            url = url,
+            origins = setOf(SourceOrigin.SERVER_DEFAULT),
+        ).copy(key = "env_0")
+
+        val merged = SourceMerger.merge(
+            current = listOf(current),
+            serverDefaults = listOf(server),
+            subscriptionSources = emptyList(),
+            manual = emptyList(),
+            direct = emptyList(),
+        )
+
+        assertEquals(1, merged.size)
+        val item = merged.single()
+        assertFalse(SourceOrigin.DIRECT in item.origins)
+        assertEquals(setOf(SourceOrigin.SERVER_DEFAULT), item.origins)
+        assertEquals("env_0", item.key)
+    }
+
+    @Test
+    fun mergeSources_manualAndDirectSameUrl_preservesDirectSubscriptionUrl() {
+        val url = "https://both.example.com/api.php/provide/vod"
+        val manual = source(
+            name = "手动源",
+            url = url,
+            origins = setOf(SourceOrigin.MANUAL),
+        )
+        val direct = source(
+            name = "直连源",
+            url = url,
+            origins = setOf(SourceOrigin.DIRECT),
+        ).copy(subscriptionUrl = "https://subs.example.com/list.json")
+
+        val merged = SourceMerger.merge(
+            current = emptyList(),
+            serverDefaults = emptyList(),
+            subscriptionSources = emptyList(),
+            manual = listOf(manual),
+            direct = listOf(direct),
+        )
+
+        assertEquals(1, merged.size)
+        val item = merged.single()
+        assertEquals(setOf(SourceOrigin.MANUAL, SourceOrigin.DIRECT), item.origins)
+        assertEquals("https://subs.example.com/list.json", item.subscriptionUrl)
+    }
+
+    @Test
+    fun mergeSources_directRefreshCanClearIsAdult() {
+        val current = source(
+            name = "直连源",
+            url = "https://direct.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.DIRECT),
+        ).copy(isAdult = true)
+        val refreshed = source(
+            name = "直连源",
+            url = "https://direct.example.com/api.php/provide/vod",
+            origins = setOf(SourceOrigin.DIRECT),
+        ).copy(isAdult = false)
+
+        val merged = SourceMerger.merge(
+            current = listOf(current),
+            serverDefaults = emptyList(),
+            subscriptionSources = emptyList(),
+            manual = emptyList(),
+            direct = listOf(refreshed),
+        ).single()
+
+        assertFalse(merged.isAdult)
     }
 
     private fun source(
