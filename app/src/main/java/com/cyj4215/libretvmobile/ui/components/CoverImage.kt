@@ -27,6 +27,7 @@ fun CoverImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     fallbackText: String = contentDescription?.trim()?.take(1).orEmpty(),
+    requestSizePx: Int? = null,
 ) {
     val config = LocalCoverImageConfig.current
     val candidates = remember(config, rawUrl) {
@@ -42,5 +43,6 @@ fun CoverImage(
         modifier = modifier,
         contentScale = contentScale,
         fallbackText = fallbackText,
+        requestSizePx = requestSizePx,
     )
 }

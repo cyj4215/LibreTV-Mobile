@@ -22,12 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cyj4215.libretvmobile.data.api.RecommendItem
+import com.cyj4215.libretvmobile.ui.CinemaPalette
 
 @Composable
 fun DiscoverCard(
@@ -41,7 +42,11 @@ fun DiscoverCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("discover-card")
-            .clickable { onSearch(item.title) }
+            .clickable(
+                onClickLabel = "搜索片名",
+                role = Role.Button,
+                onClick = { onSearch(item.title) },
+            )
             .semantics(mergeDescendants = true) {},
     ) {
         Box(
@@ -54,7 +59,8 @@ fun DiscoverCard(
         ) {
             FallbackAsyncImage(
                 candidates = imageCandidates,
-                contentDescription = item.title,
+                contentDescription = null,
+                fallbackText = item.title.take(1),
                 modifier = Modifier.fillMaxSize(),
             )
             item.rating?.let { rating ->
@@ -63,7 +69,7 @@ fun DiscoverCard(
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.68f))
+                        .background(CinemaPalette.RatingScrim)
                         .padding(horizontal = 5.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -71,12 +77,12 @@ fun DiscoverCard(
                     Icon(
                         imageVector = Icons.Filled.Star,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = CinemaPalette.OnScrim,
                         modifier = Modifier.size(11.dp),
                     )
                     Text(
                         text = rating,
-                        color = Color.White,
+                        color = CinemaPalette.OnScrim,
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }

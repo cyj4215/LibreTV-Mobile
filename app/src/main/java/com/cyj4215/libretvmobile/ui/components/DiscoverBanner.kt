@@ -4,9 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,17 +23,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cyj4215.libretvmobile.data.api.RecommendItem
+import com.cyj4215.libretvmobile.ui.CinemaPalette
 import kotlinx.coroutines.delay
 
-private val BannerInk = Color(0xFF111111)
+private val BannerMaxHeight = 260.dp
 
 @Composable
 fun DiscoverBanner(
@@ -59,20 +61,30 @@ fun DiscoverBanner(
             }
         }
     }
+    val windowInfo = LocalWindowInfo.current
+    val density = LocalDensity.current
+    val containerHeightDp = with(density) { windowInfo.containerSize.height.toDp() }
+    val bannerMaxHeight = minOf(
+        BannerMaxHeight,
+        if (containerHeightDp > 0.dp) containerHeightDp * 0.42f else BannerMaxHeight,
+    )
     Column(modifier = modifier.fillMaxWidth()) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp)),
-        ) { page ->
-            val item = items[page]
-            BannerPage(
-                item = item,
-                imageCandidates = imageCandidates(item),
-                onSearch = onSearch,
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val bannerHeight = minOf(maxWidth * 9f / 16f, bannerMaxHeight)
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(bannerHeight)
+                    .clip(RoundedCornerShape(12.dp)),
+            ) { page ->
+                val item = items[page]
+                BannerPage(
+                    item = item,
+                    imageCandidates = imageCandidates(item),
+                    onSearch = onSearch,
+                )
+            }
         }
         if (items.size > 1) {
             Row(
@@ -131,10 +143,10 @@ private fun BannerPage(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.06f),
-                        0.42f to Color.Black.copy(alpha = 0.24f),
-                        0.72f to Color.Black.copy(alpha = 0.64f),
-                        1.0f to Color.Black.copy(alpha = 0.9f),
+                        0.0f to CinemaPalette.BannerScrimTop,
+                        0.42f to CinemaPalette.BannerScrimMid,
+                        0.72f to CinemaPalette.BannerScrimLow,
+                        1.0f to CinemaPalette.ScrimBottom,
                     ),
                 ),
         )
@@ -149,26 +161,26 @@ private fun BannerPage(
                 text = bannerMeta(item),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = Color.White.copy(alpha = 0.86f),
+                color = CinemaPalette.OnScrimMuted,
                 style = MaterialTheme.typography.labelMedium,
             )
             Text(
                 text = item.title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = Color.White,
+                color = CinemaPalette.OnScrim,
                 style = MaterialTheme.typography.titleLarge,
             )
             Box(
                 modifier = Modifier
                     .padding(top = 6.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color.White)
+                    .background(CinemaPalette.CtaSurface)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Text(
                     text = "搜索片源 ›",
-                    color = BannerInk,
+                    color = CinemaPalette.CtaContent,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )

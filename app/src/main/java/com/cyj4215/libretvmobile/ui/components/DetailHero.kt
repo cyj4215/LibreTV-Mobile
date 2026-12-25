@@ -53,6 +53,8 @@ fun DetailHero(
                 .blur(22.dp),
             contentScale = ContentScale.Crop,
             fallbackText = "",
+            // The wash is blurred and 28% opaque, so a small bitmap keeps decode and blur cheap.
+            requestSizePx = 256,
         )
         Box(
             modifier = Modifier

@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 
 @Composable
 fun FallbackAsyncImage(
@@ -23,6 +25,7 @@ fun FallbackAsyncImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     fallbackText: String = contentDescription?.take(1).orEmpty(),
+    requestSizePx: Int? = null,
 ) {
     var index by remember(candidates) { mutableIntStateOf(0) }
     var exhausted by remember(candidates) { mutableStateOf(false) }
@@ -40,8 +43,15 @@ fun FallbackAsyncImage(
         }
         return
     }
+    val platformContext = LocalPlatformContext.current
+    val request = remember(model, platformContext, requestSizePx) {
+        ImageRequest.Builder(platformContext)
+            .data(model)
+            .apply { requestSizePx?.let { size(it) } }
+            .build()
+    }
     AsyncImage(
-        model = model,
+        model = request,
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,

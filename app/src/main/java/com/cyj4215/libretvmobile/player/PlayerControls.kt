@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cyj4215.libretvmobile.ui.CinemaPalette
 import java.util.Locale
 
 @Composable
@@ -113,8 +114,8 @@ fun PlayerControls(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.78f),
-                        0.55f to Color.Black.copy(alpha = 0.38f),
+                        0.0f to CinemaPalette.PlayerScrimTop,
+                        0.55f to CinemaPalette.PlayerScrimMid,
                         1.0f to Color.Transparent,
                     ),
                 )
@@ -124,13 +125,13 @@ fun PlayerControls(
             TextButton(
                 onClick = onBack,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-            ) { Text("返回", color = Color.White) }
+            ) { Text("返回", color = CinemaPalette.OnScrim) }
             Column(
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
                     text = state.title,
-                    color = Color.White,
+                    color = CinemaPalette.OnScrim,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium,
@@ -138,7 +139,7 @@ fun PlayerControls(
                 if (topBarSubtitle.isNotBlank()) {
                     Text(
                         text = topBarSubtitle,
-                        color = Color(0xCCFFFFFF),
+                        color = CinemaPalette.OnScrimSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall,
@@ -151,7 +152,7 @@ fun PlayerControls(
                     modifier = Modifier.semantics { contentDescription = "切换播放来源" },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
-                    Text("换源", color = Color.White)
+                    Text("换源", color = CinemaPalette.OnScrim)
                 }
             }
         }
@@ -169,7 +170,7 @@ fun PlayerControls(
                 Icon(
                     imageVector = Icons.Filled.SkipPrevious,
                     contentDescription = "上一集",
-                    tint = if (state.episodeIndex > 0) Color.White else Color.White.copy(alpha = 0.35f),
+                    tint = if (state.episodeIndex > 0) CinemaPalette.OnScrim else CinemaPalette.OnScrimDisabled,
                     modifier = Modifier.size(32.dp),
                 )
             }
@@ -177,8 +178,8 @@ fun PlayerControls(
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.18f))
-                    .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                    .background(CinemaPalette.OnScrimControl)
+                    .border(1.dp, CinemaPalette.OnScrimControlOutline, CircleShape)
                     .clickable(
                         onClickLabel = playLabel,
                         role = Role.Button,
@@ -190,7 +191,7 @@ fun PlayerControls(
                 Icon(
                     imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = CinemaPalette.OnScrim,
                     modifier = Modifier.size(34.dp),
                 )
             }
@@ -203,9 +204,9 @@ fun PlayerControls(
                     imageVector = Icons.Filled.SkipNext,
                     contentDescription = "下一集",
                     tint = if (!state.nextEpisodeDisabled) {
-                        Color.White
+                        CinemaPalette.OnScrim
                     } else {
-                        Color.White.copy(alpha = 0.35f)
+                        CinemaPalette.OnScrimDisabled
                     },
                     modifier = Modifier.size(32.dp),
                 )
@@ -219,8 +220,8 @@ fun PlayerControls(
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.28f to Color.Black.copy(alpha = 0.56f),
-                        1.0f to Color.Black.copy(alpha = 0.9f),
+                        0.28f to CinemaPalette.PlayerScrimSoft,
+                        1.0f to CinemaPalette.ScrimBottom,
                     ),
                 )
                 .padding(horizontal = 12.dp)
@@ -252,12 +253,12 @@ fun PlayerControls(
                 val shownPosition = if (scrubbing) (scrubValue * state.durationMs).toLong() else state.positionMs
                 Text(
                     text = formatClock(shownPosition),
-                    color = Color.White,
+                    color = CinemaPalette.OnScrim,
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 )
                 Text(
                     text = formatClock(state.durationMs),
-                    color = Color.White,
+                    color = CinemaPalette.OnScrim,
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 )
             }
@@ -270,7 +271,7 @@ fun PlayerControls(
                     onClick = onOpenEpisodes,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) {
-                    Text("选集 ${state.episodeIndex + 1}/${state.episodeCount}", color = Color.White)
+                    Text("选集 ${state.episodeIndex + 1}/${state.episodeCount}", color = CinemaPalette.OnScrim)
                 }
                 Spacer(modifier = Modifier.weight(1f))
 
@@ -279,7 +280,7 @@ fun PlayerControls(
                         onClick = { speedMenuVisible = true },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     ) {
-                        Text(formatSpeed(state.speed), color = Color.White)
+                        Text(formatSpeed(state.speed), color = CinemaPalette.OnScrim)
                     }
                     DropdownMenu(
                         expanded = speedMenuVisible,
@@ -302,7 +303,7 @@ fun PlayerControls(
                         onClick = { aspectMenuVisible = true },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     ) {
-                        Text(aspectLabel(state.aspectMode), color = Color.White)
+                        Text(aspectLabel(state.aspectMode), color = CinemaPalette.OnScrim)
                     }
                     DropdownMenu(
                         expanded = aspectMenuVisible,
@@ -325,7 +326,7 @@ fun PlayerControls(
                         onClick = { moreMenuVisible = true },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     ) {
-                        Text("更多", color = Color.White)
+                        Text("更多", color = CinemaPalette.OnScrim)
                     }
                     DropdownMenu(
                         expanded = moreMenuVisible,
@@ -453,7 +454,7 @@ private fun PlayerSeekBar(
             val corner = CornerRadius(trackHeightPx / 2f, trackHeightPx / 2f)
             val usable = (size.width - edgePaddingPx * 2f).coerceAtLeast(1f)
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.26f),
+                color = CinemaPalette.TrackBase,
                 topLeft = Offset(edgePaddingPx, trackTop),
                 size = Size(usable, trackHeightPx),
                 cornerRadius = corner,
@@ -461,7 +462,7 @@ private fun PlayerSeekBar(
             val bufferedWidth = usable * shownBuffered
             if (bufferedWidth > 0f) {
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.42f),
+                    color = CinemaPalette.TrackBuffered,
                     topLeft = Offset(edgePaddingPx, trackTop),
                     size = Size(bufferedWidth, trackHeightPx),
                     cornerRadius = corner,
@@ -470,14 +471,14 @@ private fun PlayerSeekBar(
             val activeWidth = usable * shownProgress
             if (activeWidth > 0f) {
                 drawRoundRect(
-                    color = Color.White,
+                    color = CinemaPalette.OnScrim,
                     topLeft = Offset(edgePaddingPx, trackTop),
                     size = Size(activeWidth, trackHeightPx),
                     cornerRadius = corner,
                 )
             }
             drawCircle(
-                color = Color.White,
+                color = CinemaPalette.OnScrim,
                 radius = thumbRadiusPx,
                 center = Offset(edgePaddingPx + activeWidth, centerY),
             )

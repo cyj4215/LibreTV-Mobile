@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cyj4215.libretvmobile.ui.CinemaPalette
 
 @Composable
 fun LiveControls(
@@ -76,8 +77,8 @@ fun LiveControls(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.78f),
-                        0.55f to Color.Black.copy(alpha = 0.38f),
+                        0.0f to CinemaPalette.PlayerScrimTop,
+                        0.55f to CinemaPalette.PlayerScrimMid,
                         1.0f to Color.Transparent,
                     ),
                 )
@@ -87,13 +88,13 @@ fun LiveControls(
             TextButton(
                 onClick = onBack,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) { Text("返回", color = Color.White) }
+            ) { Text("返回", color = CinemaPalette.OnScrim) }
             Column(
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
                     text = state.title,
-                    color = Color.White,
+                    color = CinemaPalette.OnScrim,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium,
@@ -101,7 +102,7 @@ fun LiveControls(
                 state.qualityLabel?.let { quality ->
                     Text(
                         text = quality,
-                        color = Color(0xCCFFFFFF),
+                        color = CinemaPalette.OnScrimSecondary,
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -110,9 +111,9 @@ fun LiveControls(
                 text = "直播",
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color.White.copy(alpha = 0.18f))
+                    .background(CinemaPalette.OnScrimControl)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
-                color = Color.White,
+                color = CinemaPalette.OnScrim,
                 style = MaterialTheme.typography.labelSmall,
             )
         }
@@ -122,8 +123,8 @@ fun LiveControls(
                 .align(Alignment.Center)
                 .size(64.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.18f))
-                .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                .background(CinemaPalette.OnScrimControl)
+                .border(1.dp, CinemaPalette.OnScrimControlOutline, CircleShape)
                 .clickable(
                     onClickLabel = playLabel,
                     role = Role.Button,
@@ -135,7 +136,7 @@ fun LiveControls(
             Icon(
                 imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = null,
-                tint = Color.White,
+                tint = CinemaPalette.OnScrim,
                 modifier = Modifier.size(34.dp),
             )
         }
@@ -147,8 +148,8 @@ fun LiveControls(
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.28f to Color.Black.copy(alpha = 0.56f),
-                        1.0f to Color.Black.copy(alpha = 0.9f),
+                        0.28f to CinemaPalette.PlayerScrimSoft,
+                        1.0f to CinemaPalette.ScrimBottom,
                     ),
                 )
                 .padding(horizontal = 12.dp)
@@ -159,7 +160,7 @@ fun LiveControls(
                 Text(
                     text = "正在播出 · $program",
                     modifier = Modifier.padding(horizontal = 10.dp),
-                    color = Color.White,
+                    color = CinemaPalette.OnScrim,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
@@ -169,7 +170,7 @@ fun LiveControls(
                 Text(
                     text = "接下来 · $program",
                     modifier = Modifier.padding(horizontal = 10.dp),
-                    color = Color(0xCCFFFFFF),
+                    color = CinemaPalette.OnScrimSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
@@ -183,14 +184,14 @@ fun LiveControls(
                 TextButton(
                     onClick = onOpenChannels,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                ) { Text("换台", color = Color.White) }
+                ) { Text("换台", color = CinemaPalette.OnScrim) }
 
                 Box {
                     TextButton(
                         onClick = { aspectMenuVisible = true },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     ) {
-                        Text(aspectLabel(state.aspectMode), color = Color.White)
+                        Text(aspectLabel(state.aspectMode), color = CinemaPalette.OnScrim)
                     }
                     DropdownMenu(
                         expanded = aspectMenuVisible,
@@ -213,7 +214,7 @@ fun LiveControls(
                         onClick = { moreMenuVisible = true },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     ) {
-                        Text("更多", color = Color.White)
+                        Text("更多", color = CinemaPalette.OnScrim)
                     }
                     DropdownMenu(
                         expanded = moreMenuVisible,

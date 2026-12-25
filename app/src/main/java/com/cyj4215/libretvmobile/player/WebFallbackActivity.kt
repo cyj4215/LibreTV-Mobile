@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.cyj4215.libretvmobile.ui.CinemaPalette
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
@@ -146,7 +147,7 @@ private fun WebFallbackScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(CinemaPalette.Scrim),
     ) {
         if (targetUrl != null && serverOrigin != null && sessionCookie != null) {
             AndroidView(

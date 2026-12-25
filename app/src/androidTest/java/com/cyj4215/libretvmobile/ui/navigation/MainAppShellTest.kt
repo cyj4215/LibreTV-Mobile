@@ -1,10 +1,15 @@
 package com.cyj4215.libretvmobile.ui.navigation
 
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import com.cyj4215.libretvmobile.ui.LibreTvMobileTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -127,5 +132,48 @@ class MainAppShellTest {
         }
 
         composeRule.onNodeWithText("影视").assertDoesNotExist()
+    }
+
+    @Test
+    fun expandedWidth_usesNavigationRailInsteadOfBottomBar() {
+        var selected: AppDestination? = null
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                DeviceConfigurationOverride(
+                    DeviceConfigurationOverride.ForcedSize(DpSize(800.dp, 600.dp)),
+                ) {
+                    MainAppShell(
+                        currentRoute = "discover",
+                        showLiveTab = true,
+                        onNavigate = { selected = it },
+                    ) {
+                        Text("内容")
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell-rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell-bottom-bar").assertDoesNotExist()
+        composeRule.onNodeWithText("直播").performClick()
+
+        assertEquals(AppDestination.LIVE, selected)
+    }
+
+    @Test
+    fun compactWidth_keepsBottomBar() {
+        composeRule.setContent {
+            LibreTvMobileTheme {
+                MainAppShell(
+                    currentRoute = "discover",
+                    onNavigate = {},
+                ) {
+                    Text("内容")
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell-bottom-bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell-rail").assertDoesNotExist()
     }
 }

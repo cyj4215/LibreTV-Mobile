@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.cyj4215.libretvmobile.ui.CinemaPalette
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -413,7 +414,7 @@ class PlayerActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black)
+                        .background(CinemaPalette.Scrim)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -423,7 +424,7 @@ class PlayerActivity : ComponentActivity() {
                     ) {
                         Text(
                             text = errorText.orEmpty(),
-                            color = Color.White,
+                            color = CinemaPalette.OnScrim,
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         TextButton(onClick = ::finish) { Text("返回") }

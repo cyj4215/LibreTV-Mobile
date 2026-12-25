@@ -23,7 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import com.cyj4215.libretvmobile.ui.CinemaPalette
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -170,7 +170,7 @@ fun PlayerScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(CinemaPalette.Scrim),
     ) {
         val fixedRatio = state.aspectMode.viewportRatio()
         val viewportModifier = if (fixedRatio == null) {
@@ -235,7 +235,7 @@ fun PlayerScreen(
         if (state.isBuffering && state.errorMessage == null) {
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
-                color = Color.White,
+                color = CinemaPalette.OnScrim,
             )
         }
 

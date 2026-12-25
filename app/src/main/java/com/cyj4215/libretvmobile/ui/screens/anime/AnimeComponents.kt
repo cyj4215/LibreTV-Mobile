@@ -22,12 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cyj4215.libretvmobile.data.api.AnimeSummary
+import com.cyj4215.libretvmobile.ui.CinemaPalette
 import com.cyj4215.libretvmobile.ui.components.CoverImage
 
 /** 番剧松片卡：2:3 封面 + 中文名/原名 + 放送元信息。 */
@@ -42,7 +43,11 @@ fun AnimeCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("anime-card")
-            .clickable(onClick = onClick)
+            .clickable(
+                onClickLabel = "查看番剧详情",
+                role = Role.Button,
+                onClick = onClick,
+            )
             .semantics(mergeDescendants = true) {},
     ) {
         Box(
@@ -55,7 +60,7 @@ fun AnimeCard(
         ) {
             CoverImage(
                 rawUrl = item.cover,
-                contentDescription = item.displayTitle,
+                contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 fallbackText = item.displayTitle.take(1),
             )
@@ -65,7 +70,7 @@ fun AnimeCard(
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.68f))
+                        .background(CinemaPalette.RatingScrim)
                         .padding(horizontal = 5.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -73,12 +78,12 @@ fun AnimeCard(
                     Icon(
                         imageVector = Icons.Filled.Star,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = CinemaPalette.OnScrim,
                         modifier = Modifier.size(11.dp),
                     )
                     Text(
                         text = score,
-                        color = Color.White,
+                        color = CinemaPalette.OnScrim,
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }

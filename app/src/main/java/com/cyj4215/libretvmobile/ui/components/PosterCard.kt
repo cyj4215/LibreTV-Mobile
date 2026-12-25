@@ -18,7 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import com.cyj4215.libretvmobile.ui.CinemaPalette
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,9 +62,9 @@ fun PosterCard(
                             .align(Alignment.TopStart)
                             .padding(8.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(Color.Black.copy(alpha = 0.65f))
+                            .background(CinemaPalette.RatingScrim)
                             .padding(horizontal = 7.dp, vertical = 3.dp),
-                        color = Color.White,
+                        color = CinemaPalette.OnScrim,
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -75,8 +75,8 @@ fun PosterCard(
                             .fillMaxWidth()
                             .height(3.dp)
                             .align(Alignment.BottomStart),
-                        color = Color.White,
-                        trackColor = Color.Black.copy(alpha = 0.5f),
+                        color = CinemaPalette.OnScrim,
+                        trackColor = CinemaPalette.TrackScrim,
                     )
                 }
             }
