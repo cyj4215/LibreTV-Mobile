@@ -544,7 +544,7 @@ class SourcesViewModelTest {
             viewModel.importDirectJson("   ") { result = it }
             advanceUntilIdle()
 
-            assertEquals("请粘贴 LibreTV 源配置 JSON", result)
+            assertEquals("请粘贴源配置 JSON", result)
             assertTrue(repository.importInputs.isEmpty())
             val state = viewModel.state.value as SourcesUiState.Success
             assertFalse(state.directBusy)

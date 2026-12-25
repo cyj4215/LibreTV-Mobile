@@ -164,7 +164,7 @@ class SourcesViewModel(
 
     fun importDirectJson(text: String, onResult: (String?) -> Unit = {}) {
         if (text.isBlank()) {
-            onResult("请粘贴 LibreTV 源配置 JSON")
+            onResult("请粘贴源配置 JSON")
             return
         }
         launchDirectAction(onResult) { repository.importDirectSources(text) }
